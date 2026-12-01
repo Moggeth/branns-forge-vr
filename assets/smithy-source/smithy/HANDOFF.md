@@ -8,6 +8,8 @@ blender --background --factory-startup --python build_smithy.py
 ```
 A single deterministic builder (seeded) writes every `.glb`, the `textures/*.png` sources and `preview.png`, which shows a front view and an oblique view side by side. The preview includes three hall bays repeated along X. Set `SMITHY_NO_PREVIEW=1` to export only. The script needs only Blender and the numpy that ships with it.
 
+After rebuilding the main hall or modular bays, run `python align_timber.py PATH/TO/main_hall.glb PATH/TO/hall_bay.glb` on the exports before installing them. This writes metre-scaled UVs along the length of individual plain timber members. The same oak texture follows the long axes of posts, horizontal plates and diagonal braces. End caps and carved panels keep their original mapping. A version tag makes the finishing pass safe to repeat.
+
 ## Axes / origin (all assets)
 - Godot: Y up, **+Z faces the viewer/player**, origin on the floor (y=0) at the footprint centre. `sign.glb` is the one exception: it is centred on its own origin.
 - Geometry is authored in Godot coordinates. The helper `g2b(x,y,z) -> Blender (x,-z,y)` converts them, and the exporter uses `export_yup`, so no rotation is needed after import.
