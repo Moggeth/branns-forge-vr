@@ -50,6 +50,14 @@ man['connected_grip_pad_distances_mm'] = {name: distance for name, (_, distance)
 man['seated_grip_sectors_of_24'] = grip_coverage(scn, arm)
 if min(man['seated_grip_sectors_of_24']) < 12:
     raise ValueError('The visible hand must cradle the leather in all four finger lanes: ' + str(man['seated_grip_sectors_of_24']))
+from verify_eyelids import check_eyelids
+arm.data.pose_position = 'REST'
+bpy.context.view_layer.update()
+man['eyelid_visibility_open_closed'] = check_eyelids(scn,arm)
+if any(opened < 60 or closed for opened,closed in man['eyelid_visibility_open_closed'].values()):
+    raise ValueError('Eye aperture or blink failed: ' + str(man['eyelid_visibility_open_closed']))
+arm.data.pose_position = 'POSE'
+bpy.context.view_layer.update()
 mn = min((arm.matrix_world @ v.co).z for o in scn.objects if o.type=='MESH' and o.parent is not None for v in o.data.vertices)
 man['min_z'] = round(mn, 4)
 print('MANIFEST', json.dumps(man, indent=1)); json.dump(man, open(os.path.join(OUT, 'manifest.json'), 'w'), indent=1)

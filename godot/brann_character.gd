@@ -25,6 +25,9 @@ var mouth_open := 0.0
 
 var _blink_time := -1.0
 var _clock := 0.0
+var _eye_focus := Vector2.ZERO
+var _brow := 0.0
+var _greeting_lift := 0.0
 var _inspect_at := 16.0
 var _was_engaged := false
 var _was_presenting := false
@@ -120,6 +123,7 @@ func tick(delta: float, looking_at: Vector3, engaged: bool, responding: bool, sp
 	delta = maxf(delta, 0.0)
 	_clock += delta
 	var arrived := engaged and not _was_engaged
+	if arrived and not forging: _greeting_lift = 1.0
 	_was_engaged = engaged
 	if not presenting: _was_presenting = false
 
@@ -143,12 +147,16 @@ func tick(delta: float, looking_at: Vector3, engaged: bool, responding: bool, sp
 		var direction := to_local(looking_at) - Vector3(0,1.62,0)
 		var want_yaw := clampf(atan2(direction.x,direction.z), -0.68, 0.68) if engaged else 0.0
 		var want_pitch := clampf(-atan2(direction.y,Vector2(direction.x,direction.z).length()), -0.25, 0.25) if engaged else 0.0
-		var face_blend := 1.0 - exp(-delta * 6.0)
+		# The eyes acquire a visitor first. The head then carries the sustained turn,
+		# allowing the eyes to settle toward the centre of their sockets.
+		_eye_focus = _eye_focus.lerp(Vector2(want_yaw,want_pitch),1.0-exp(-delta*25.0))
+		var face_blend := 1.0 - exp(-delta * 4.8)
 		gaze_yaw = lerpf(gaze_yaw, want_yaw, face_blend)
 		gaze_pitch = lerpf(gaze_pitch, want_pitch, face_blend)
 		_aim(head_bone, gaze_yaw * 0.82, gaze_pitch * 0.76)
+		var offset := _eye_focus - Vector2(gaze_yaw*0.82, gaze_pitch*0.76)
 		for eye in eye_bones:
-			_aim(eye, clampf(want_yaw - gaze_yaw * 0.82,-0.24,0.24), clampf(want_pitch - gaze_pitch * 0.76,-0.15,0.15))
+			_aim(eye, clampf(offset.x,-0.24,0.24), clampf(offset.y,-0.15,0.15))
 
 	_update_face(delta, engaged, speaking_level, mouth)
 
@@ -158,13 +166,15 @@ func _update_face(delta: float, engaged: bool, speaking_level: float, mouth: Arr
 	if next_blink <= 0.0 and _blink_time < 0.0:
 		_blink_time = 0.0
 		next_blink = 3.8 + 1.45 * sin(_clock * 0.73)
-	var blink := 0.0
+	var blink_l := 0.0
+	var blink_r := 0.0
 	if _blink_time >= 0.0:
 		_blink_time += delta
-		blink = smoothstep(0.0,0.075,_blink_time) * (1.0 - smoothstep(0.075,0.19,_blink_time))
-		if _blink_time >= 0.19: _blink_time = -1.0
-	_set_face(&"BlinkL", blink)
-	_set_face(&"BlinkR", blink)
+		blink_l = smoothstep(0.0,0.062,_blink_time) * (1.0-smoothstep(0.083,0.190,_blink_time))
+		blink_r = smoothstep(0.008,0.072,_blink_time) * (1.0-smoothstep(0.090,0.200,_blink_time))
+		if _blink_time >= 0.200: _blink_time = -1.0
+	_set_face(&"BlinkL", blink_l)
+	_set_face(&"BlinkR", blink_r)
 
 	# Legacy level-only clients can still drive the jaw. Timing-aware clients
 	# supply already-smoothed controls sampled against the audible DSP clock.
@@ -177,7 +187,14 @@ func _update_face(delta: float, engaged: bool, speaking_level: float, mouth: Arr
 	_set_face(&"MouthTeeth", face[2])
 	_set_face(&"TongueTip", face[3])
 	_set_face(&"LipPress", face[4])
-	_set_face(&"BrowLift", (0.10 if engaged and not forging else 0.0) + 0.28 * mouth_open)
+	# Give a greeting a brief brow flash and carry speech stress over syllables.
+	# Teeth, tongue and lips continue to follow the unfiltered audio controls.
+	_greeting_lift *= exp(-delta*2.6)
+	var brow_target := 0.0
+	if engaged and not forging:
+		brow_target = 0.11 + 0.44*_greeting_lift + 0.23*mouth_open
+	_brow = lerpf(_brow,brow_target,1.0-exp(-delta*(11.0 if brow_target>_brow else 4.4)))
+	_set_face(&"BrowLift", _brow)
 
 
 func pose_forge(phase: float) -> void:

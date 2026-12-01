@@ -2385,3 +2385,12 @@ When reusing a verified native import cache in a fresh worktree, also copy missi
 Evaluate the pinned Godot XR Tools hand actions on the original Blender armature. Applying the same action names to the reimported glTF gave a different curl and left only one of 24 sectors seated at the index in the first prototype. Fit the straight finger segments tangent to the measured leather. Placing just their end joints on the surface produced as much as 16 mm of visible penetration even when coverage passed. Inspect the palm, back and thumb side under gameplay lighting.
 
 The exported skin is continuous across the palm, thumb and four finger pads. All six landmarks landed on it at contact. The four finger lanes covered 16, 15, 18 and 17 of 24 sectors in all seven sampled poses and at the strike. During forging the wrist stayed within 38 degrees of the forearm and the face reached the billet within 0.01 mm. Both wrist bridges have closed, consistently wound borders. The hand review fixture records 18 stills and the motion sequence. See [the native character guide](BRANN-CHARACTER.md).
+
+
+## Brann's portrait and work clothes
+
+Native Adventure, 2 December 2026. The earlier apron intersected Brann during Talk, Greet, Present and Forge. The new shirt, belt and apron were fitted against the dressed body and exercised in the exported GLB. All 14 exterior surface pairs cleared in all 507 authored frames and 112 additional tracking and expression poses. These checks sample the animated body, apron, harness, waist belt, beard, head, face, goggles, gesturing hand and hammer.
+
+Six eyelid views exposed 153 to 199 eye-surface rays while open and zero at full closure. The open mouth exposed the interior on all 299 rays. The rig retained all nine face controls and 42 joints. The seated grip covered 16, 15, 18 and 17 sectors out of 24 in the four finger lanes. The station verifier measured zero millimetres of patch error at the hammer and both billet surfaces. Native smithy checks passed all 1,799 route probes.
+
+The 960 × 640 desktop gameplay film includes the earlier face, the new portrait in the same light, a previously recorded aligned line, the outfit in motion and three contact-timed strikes. Physical VR headset fit and performance were untested. [Watch the comparison](../assets/smithy-source/brann/review/brann-copperpot.mp4)
