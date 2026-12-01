@@ -15,9 +15,9 @@ The builder writes `brann.glb` and the packed `brann.blend` under the repository
 
 ## Rig contract
 
-`grip_hand.py` measures the leather cross-section from the hammer mesh. It builds four finger chains and an opposing thumb around that section and joins them to the body. The wrist sleeve blends into the forearm. During Forge and Inspect the arm solver preserves the arm lengths, chooses the elbow side explicitly and distributes axial rotation into the forearm.
+`grip_hand.py` measures the leather cross-section from the hammer mesh. It fits the authored closed hand to the existing socket, placing each phalanx tangent to the leather and preserving the opposing thumb and its web. The free hand uses the mirrored open pose with the animated finger curl. `wrist_seam.py` cuts matching wrist sections and stitches the arm and hand borders with smooth, weighted triangles. During Forge and Inspect the arm solver preserves the arm lengths, chooses the elbow side explicitly and distributes axial rotation into the forearm.
 
-The builder writes per-frame angles and contact landmarks to `grip_metrics.json`. The GLB verifier samples the actual exported hand in four cross-sections at impact, with 24 sectors per finger lane and 5 mm of surface tolerance. At least half of each ring must be seated. The Godot smithy check samples all seven clips and measures wrist bend and handle drift. Use the close-up film linked from the character guide to judge the finger silhouettes.
+The builder writes per-frame angles and contact landmarks to `grip_metrics.json`. The GLB verifier samples the actual exported hand in four cross-sections at impact, with 24 sectors per finger lane and 5 mm of surface tolerance. At least half of each ring must be seated. The palm and all five pads must lie on one connected skin surface within 2 mm of their exported landmarks. The Godot smithy check samples all seven clips and measures wrist bend and handle drift. Use the close-up film linked from the character guide to judge the finger silhouettes.
 
 - Godot uses +Y up and +Z toward visitors, with the origin between planted boots. The player collision volume stays in the game scene.
 - `Idle`, `Listen` and `Talk` are loops. `Greet`, `Inspect` and `Present` are one-shots. `Forge` uses baked arm and wrist IK. The one-second clip is sampled against Godot’s forge clock at 25 fps. At frame 18, `HammerFace` marks the contact at (-0.43, 1.29, 1.10) relative to Brann.
@@ -33,3 +33,15 @@ Set the Blender generated image’s color space before filling its pixels. Chang
 The mouth opening is cut through the body mesh. A deforming band of skin joins the cut edge to the lip rim, with matching smooth normals around the seam. Behind it are two short dental arches, the tongue and a closed, dark lining. An early export left the head skin behind an open jaw, where it broke up the cavity into flesh-coloured triangles.
 
 Run `blender -b --factory-startup --python-exit-code 1 -P ../smithy/verify_station.py` from this folder after installing the models. It samples 299 rays each across the open and rounded apertures, measures all six mouth deformations, checks the physical hammer and workpiece surfaces in both billet shapes, and clips every triangle of the arch against the playable rear doorway.
+
+## Hand source and materials
+
+Miodrag Sejic (DigitalN8m4r3) released the Godot XR Tools hand under CC0. Brann uses its five fingernail shells, continuous skin, original UVs and finger weights. The source revision is pinned. [Original models and textures](https://github.com/GodotVR/godot-xr-tools/tree/6c6189bdfcdf855052ef1aeb9f3e0ec4c7a7eb60/addons/godot-xr-tools/hands) · [Included license](hand-material/SOURCE-LICENSE.md)
+
+The regular character build reads the included `hand-source.json.gz` and three graded maps in `hand-material/`. To regenerate the source data, open upstream `blend/hand_r.blend` in background Blender and run `--python-exit-code 1 -P prepare_hand_source.py -- <absolute-path-to-animations_hand_r.blend>`. The extractor evaluates **Grip** and **Default pose** on the original armature. The exported glTF has different bone rest axes, and the source action **Grip Shaft** leaves the index substantially straighter.
+
+To regrade the textures, run the following from this directory. Replace `$textures` with the upstream texture directory. The script requires Pillow and NumPy. It uses the hand UVs to fade pore detail into the forearm at each wrist.
+
+```powershell
+python hand-material/grade_hands.py "$textures/caucasian_realistic_baseColor.png" "$textures/hands_normal.png" "$textures/hands_occlusionRoughnessMetallic.png" hand-material
+```

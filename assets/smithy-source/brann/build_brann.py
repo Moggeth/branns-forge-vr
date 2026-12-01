@@ -1,6 +1,5 @@
 # Brann Copperpot character builder for Blender 4.5. See HANDOFF.md.
 import bpy, bmesh, math, os, sys
-from types import SimpleNamespace
 from mathutils import Vector, Matrix, Quaternion
 from mathutils.bvhtree import BVHTree
 
@@ -91,19 +90,7 @@ for k in (1,-1):
     cap(body, V(ua[1])*0.55+V(ua[0])*0.45, ua[1], 0.053)
     cap(body, fa[0], V(fa[0])*0.6+V(fa[1])*0.4, 0.056)                 # smith forearm
     cap(body, V(fa[0])*0.6+V(fa[1])*0.4, fa[1], 0.036)
-    W = V(hd[0]); d = bdir('Hand'+s); n = V((-k,0,0))                 # palm faces inward
-    l = d.cross(n).normalized(); n = l.cross(d).normalized()
-    # The right hand is sculpted around the leather after importing the hammer.
-    if k > 0:
-        rot = Matrix((l, n, d)).transposed().to_quaternion()
-        ell(body, W + d*0.045, (0.042, 0.02, 0.048), rot)                  # palm
-        Kn = W + d*0.082
-        for i in range(4):
-            off = l*(-0.027+0.018*i); ln = 0.05 if i in (1,2) else 0.042
-            cap(body, Kn+off, Kn+off+d*ln*0.6+n*0.006, 0.0105)
-            cap(body, Kn+off+d*ln*0.6+n*0.006, Kn+off+d*ln+n*0.022, 0.0095)
-        tb = W + d*0.03 - l*0.035*k*0 + l*(0.038) + n*0.012
-        cap(body, tb, tb + d*0.04 + n*0.025 - l*0.008, 0.012)
+    # Both hands are the anatomical CC0 hand mesh (grip_hand.py), attached after the hammer import.
     # legs / boots
     th, sh = B['Thigh'+s], B['Shin'+s]
     cap(body, th[0], th[1], 0.092); ball(body, th[1], 0.062)
@@ -703,20 +690,57 @@ n_R = V((1,0,0)); l_R = dR.cross(n_R).normalized(); n_R = l_R.cross(dR).normaliz
 import grip_hand as GH
 GA, GB, BUTT_Z, TOP_Z = GH.measure_grip([v.co for v in hammer.data.vertices], GRIP_L.z)
 print('GRIP_ELLIPSE half extents a(face axis)=%.4f b(side axis)=%.4f butt_z=%.3f' % (GA, GB, BUTT_Z))
-S_R, F_R, GRIP_REST = GH.grip_frame(W_R, dR, l_R, n_R, GB)
+S_R, F_R, GRIP_REST = GH.grip_frame(W_R, dR, l_R, n_R, GB)   # fixed socket frame shared by all seven actions
 H_REST = hammer_mat(frame(S_R, F_R), GRIP_REST)   # shaft oblique across palm, head index side, face along the knuckles
 hammer.data.transform(H_REST)
-sculpt = SimpleNamespace(mball=mball, ball=ball, ell=ell, cap=cap, bake_mb=bake_mb)
-hand_parts, GRIP_MARKS, GRIP_INFO = GH.build(sculpt, W_R, dR, l_R, n_R, GA, GB)
+def hand_material():
+    material = mat('SmithHandSkin', (0.42,0.22,0.16))
+    nodes = material.node_tree.nodes
+    link = material.node_tree.links.new
+    shader = nodes.get('Principled BSDF')
+    def image_node(filename, color_space):
+        node = nodes.new('ShaderNodeTexImage')
+        node.image = bpy.data.images.load(os.path.join(HERE,'hand-material',filename))
+        node.image.colorspace_settings.name = color_space
+        return node
+    color = image_node('brann_hands_albedo.jpg','sRGB')
+    grain = image_node('brann_hands_normal.png','Non-Color')
+    orm = image_node('brann_hands_orm.png','Non-Color')
+    normal = nodes.new('ShaderNodeNormalMap')
+    normal.inputs['Strength'].default_value = 0.22
+    split = nodes.new('ShaderNodeSeparateColor')
+    link(color.outputs['Color'],shader.inputs['Base Color'])
+    link(grain.outputs['Color'],normal.inputs['Color'])
+    link(normal.outputs['Normal'],shader.inputs['Normal'])
+    link(orm.outputs['Color'],split.inputs['Color'])
+    link(split.outputs['Green'],shader.inputs['Roughness'])
+    link(split.outputs['Blue'],shader.inputs['Metallic'])
+    return material
+
+hands_material = hand_material()
+hand_parts, GRIP_MARKS, GRIP_INFO = GH.build(W_R, dR, l_R, n_R, GA, GB, S_R, F_R, GRIP_REST)
+print('GRIP_INFO', {k: v for k, v in GRIP_INFO.items() if k not in ('s', 'eu', 'C')})
+W_L = V(B['HandL'][0]); dL = bdir('HandL'); n_L = V((-1,0,0)); l_L = dL.cross(n_L).normalized(); n_L = l_L.cross(dL).normalized()
+hand_left, fingw_L = GH.build_left(W_L, dL, l_L, n_L)
 bpy.ops.object.select_all(action='DESELECT')
+def wrist_w(p, W, d):
+    u = (p - W).dot(d); return max(0.0, min(1.0, (u + 0.03)/0.035))
 for o in hand_parts:
-    o.data.shade_smooth(); add_mats(o, ['skin','shirt','trousers','boots']); cyl_uv(o)
-    def hand_w(p):   # rigid on HandR (moves exactly with HammerSocket); wrist blends into the forearm
-        u = (p - W_R).dot(dR); w = max(0.0, min(1.0, (u + 0.03)/0.035))
-        return [(w, 'HandR'), (1-w, 'ForearmR')] if w < 1 else [(1.0, 'HandR')]
-    skin_obj(o, lambda p: [(w, n_) for w, n_ in hand_w(p) if w > 0.001])
+    o.data.materials.append(hands_material)
+    o.data.shade_smooth()
+    skin_obj(o, lambda p: [(w, n_) for w, n_ in ((wrist_w(p, W_R, dR), 'HandR'), (1-wrist_w(p, W_R, dR), 'ForearmR')) if w > 0.001])
     o.select_set(True)
+hand_left.data.materials.append(hands_material)
+hand_left.data.shade_smooth()
+_vgs = {nm: hand_left.vertex_groups.new(name=nm) for nm in ('ForearmL','HandL','FingersL')}
+for v in hand_left.data.vertices:
+    ww = wrist_w(v.co, W_L, dL); wf = fingw_L[v.index]*ww
+    for nm, w in (('ForearmL', 1-ww), ('HandL', ww-wf), ('FingersL', wf)):
+        if w > 0.001: _vgs[nm].add([v.index], w, 'REPLACE')
+hand_left.select_set(True)
 body.select_set(True); bpy.context.view_layer.objects.active = body; bpy.ops.object.join()
+from wrist_seam import join_wrists
+join_wrists(body, ((W_R, dR), (W_L, dL)))
 
 # ---------------------------------------------------------------- ARMATURE
 ad = bpy.data.armatures.new('BrannRig'); arm = bpy.data.objects.new('BrannRig', ad); COL.objects.link(arm)

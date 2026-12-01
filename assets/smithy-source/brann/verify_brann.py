@@ -40,7 +40,13 @@ hf = arm.matrix_world @ arm.pose.bones['HammerFace'].head
 man['forge_frames'] = [f0, f1]; man['contact_godot'] = [round(hf.x,4), round(hf.z,4), round(-hf.y,4)]
 man['contact_err_m'] = round((V(man['contact_godot']) - V((-0.43,1.29,1.10))).length, 4)
 sys.path.insert(0, HERE)
-from verify_grip import grip_coverage
+from verify_grip import grip_coverage, continuous_grip
+pads = continuous_grip(arm)
+if len({component for component, distance in pads.values()}) != 1:
+    raise ValueError('The palm, thumb and four fingers must share one skin surface: ' + str(pads))
+if max(distance for component, distance in pads.values()) > 2.0:
+    raise ValueError('Grip landmarks must still touch the visible hand: ' + str(pads))
+man['connected_grip_pad_distances_mm'] = {name: distance for name, (_, distance) in pads.items()}
 man['seated_grip_sectors_of_24'] = grip_coverage(scn, arm)
 if min(man['seated_grip_sectors_of_24']) < 12:
     raise ValueError('The visible hand must cradle the leather in all four finger lanes: ' + str(man['seated_grip_sectors_of_24']))
