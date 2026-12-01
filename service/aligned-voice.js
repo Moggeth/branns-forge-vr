@@ -2,6 +2,7 @@
 const {pronunciations}=require('./english-visemes');
 const LIVE_VOICES = ['vesper','ripple','stone','meridian','cinder','marin','willow','quartz'];
 const ALIGNED = 'elevenlabs';
+const STOCK_VOICES=['JBFqnCBsd6RMkjVDRZzb','6WwXjDDEMyNmFG95zycZ']; // George, then Eldrin
 const configured = () => !!process.env.ELEVENLABS_API_KEY;
 const voices = () => configured() ? [ALIGNED,...LIVE_VOICES] : [...LIVE_VOICES];
 const defaultVoice = () => configured() && process.env.BRANN_SPEECH_PROVIDER !== 'live' ? ALIGNED : 'vesper';
@@ -11,6 +12,9 @@ const defaultVoice = () => configured() && process.env.BRANN_SPEECH_PROVIDER !==
 class AlignedVoice {
   constructor(Socket, log) {
     this.Socket=Socket; this.log=log;
+    const selected=process.env.BRANN_ELEVENLABS_VOICE_ID?.trim();
+    this.voiceIds=selected?[selected]:STOCK_VOICES;
+    this.voiceIndex=0; this.retryText=''; this.retryFlush=false; this.receivedAudio=false;
     this.pending=''; this.queue=[]; this.queuedBytes=0;
     this.language=process.env.BRANN_SPEECH_LANGUAGE === 'es' ? 'es' : 'en';
     this.cutoff=-1; this.lastOutput=-1; this.seen=new Set();
@@ -51,7 +55,7 @@ class AlignedVoice {
        !e.delta || (Number.isFinite(e.end_ms) && e.end_ms<=this.cutoff)) return;
     this.lastOutput=Math.max(this.lastOutput,e.start_ms||0);
     this.pending+=e.delta;
-    if(this.pending.length>12000) return this.fail();
+    if(this.pending.length+this.retryText.length>12000) return this.fail();
     if(!this.socket) this.connect();
     this.sendWords(false);
     clearTimeout(this.flush);
@@ -62,7 +66,7 @@ class AlignedVoice {
     this.flush=setTimeout(()=>this.sendWords(true),boundary?260:900);
   }
   connect() {
-    const id=process.env.BRANN_ELEVENLABS_VOICE_ID || '6WwXjDDEMyNmFG95zycZ';
+    const id=this.voiceIds[this.voiceIndex];
     const url=new URL('https://api.elevenlabs.io');
     url.protocol='wss:'; url.pathname='/v1/text-to-speech/'+encodeURIComponent(id)+'/stream-input';
     url.search=new URLSearchParams({model_id:'eleven_flash_v2_5',output_format:'pcm_24000',sync_alignment:'true',inactivity_timeout:'180',language_code:this.language}).toString();
@@ -76,8 +80,22 @@ class AlignedVoice {
       if(socket!==this.socket) return;
       try {
         const data=JSON.parse(raw);
-        if(data.error || data.message || data.detail) return this.fail();
+        if(data.error || data.message || data.detail) {
+          const missing=[data.error,data.error?.code,data.error?.status,data.detail?.code,data.detail?.status,data.code]
+            .some(code=>code==='voice_id_does_not_exist' || code==='voice_not_found');
+          if(missing && !data.audio && !this.receivedAudio && this.voiceIndex+1<this.voiceIds.length) {
+            // Some accounts still expose George and others have migrated to
+            // Eldrin. Replay only an explicitly refused, entirely silent stream.
+            this.voiceIndex++; this.socket=null; socket.terminate();
+            this.pending=this.retryText+this.pending; this.retryText='';
+            this.flushRequested ||= this.retryFlush; this.retryFlush=false;
+            this.log('BRANN stock voice missing; selecting alternate stock baritone');
+            this.connect(); return;
+          }
+          return this.fail(missing?'voice unavailable':'synthesis');
+        }
         if(typeof data.audio==='string' && data.audio) {
+          this.receivedAudio=true; this.retryText=''; this.retryFlush=false;
           const alignment=data.normalizedAlignment || data.normalized_alignment || data.alignment;
           this.emit({audio:data.audio,alignment,language:this.language,words:this.words});
           this.words={};
@@ -94,6 +112,10 @@ class AlignedVoice {
     const split=flush?this.pending.length:(this.pending.match(/^([\s\S]*\s)/)?.[0].length||0);
     const part=this.pending.slice(0,split);
     this.pending=this.pending.slice(split);
+    if(!this.receivedAudio && this.voiceIndex+1<this.voiceIds.length) {
+      this.retryText+=part;
+      this.retryFlush ||= !!flush;
+    }
     if(this.language==='en' && part) Object.assign(this.words,pronunciations(part,this.knownWords,this.log));
     if(part || flush) s.send(JSON.stringify({text:part || ' ',...(flush?{flush:true}:{})}));
   }
@@ -101,17 +123,19 @@ class AlignedVoice {
     clearTimeout(this.flush);
     const prior=this.socket;
     this.socket=null; this.pending=''; this.flushRequested=false;
+    this.retryText=''; this.retryFlush=false; this.receivedAudio=false;
     prior?.terminate();
     this.knownWords.clear(); this.words={};
     this.queue=[]; this.queuedBytes=0;
     if(!this.closed) this.emit({reset:true});
   }
-  fail() {
+  fail(reason='synthesis') {
     if(this.closed) return;
-    this.log('BRANN aligned speech unavailable');
-    const response=this.response;
+    this.log('BRANN aligned speech unavailable: '+reason);
+    this.failureReason=reason;
+    if(this.response && !this.response.destroyed && this.response.writableLength<2*1024*1024)
+      this.response.write(JSON.stringify({error:reason})+'\n');
     this.close();
-    if(!response) {this.queue=[JSON.stringify({error:'synthesis'})+'\n'];this.queuedBytes=24;}
   }
   close() {
     if(this.closed) return;

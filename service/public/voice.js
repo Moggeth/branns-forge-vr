@@ -18,8 +18,8 @@ function watchRemoteSpeech(remote,track,aligned){
   if(speechMeter) stopSpeech();
   const audio=$('audio');
   try {
-    const meter=new BrannSpeechOutput(audio,track,remote,aligned,reportSpeech,()=>{
-      if(speechMeter===meter) {manualStop=true;stop('Aligned voice interrupted. Retry or select Vesper.');}
+    const meter=new BrannSpeechOutput(audio,track,remote,aligned,reportSpeech,reason=>{
+      if(speechMeter===meter) {manualStop=true;stop(reason==='voice unavailable'?'Voice unavailable on this ElevenLabs account. Select another voice or update the configured voice ID.':'Aligned voice interrupted. Retry or select Vesper.');}
     });
     speechMeter=meter;
     if(aligned) meter.receive(session,config.token);

@@ -221,8 +221,9 @@ function mountForge(app, { directory, root = __dirname, log, express, fetchImpl 
   });
   app.get('/api/forge/session/:id/aligned-speech',(req,res)=>{
     const session=sessions.get(req.params.id);
-    if(!session?.aligned || session.closing || session.aligned.closed) return res.sendStatus(404);
+    if(!session?.aligned || session.closing) return res.sendStatus(404);
     if(session.owner!==req.headers['x-forge-token']) return res.sendStatus(403);
+    if(session.aligned.closed) return res.status(409).json({error:session.aligned.failureReason || 'synthesis'});
     session.aligned.attach(res);
   });
   app.post('/api/forge/session/:id/transcript', (req,res)=>{const session=sessions.get(req.params.id);if(!session)return res.sendStatus(404);if(session.owner!==req.headers['x-forge-token'])return res.sendStatus(403);try{const evidence=captureTranscript(livingWorkshop,req.params.id,req.body?.event||{});if(evidence?.role==='user')session.lastEvidence=evidence;res.json({captured:Boolean(evidence),audioRecorded:false});}catch(error){res.status(409).json({error:error.message});}});

@@ -86,7 +86,8 @@ class BrannSpeechOutput {
     this.abort=new AbortController();
     try {
       const r=await fetch('/api/forge/session/'+encodeURIComponent(id)+'/aligned-speech',{headers:{'x-forge-token':token},signal:this.abort.signal});
-      if(!r.ok || !r.body) throw Error();
+      if(!r.ok) throw Error((await r.json()).error);
+      if(!r.body) throw Error();
       const reader=r.body.getReader(), decoder=new TextDecoder();
       let pending='';
       while(!this.closed) {
@@ -96,12 +97,12 @@ class BrannSpeechOutput {
         let split;
         while((split=pending.indexOf('\n'))>=0) {
           const data=JSON.parse(pending.slice(0,split)); pending=pending.slice(split+1);
-          if(data.error) throw Error();
+          if(data.error) throw Error(data.error);
           this.chunk(data);
         }
       }
       if(!this.closed) throw Error();
-    } catch { if(!this.closed) this.onError(); }
+    } catch(error) { if(!this.closed) this.onError(error.message); }
   }
   clear() {
     for(const src of this.sources) {src.onended=null;try{src.stop();src.disconnect();}catch{}}

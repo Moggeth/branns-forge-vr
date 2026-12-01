@@ -3,6 +3,48 @@ const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{EventEmitter}=require('node:events');
 const {Timeline,units,analysePcm}=require('./public/lip-sync');
 const {AlignedVoice,defaultVoice,voices}=require('./aligned-voice');
+test('stock accounts select George or Eldrin without replaying any audible line',t=>{
+  const original=process.env.BRANN_ELEVENLABS_VOICE_ID;
+  delete process.env.BRANN_ELEVENLABS_VOICE_ID;
+  t.after(()=>{if(original===undefined) delete process.env.BRANN_ELEVENLABS_VOICE_ID;else process.env.BRANN_ELEVENLABS_VOICE_ID=original;});
+  const sockets=[];
+  class Socket extends EventEmitter {
+    constructor(url){super();sockets.push(this);this.voice=new URL(url).pathname.split('/')[3];this.readyState=0;this.sent=[];}
+    open(){this.readyState=1;this.emit('open');}
+    send(msg){this.sent.push(JSON.parse(msg));}
+    terminate(){this.readyState=3;this.emit('close');}
+    receive(data){this.emit('message',JSON.stringify(data));}
+  }
+  const play=()=>{
+    const v=new AlignedVoice(Socket,()=>{});
+    v.event({type:'session.output_transcript.delta',delta:'Strike the ',start_ms:100,end_ms:200});
+    const s=sockets.at(-1);s.open();return [v,s];
+  };
+  const missing={error:'voice_id_does_not_exist'};
+  let [v,s]=play();
+  assert.equal(s.voice,'JBFqnCBsd6RMkjVDRZzb');
+  // A valid George account never opens another provider connection.
+  s.receive({audio:'AAA='});assert.equal(sockets.length,1);v.close();
+  [v,s]=play();
+  v.event({type:'session.output_transcript.delta',delta:'i',start_ms:200,end_ms:230});
+  s.receive(missing);
+  const alternate=sockets.at(-1);assert.equal(alternate.voice,'6WwXjDDEMyNmFG95zycZ');
+  v.event({type:'session.output_transcript.delta',delta:'ron.',start_ms:230,end_ms:320});
+  v.sendWords(true);alternate.open();
+  assert.deepEqual(alternate.sent.map(p=>p.text),[' ','Strike the iron.']);
+  assert.equal(alternate.sent.at(-1).flush,true);
+  s.receive({audio:'AAA='});assert.equal(v.queue.length,0,'late audio from the refused socket cannot play');
+  alternate.receive({audio:'AAA='});assert.equal(v.queue.length,1);v.close();
+  for(const scenario of ['partial audio','unrelated provider error','explicit missing voice']){
+    if(scenario.startsWith('explicit')) process.env.BRANN_ELEVENLABS_VOICE_ID='selected-test-id';
+    [v,s]=play();const count=sockets.length;
+    if(scenario==='partial audio') s.receive({audio:'AAA='});
+    if(scenario.startsWith('explicit')) assert.equal(s.voice,'selected-test-id');
+    s.receive(scenario==='unrelated provider error'?{error:'quota_exceeded'}:missing);
+    assert.ok(v.closed);assert.equal(sockets.length,count);
+    if(scenario!=='unrelated provider error') assert.equal(v.failureReason,'voice unavailable');
+  }
+});
 function alignment(text,start,step=80) {
   return {chars:Array.from(text),charStartTimesMs:Array.from(text,(_,i)=>start+i*step),charDurationsMs:Array.from(text,()=>step)};
 }
@@ -99,4 +141,3 @@ test('local session streams only assistant text through Flash; closes stale audi
   assert.equal(sockets.length,2,'late assistant data before a barge-in stays cancelled');
   await reader.cancel();
 });
-
