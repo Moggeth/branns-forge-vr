@@ -16,6 +16,8 @@ Run `blender -b --factory-startup --python-exit-code 1 -P build_smith_tools.py` 
 
 For packed metal and roughness maps, set the Blender image to Non-Color **before** writing generated pixels. An early tool export reset all four hammer roughness maps to black when the colour space changed after the write. Inspect the embedded green roughness channel and polished highlights in the re-imported GLB.
 
+Keep `gltf/embedded_image_handling=2` in the Godot import settings for both tools, the character and the arch. A fresh editor import otherwise extracts embedded textures next to the models, and transferring the imported scene cache alone can then leave the arch without its material textures. A clean verification project needs only the four GLBs and their matching import settings in its asset directory.
+
 ## Axes / origin (all assets)
 - Godot: Y up, **+Z faces the viewer/player**, origin on the floor (y=0) at the footprint centre. `sign.glb` is the one exception: it is centred on its own origin.
 - Geometry is authored in Godot coordinates. The helper `g2b(x,y,z) -> Blender (x,-z,y)` converts them, and the exporter uses `export_yup`, so no rotation is needed after import.
