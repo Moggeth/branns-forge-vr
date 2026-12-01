@@ -2627,9 +2627,9 @@ func _controller_checks(failures:Array):
 	var right_basis=_hand_basis(tracked)
 	if not left_basis.y.is_equal_approx(-right_basis.y): failures.append("hand palms not mirrored")
 	if not left_basis.z.is_equal_approx(right_basis.z): failures.append("hand roll changed finger direction")
-	workshop_delivery.working_pose(0)
-	var hammer_face=scene.brann.get_meta("smith_hammer").to_global(workshop_delivery.HAMMER_FACE)
-	if hammer_face.distance_to(workshop_delivery.CONTACT)>0.005: failures.append("smith hammer misses workpiece")
+	workshop_delivery.working_pose(workshop_delivery.CONTACT_PHASE)
+	var hammer_face: Vector3 = scene.brann.strike_point()
+	if hammer_face.distance_to(workshop_delivery.billet.get_parent_node_3d().to_global(workshop_delivery.CONTACT))>0.005: failures.append("smith hammer misses workpiece")
 	for portal in scene.get("portals",[]):
 		if portal.get_meta("zone","")!="forge_yard": continue
 		var toward=(Vector3(0,portal.global_position.y,-4)-portal.global_position).normalized()

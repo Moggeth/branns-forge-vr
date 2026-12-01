@@ -18,8 +18,8 @@ func run():
  check(axe.get_meta("tip")==Vector3(.43,.62,0),"Axe tip preserved")
  check(axe.get_meta("alternate_ability","").contains("Shelter"),"Axe secondary preserved")
  check(axe.find_children("OrchidEdge*","MeshInstance3D",true,false).size()>0,"Refined axe integrated")
- game.workshop_delivery.working_pose(0)
- check(game.scene.brann.get_meta("smith_hammer").to_global(game.workshop_delivery.HAMMER_FACE).distance_to(game.workshop_delivery.CONTACT)<.005,"Brann refined hammer still contacts workpiece")
+ game.workshop_delivery.working_pose(game.workshop_delivery.CONTACT_PHASE)
+ check(game.scene.brann.strike_point().distance_to(game.workshop_delivery.billet.get_parent_node_3d().to_global(game.workshop_delivery.CONTACT))<.005,"Brann refined hammer still contacts workpiece")
  var hammer=game.adventure._tool_model("apprentice_hammer"); game.add_child(hammer)
  check(hammer.find_children("CopperpotPromise*","MeshInstance3D",true,false).size()==8,"Refined hammer integrated")
  game.rig.position=Vector3(400,3,400); game.camera.rotation=Vector3.ZERO
