@@ -4,6 +4,8 @@ Open **Brann’s Forge Launcher → Adventure** on desktop or in VR. Walk up to 
 
 [Current workshop approach](../assets/smithy-source/brann/review/foundry-approach.jpg) · [Hammer contact in the game](../assets/smithy-source/brann/review/hot-strike.jpg)
 
+[Portrait comparison, spoken line and working strikes in Adventure](../assets/smithy-source/brann/review/brann-copperpot.mp4)
+
 [Hand comparison, gesture and forge swing in Adventure](../assets/smithy-source/brann/review/brann-hands.mp4)
 
 [November rig comparison](../assets/smithy-source/brann/review/character-review.jpg) · [November animation reel](../assets/smithy-source/brann/review/brann-motion.mp4)
@@ -11,7 +13,8 @@ Open **Brann’s Forge Launcher → Adventure** on desktop or in VR. Walk up to 
 ## Editing the character
 
 - The editable, packed Blender project and deterministic builder are in [assets/smithy-source/brann](../assets/smithy-source/brann/). The game loads `godot/assets/smithy/brann/brann.glb`. The small copper clasp carries the existing conversation status colors.
-- The equipped model has 51,893 triangles, 32 surfaces and 35 embedded images. Its 42 joints include seven grip landmarks for the finger pads, thumb, palm and web.
+- The equipped model has 98,900 triangles, 34 surfaces and 41 embedded images. Its 42 joints include seven grip landmarks for the finger pads, thumb, palm and web.
+- The face has a fitted anatomical head, independent eyelids, hazel eyes, swept copper beard and articulated plaits. His eyes turn toward a visitor ahead of his head. He nods to acknowledge, waves with a settling wrist, and opens his palm to present a commission. The herringbone work shirt has gathered sleeve rolls, a folded collar and horn buttons. The split leather apron has a reinforced bib, crossing back straps, two hip pockets and a marking pencil.
 - The handle crosses Brann’s palm from the little finger to the thumb web. Each finger curls around the measured leather grip and the thumb closes over the index side. The thumb has a continuous web and pad, and its nail turns with the bent tip. The free hand spreads and curls through greetings and presentations. Both wrists are stitched to the forearm skin. During inspection and forging, the upper arm and forearm share the motion around a stable elbow. The grip stays seated as the hammer rebounds.
 - `Idle`, `Listen` and `Talk` are continuous loops. `Greet`, `Inspect` and `Present` are one-shots. `Forge` is sampled against the gameplay strike clock. The hammer is rigidly bound to the right hand. The arm, spine, braid and apron weights deform in their authored poses.
 - Keep the model origin between the boots, with +Z toward the visitor and metre units. The player collider belongs to the scene. Head and eye aiming are additive over the imported bone pose. The face independently drives left and right blink, brow lift, jaw opening, lip stretch and pucker, tooth exposure, tongue tip and bilabial contact.
@@ -32,6 +35,8 @@ Run `node --test service/lip-sync-test.cjs service/voice-test.cjs` from the repo
 Start with the Godot 4.7.2 console executable, `--headless --xr-mode off --audio-driver Dummy --path godot`, then append `--script res://smithy_checks.gd -- --world-builder-preview`. The native test covers the imported armature, required clips and facial shapes, a legacy voice envelope and time-stamped lip, tongue and tooth poses through the game path, the visitor's gaze and blink, hammer reach and rebound, and the full three-strike delivery. It also exercises the 127-item gallery and the existing clearance probes.
 
 For actual graphics, omit `--headless` and run `--script res://forge_yard_art_review.gd -- --world-builder-preview --brann-review-output=<absolute path>`. That captures nine angles and animation poses with the actual smithy lighting. Add `--fixed-fps 24` before `--script` and `--brann-motion` after the user-argument separator to capture the motion reel. For a timed speech and strike capture, pass `--brann-speech-review=<absolute JSON path>` along with `--brann-review-output=<absolute folder>` and `--fixed-fps 24`. The fixture schema is `{"rate":200,"frames":[[0,0,0,0,0]]}`, one five-control row per 5 ms of voiced audio. Generate the rows with the audio helper’s `Timeline.window` from the same audio and alignment used for playback. The report gives the frame numbers for mixing the three recorded impacts. The review runs offline and leaves saves untouched.
+
+For portrait and outfit review, use `--script res://brann_portrait_review.gd` with the same output arguments. The eight views include the face, profile, front and back of the work clothes, greeting, inspection and impact. For the optional film add `--brann-motion` and `--brann-speech-review=<absolute-path-to-200-Hz-track.json>`. The renderer reports the exact speech start and strike frames for the soundtrack.
 
 For close hand review, run the same renderer with `--script res://brann_hand_review.gd` and the same output arguments. It produces palm, back and oblique views of six poses. The optional motion capture shows the hammer hand, the free hand and four working strikes.
 

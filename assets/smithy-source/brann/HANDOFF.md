@@ -45,3 +45,18 @@ To regrade the textures, run the following from this directory. Replace `$textur
 ```powershell
 python hand-material/grade_hands.py "$textures/caucasian_realistic_baseColor.png" "$textures/hands_normal.png" "$textures/hands_occlusionRoughnessMetallic.png" hand-material
 ```
+
+
+## Portrait and garment construction
+
+The compressed head source contains the head and upper neck from the MakeHuman team's HM08 base mesh and bundled CC0 targets. The extractor applies the pinned older and younger male macro targets and left/right eye-opening targets, fits the eyes and lip parting line in Brann's coordinates, and crops away the body. The normal build works offline. To regenerate the compact input, put `base.obj` and the four target files named in `extract_mh_head.py` together and run `python extract_mh_head.py <source-directory>`. [Pinned source assets](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data) · [Asset license](MAKEHUMAN-LICENSE.md)
+
+`head_fit.py` bridges the two neck loops with a contoured nape. `mouth_opening.py` cuts the perioral border, and the keyed lip patch meets it along its full circumference. Calibrate facial depth against the intact skin above and below the lip parting. A ray directly through parted native lips can land in the throat. Preserve the groom UVs on brow and moustache when assigning the portrait skin projection.
+
+`groom_brann.py` builds the beard undercoat, swept locks, tied braids and goggle hardware. `shirt_tailoring.py` cuts the seams and rolls in the skinned shirt. `garment_fit.py` follows surface paths between the sleeve and torso when blending shoulder weights. Nearest-bone weighting can pull belly vertices toward the elbow during a strike. Belt and harness attachments interpolate the weights of the clothed surface underneath. Keep the inner arm spaces open before generating weights.
+
+From the character source folder, run the following against the rebuilt export. The scan covers all seven clips at every authored frame, then exercises the corners of the game's head-tracking range with four different mouth shapes. The regular GLB verifier checks visible open eyes and full closure at three viewing angles per eye.
+
+```powershell
+blender -b --python-exit-code 1 -P verify_clearance.py -- ../../../logs/brann-rebuild/brann.glb ../../../logs/brann-rebuild/clearance.json
+```

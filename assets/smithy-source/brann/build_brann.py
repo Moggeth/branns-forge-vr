@@ -99,22 +99,20 @@ for k in (1,-1):
     ell(body, (0.122*k,-0.04,0.05), (0.058,0.13,0.058))               # boot foot
     ball(body, (0.12*k,0.04,0.055), 0.055)                            # heel
     cap(body, (0.12*k,0.012,0.10), (0.12*k,0.008,0.34), 0.072)        # tall boot shaft hides shin
+# Open a natural armhole between the bicep and ribs before baking the unified sculpt.
+for k in (-1,1):
+    ell(body,(k*0.239,0.015,1.236),(0.036,0.115,0.108),neg=True,s=4.3)
 # neck & head
-cap(body, (0,0.01,1.44), (0,-0.005,1.58), 0.079)
-ell(body, (0,-0.005,1.685), (0.098,0.105,0.115))           # skull
-ball(body, (0,0.02,1.70), 0.092)                           # cranium back
-ell(body, (0,-0.05,1.605), (0.083,0.065,0.05))             # broad jaw
-ball(body, (0,-0.088,1.578), 0.036)                        # heroic chin
-for k in (1,-1):
-    ball(body, (0.055*k,-0.078,1.655), 0.032)              # cheekbones
-    ell(body, (0.103*k,0.0,1.672), (0.012,0.022,0.032))   # ears
-    ball(body, (0.039*k,-0.093,1.684), 0.021, neg=True, s=4)   # eye sockets
-cap(body, (-0.058,-0.088,1.708), (0.058,-0.088,1.708), 0.022)  # brow ridge
-cap(body, (0,-0.098,1.695), (0,-0.122,1.655), 0.015)       # nose bridge
-ball(body, (0,-0.121,1.651), 0.021)                        # nose ball
-for k in (1,-1): ball(body, (0.016*k,-0.113,1.648), 0.013)  # nostril wings
+cap(body, (0,0.01,1.44), (0,-0.005,1.56), 0.079)            # neck stump; the MakeHuman head neck ring seats over it
+# ANATOMICAL HEAD: the metaball skull/face sculpt is gone. The head is the CC0 MakeHuman HM08 topology
+# (extract_mh_head.py -> mh-head.json.gz), joined into the body skin before the perioral cut below.
 body = bake_mb(body, 'BrannBody')   # cut the skin after baking, so the lips fit the final head
-decimate(body, 17000)
+decimate(body, 15000)
+import gzip as _gz, json as _js
+_mh = _js.load(_gz.open(os.path.join(HERE, 'mh-head.json.gz'), 'rt'))
+sys.path.insert(0, HERE)
+from head_fit import attach_head
+attach_head(body, _mh)
 for v in body.data.vertices:
     if v.co.z < 0.0: v.co.z = 0.0
 bmw = bmesh.new(); bmw.from_mesh(body.data); bmesh.ops.remove_doubles(bmw, verts=bmw.verts, dist=1e-5)
@@ -126,36 +124,31 @@ def front(x, z, y0=-1.0):
     return hit[0] if hit[0] else V((x,-0.1,z))
 # ---------------------------------------------------------------- MOUTH OPENING: retain the original surface for lip placement.
 MZ = 1.615
-def SK(x, z): return front(x, z).y
+def SK(x, z):
+    # A ray on the anatomical lip parting line can see to the back of the throat.
+    # Interpolate the muzzle envelope between intact skin above and below it.
+    low, high = MZ-0.013, MZ+0.012
+    if z <= low or z >= high: return front(x,z).y
+    u = (z-low)/(high-low)
+    return (1-u)*front(x,low).y + u*front(x,high).y
 SK0 = SK(0, MZ)
 # MOUTH PERFORATION (replaces the old dent): the static body skin around the mouth is cut out. BrannFace rebuilds it as a
 # keyed skin patch from the hole boundary to the back of the lip tube, and the dark lining runs from the inner lip rim
 # into the cavity. No static skin is left behind the aperture, and nothing is clamped per key.
-PA_X, PA_Z, PA_C = 0.036, 0.017, MZ - 0.002
+PA_X, PA_Z, PA_C = 0.045, 0.0185, MZ - 0.002
 def pa_r(x, z): return (x/PA_X)**2 + ((z-PA_C)/PA_Z)**2
 bmp = bmesh.new(); bmp.from_mesh(body.data)
-def _inpatch(v): return pa_r(v.co.x, v.co.z) < 1 and v.co.y < -0.06 and v.co.y < SK(v.co.x, v.co.z) + 0.004
-kill = [f for f in bmp.faces if any(_inpatch(v) for v in f.verts)]
-bmesh.ops.delete(bmp, geom=kill, context='FACES')
-bmesh.ops.delete(bmp, geom=[v for v in bmp.verts if not v.link_faces], context='VERTS')
-adj = {}
-for e in bmp.edges:
-    if e.is_boundary and e.verts[0].co.y < -0.06 and pa_r(e.verts[0].co.x, e.verts[0].co.z) < 3:
-        for v in e.verts: adj.setdefault(v, []).append(e.other_vert(v))
-cur = max(adj, key=lambda v: v.co.x); loop = [cur]; prev = None
-while True:
-    nx = [w for w in adj[cur] if w is not prev and (w is loop[0] or w not in loop)]
-    if not nx or nx[0] is loop[0]: break
-    prev, cur = cur, nx[0]; loop.append(cur)
+from mouth_opening import cut_mouth
+HOLE = cut_mouth(bmp, PA_X, PA_Z, PA_C)
 def pa_a(co): return math.atan2((co.z-PA_C)/PA_Z, co.x/PA_X)
-HOLE = [v.co.copy() for v in loop]
-if (pa_a(HOLE[1]) - pa_a(HOLE[0])) % (2*math.pi) > math.pi: HOLE.reverse()      # counter-clockwise like the lip ring
-print('MOUTH_HOLE boundary', len(adj), 'loop', len(HOLE), 'faces cut', len(kill))
+if (pa_a(HOLE[1])-pa_a(HOLE[0])) % math.tau > math.pi: HOLE.reverse()
+print('MOUTH_HOLE boundary', len(HOLE))
 bmp.to_mesh(body.data); bmp.free()
 print('MOUTH_SKIN', round(SK0,4), 'corner', round(SK(0.024, MZ),4), 'chin', round(SK(0, MZ-0.02),4))
 
 # ---------------------------------------------------------------- materials
 sys.path.insert(0, HERE); import textures_brann as TX   # embedded procedural bitmaps
+import portrait_brann as PT                               # face-only portrait materials
 def mat(name, col, rough=0.7, metal=0.0, emit=None, spec=0.5):
     m = bpy.data.materials.new(name); m.use_nodes = True; p = m.node_tree.nodes['Principled BSDF']
     p.inputs['Base Color'].default_value = (*col, 1); p.inputs['Roughness'].default_value = rough
@@ -173,17 +166,19 @@ def tmat(name, maps, metal=0.0, nstr=1.0):
     nt.links.new(inn.outputs['Color'], nm.inputs['Color']); nt.links.new(nm.outputs['Normal'], p.inputs['Normal'])
     return m
 M = {
- 'skin': tmat('Skin', TX.skin(512), nstr=0.5), 'shirt': tmat('ShirtTealWeave', TX.weave(512, (0.16,0.36,0.36), 40, 21)),
+ 'skin': tmat('Skin', TX.skin(512), nstr=0.5), 'shirt': tmat('ShirtTealWeave', TX.weave(512, (0.15,0.34,0.34), 128, 21), nstr=0.35),   # fine cotton, not knit
  'trousers': tmat('TrousersDark', TX.weave(256, (0.11,0.10,0.095), 30, 31, twill=True)),
  'boots': tmat('BootLeather', TX.leather(256, (0.13,0.075,0.045), 41)),
  'apron': tmat('ApronOiledLeather', TX.leather(512, (0.17,0.085,0.045), 51, seams=True)),
  'patch': tmat('ApronPocketLeather', TX.leather(256, (0.26,0.14,0.07), 61, seams=True)),
  'copper': mat('DarkCopper', (0.42,0.20,0.11), 0.45, 1.0), 'glass': mat('LensGlass', (0.05,0.08,0.075), 0.28, 0.0, spec=0.2),
- 'band': tmat('GoggleBandLeather', TX.leather(256, (0.12,0.08,0.055), 71)), 'hair': tmat('AmberRedHair', TX.hair(256, (0.50,0.15,0.045), 81)),
- 'brow': mat('DarkAuburnBrow', (0.06,0.016,0.007), 0.72),
- 'sclera': mat('Sclera', (0.70,0.66,0.61), 0.35), 'iris': mat('IrisBlueGrey', (0.12,0.22,0.30), 0.3),
- 'pupil': mat('Pupil', (0.01,0.01,0.012), 0.2), 'mouth': mat('MouthInterior', (0.05,0.012,0.012), 0.7),
- 'teeth': mat('Teeth', (0.66,0.61,0.52), 0.35), 'lips': mat('Lips', (0.40,0.15,0.11), 0.5),
+ 'band': tmat('GoggleBandLeather', TX.leather(256, (0.12,0.08,0.055), 71)),
+ 'faceskin': tmat('FaceSkin', PT.face_skin(512), nstr=0.45),
+ 'sclera': mat('Sclera', (0.58,0.50,0.44), 0.32), 'iris': mat('IrisHazelGreen', (0.16,0.20,0.09), 0.25),
+ 'limbus': mat('IrisLimbus', (0.035,0.045,0.03), 0.3),
+ 'glint': mat('CornealReflection', (0.72,0.70,0.58), 0.12, emit=(0.08,0.075,0.06)),
+ 'pupil': mat('Pupil', (0.006,0.005,0.005), 0.15), 'mouth': mat('MouthInterior', (0.05,0.012,0.012), 0.7),
+ 'teeth': mat('Teeth', (0.66,0.61,0.52), 0.35), 'lips': mat('Lips', (0.34,0.14,0.10), 0.55),
  'tongue': mat('Tongue', (0.46,0.12,0.11), 0.45),
  'button': mat('HornButton', (0.16,0.12,0.08), 0.45), 'gem': mat('PresenceGem', (0.25,0.75,0.85), 0.2, 0.0, (0.1,0.4,0.5)),
 }
@@ -199,6 +194,15 @@ def cyl_uv(o, us=2.0, vs=1.5):
             for t in uv:
                 if t[0] < us/2: t[0] += us
         for li, t in zip(poly.loop_indices, uv): uvl.data[li].uv = t
+def portrait_uv(obj):
+    mesh=obj.data
+    uv=mesh.uv_layers.active
+    for polygon in mesh.polygons:
+        if mesh.materials[polygon.material_index] != M['faceskin']: continue
+        for i in polygon.loop_indices:
+            p=mesh.vertices[mesh.loops[i].vertex_index].co
+            uv.data[i].uv=(0.5+p.x/0.31,(p.z-1.535)/0.30)
+
 def add_mats(o, names):
     for n in names: o.data.materials.append(M[n])
 
@@ -221,17 +225,46 @@ def skin_obj(o, fn):
         for w, n in fn(v.co.copy()):
             if n not in vgs: vgs[n] = o.vertex_groups.new(name=n)
             vgs[n].add([v.index], w, 'REPLACE')
+def blend_weights(base, layer, amount):
+    weights = {}
+    for fraction, group in ((1-amount,base),(amount,layer)):
+        for w,name in group:
+            weights[name] = weights.get(name,0) + fraction*w
+    largest = sorted(((w,n) for n,w in weights.items() if w > 0.0001),reverse=True)[:4]
+    total = sum(w for w,_ in largest)
+    return [(w/total,n) for w,n in largest]
+
+def ramp(x):
+    t = min(1,max(0,x))
+    return t*t*(3-2*t)
+
+from garment_fit import sleeve_membership, attachment_weights
+sleeve_blend = sleeve_membership(body.data)
 def body_w(p):
-    if p.z > 1.50 and abs(p.x) < 0.13:
-        if p.z < 1.638 and p.y < -0.04: return [(1,'Jaw')] if p.z < 1.61 else [(0.5,'Jaw'),(0.5,'Head')]
-        if p.z > 1.58: return [(1,'Head')]
-    return weigh(p, BODY_BONES)
+    x, z = abs(p.x), p.z
+    side = 'L' if p.x > 0 else 'R'
+    torso = weigh(p,['Hips','Spine','Chest'])
+    if z < 1.00:
+        leg = weigh(p,[b+side for b in ('Thigh','Shin','Foot')])
+        torso = blend_weights(leg,torso,ramp((z-0.83)/0.17))
+    arm_mix = sleeve_blend[tuple(p)]
+    if arm_mix:
+        arm = weigh(p,[b+side for b in ('Shoulder','UpperArm','Forearm','Hand')])
+        torso = blend_weights(torso,arm,arm_mix)
+    neck = ramp((z-1.425)/0.10)*(1-ramp((x-0.082)/0.065))
+    neck = max(neck,ramp((z-1.510)/0.053))
+    if neck:
+        head = ramp((z-1.510)/0.075)
+        jaw = head*ramp((-p.y-0.035)/0.044)*(1-ramp((z-1.598)/0.044))
+        head_weights = blend_weights([(1,'Head')],[(1,'Jaw')],jaw)
+        torso = blend_weights(torso,blend_weights([(1,'Neck')],head_weights,head),neck)
+    return torso
 skin_obj(body, body_w)
 
 def dom(o, vi):
     best = max(((g.weight, o.vertex_groups[g.group].name) for g in o.data.vertices[vi].groups), default=(0,''))
     return best[1]
-add_mats(body, ['skin','shirt','trousers','boots']); cyl_uv(body)
+add_mats(body, ['skin','shirt','trousers','boots','faceskin']); cyl_uv(body)
 for poly in body.data.polygons:
     c = poly.center; dn = dom(body, poly.vertices[0])
     if c.z < 0.36: mi = 3
@@ -242,7 +275,10 @@ for poly in body.data.polygons:
     elif dn.startswith('UpperArm'):
         _, t = segdist(c, *B['UpperArm'+dn[-1]][:2]); mi = 1 if t < 0.82 else 0
     else: mi = 1
+    if mi == 0 and c.z > 1.585 and dn in ('Head','Jaw'): mi = 4   # PORTRAIT: authored face skin above the beard line
     poly.material_index = mi
+import shirt_tailoring as ST   # hook: cut neck/sleeve seams, seated collar, rolled sleeves, placket (shares body weights)
+M['shirt'] = body.data.materials[1] = ST.shirt_material(tmat, TX); ST.tailor(body, B, M, segdist); cyl_uv(body); portrait_uv(body)
 
 def torus(bm, c, axis, R, r, seg=24, rs=8, sx=1.0, sy=1.0):
     q = V((0,0,1)).rotation_difference(V(axis).normalized()); vs = []
@@ -271,7 +307,12 @@ def cyl(bm, c, axis, r, depth, seg=16):
 # ---------------------------------------------------------------- APRON: split leather from body front + offset
 # Separate cut sheet: bib + skirt hanging from the belly line well in front of the body, real thickness, drape folds.
 AZ0, AZ1, ANU, ANZ = 0.40, 1.36, 26, 44
-def apron_hw(z): return 0.225 if z < 1.12 else 0.225 + (0.135-0.225)*min(1, (z-1.12)/0.2)
+def _ss(t): t = max(0.0, min(1.0, t)); return t*t*(3-2*t)
+def apron_hw(z):   # shaped bib: smooth waist-to-bib curve (no corner), slight flare at hem
+    # Fitted bib: skirt narrows hard above the belt so the bib edge clears the inner arm (x~0.20, z~1.14) in gestures.
+    return 0.232 + 0.008*_ss((0.7-z)/0.3) - 0.087*_ss((z-0.96)/0.14) - 0.04*_ss((z-1.10)/0.26)
+def apron_lo(u): return AZ0 + 0.03*u*u + 0.15*max(0.0, 1-abs(u)/0.12)   # hem curves up at sides + centre stride split
+def apron_hi(u): return AZ1 + 0.028*u              # angled (asymmetric) bib top edge
 def body_min_y(x, z): return min(front(x+dx, z).y for dx in (-0.04, -0.02, 0, 0.02, 0.04))
 def apron_y(x, z, u):
     yb = body_min_y(x, z); y = yb - 0.034
@@ -282,9 +323,9 @@ def apron_y(x, z, u):
     return min(y, yb - 0.026)
 bm = bmesh.new(); grid_v = []; T = 0.007
 for j in range(ANZ+1):
-    z = AZ0 + (AZ1-AZ0)*j/ANZ; row = []
+    row = []
     for i in range(ANU+1):
-        u = -1 + 2*i/ANU; x = u*apron_hw(z); y = apron_y(x, z, u)
+        u = -1 + 2*i/ANU; z = apron_lo(u) + (apron_hi(u)-apron_lo(u))*j/ANZ; x = u*apron_hw(z); y = apron_y(x, z, u)
         row.append((bm.verts.new((x, y, z)), bm.verts.new((x, y+T, z)), (u+1)/2, j/ANZ))
     grid_v.append(row)
 uvq = []
@@ -298,13 +339,47 @@ rim = [grid_v[0][i] for i in range(ANU+1)] + [grid_v[j][ANU] for j in range(1, A
 for a, b in zip(rim, rim[1:]+rim[:1]):
     uvq.append((bm.faces.new((a[0], a[1], b[1], b[0])), [(0.01,0.01)]*4))
 pockets = []
-for (px, pz, pw, ph) in ((-0.085, 0.80, 0.11, 0.10), (0.095, 0.84, 0.085, 0.085), (0.0, 1.235, 0.09, 0.07)):
-    u = px/apron_hw(pz); py = apron_y(px, pz, u) - 0.004
-    fs = box(bm, (px, py, pz), (pw, 0.006, ph)); pockets += fs
-    for f in fs: uvq.append((f, [((l.vert.co.x-px)/pw+0.5, (l.vert.co.z-pz)/ph+0.5) for l in f.loops]))
-    for sx in (-1, 1):                                             # copper rivets at pocket mouth
-        for f in cyl(bm, (px+sx*pw*0.44, py-0.004, pz+ph*0.44), (0,-1,0), 0.005, 0.004, 8):
+def _surf(x, z, off):   # point on the apron front face (follows the drape), pushed out by `off`
+    return V((x, apron_y(x, z, x/apron_hw(z)) - off, z))
+# Patch pockets sewn to the leather: a curved sheet conforming to the apron with a soft belly, a folded-back
+# welt at the mouth, and a side wall closing onto the apron (no box, no gap, no clip). Asymmetric sizes/tilt.
+# Breast: an angled reinforcing panel (diagonal top) plus a narrow, tilted marking-pencil slot pocket on the other side.
+for (px, pz, pw, ph, tilt, bmax) in ((-0.088, 0.80, 0.12, 0.105, 0.04, 0.007), (0.098, 0.83, 0.088, 0.09, -0.03, 0.007),
+                                     (-0.035, 1.185, 0.118, 0.125, 0.42, 0.002), (0.058, 1.19, 0.034, 0.088, -0.35, 0.006)):
+    NU, NV = 8, 7; sv = []
+    for jj in range(NV+1):
+        row = []
+        for ii in range(NU+1):
+            a, b = ii/NU, jj/NV; x = px + (a-0.5)*pw*(1 - 0.08*(1-b)); z = pz + (b-0.5)*ph + tilt*(a-0.5)*pw
+            bel = 0.0035 + bmax*math.sin(math.pi*a)*math.sin(math.pi*min(1, b*1.15))   # filled pocket belly
+            row.append((bm.verts.new(_surf(x, z, bel)), bm.verts.new(_surf(x, z, 0.0015)), a, b))
+        sv.append(row)
+    for jj in range(NV):
+        for ii in range(NU):
+            q = (sv[jj][ii], sv[jj][ii+1], sv[jj+1][ii+1], sv[jj+1][ii])
+            f = bm.faces.new([t[0] for t in q]); pockets.append(f); uvq.append((f, [(t[2], t[3]) for t in q]))
+    ring = [sv[0][i] for i in range(NU+1)] + [sv[j][NU] for j in range(1, NV+1)] + \
+           [sv[NV][i] for i in range(NU-1, -1, -1)] + [sv[j][0] for j in range(NV-1, 0, -1)]
+    for a, b in zip(ring, ring[1:]+ring[:1]):     # sewn edge wall down into the apron surface
+        f = bm.faces.new((a[0], b[0], b[1], a[1])); pockets.append(f); uvq.append((f, [(0.02,0.02)]*4))
+    top = sv[NV]                                   # rolled welt lip along the mouth
+    wl = [bm.verts.new(t[0].co + V((0,-0.004,0.003))) for t in top]
+    wh = [bm.verts.new(t[0].co + V((0,-0.001,0.007))) for t in top]
+    for ii in range(NU):
+        for (r0, r1) in (([t[0] for t in top], wl), (wl, wh)):
+            f = bm.faces.new((r0[ii], r0[ii+1], r1[ii+1], r1[ii])); pockets.append(f); uvq.append((f, [(0.5,0.98)]*4))
+    for sx in (-1, 1):                                             # copper rivets at pocket mouth corners
+        c = top[0 if sx < 0 else NU][0].co + V((-sx*0.006, -0.002, -0.006))
+        for f in cyl(bm, c, (0,-1,0), 0.0048, 0.004, 10):
             f.material_index = 2; uvq.append((f, [(0.5,0.5)]*len(f.verts)))
+# Marking pencil standing in the slot pocket (wood shaft + copper ferrule), and a stamped copper maker's roundel.
+_pp = _surf(0.058, 1.19 + 0.044, 0.008)
+for f in cyl(bm, _pp + V((0.003, 0, 0.012)), (0.12, -0.05, 1), 0.0045, 0.05, 8): f.material_index = 1; uvq.append((f, [(0.3,0.3)]*len(f.verts)))
+for f in cyl(bm, _pp + V((0.006, -0.001, 0.036)), (0.12, -0.05, 1), 0.005, 0.008, 8): f.material_index = 2; uvq.append((f, [(0.5,0.5)]*len(f.verts)))
+_mk = _surf(0.16, 0.56, 0.002)
+for f in cyl(bm, _mk, (0,-1,0), 0.012, 0.003, 16): f.material_index = 2; uvq.append((f, [(0.5,0.5)]*len(f.verts)))
+for f in torus(bm, _mk + V((0,-0.002,0)), (0,-1,0), 0.0075, 0.0012, seg=14, rs=4): f.material_index = 2; uvq.append((f, [(0.5,0.5)]*len(f.verts)))
+for f in box(bm, _mk + V((0,-0.0025,0)), (0.0025, 0.0015, 0.008)): f.material_index = 2; uvq.append((f, [(0.5,0.5)]*len(f.verts)))
 for f in pockets: f.material_index = 1
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
 uvlay = bm.loops.layers.uv.new('UVMap')
@@ -321,17 +396,13 @@ def apron_w(p):
     out = [(w*(1-f), n) for w, n in up] + [(f*(1-0.2)*wl, 'ApronL'), (f*(1-0.2)*(1-wl), 'ApronR'), (th*wl, 'ThighL'), (th*(1-wl), 'ThighR')]
     return [(w, n) for w, n in out if w > 0.01]
 skin_obj(apron, apron_w)
-APRON_TOP = {k: V((0.11*k, apron_y(0.11*k, 1.345, 0.11*k/apron_hw(1.345)), 1.345)) for k in (1,-1)}
+APRON_TOP = {k: V((0.088*k, apron_y(0.088*k, apron_hi(k*0.84)-0.02, 0.84*k), apron_hi(k*0.84)-0.02)) for k in (1,-1)}
 
 # ---------------------------------------------------------------- GEAR: torus/box helpers
 gear = bmesh.new(); GM = {'shirt':0,'copper':1,'button':2,'band':3,'glass':4,'patch':5,'apron':6,'boots':7}
 def tag(fs, m):
     for f in fs: f.material_index = GM[m]
-tag(torus(gear, (0,0.012,1.468), (0,-0.25,1), 0.088, 0.019, seg=48, rs=12, sx=1.05, sy=0.95), 'shirt')       # collar: smooth closed band
 for s,k in (('L',1),('R',-1)):
-    a, b = V(B['UpperArm'+s][0]), V(B['UpperArm'+s][1]); c = a + (b-a)*0.84
-    tag(torus(gear, c, b-a, 0.058, 0.02, rs=10), 'shirt')                                 # rolled sleeve cuff
-    tag(torus(gear, c+(b-a).normalized()*0.022, b-a, 0.054, 0.013, rs=8), 'shirt')
     tag(torus(gear, (0.12*k,0.009,0.335), (0,0,1), 0.073, 0.016, rs=8), 'boots')              # folded boot cuff
     for zf, rf in ((0.17, 0.074), (0.225, 0.075)):                                            # stacked leather folds
         tag(torus(gear, (0.12*k,0.011,zf), (0,0.08,1), rf, 0.0075, rs=6), 'boots')
@@ -341,75 +412,96 @@ for s,k in (('L',1),('R',-1)):
     r = bmesh.ops.create_uvsphere(gear, u_segments=16, v_segments=10, radius=1.0)             # toe cap
     for v in r['verts']: v.co = V((0.122*k + v.co.x*0.056, -0.135 + v.co.y*0.05, max(0.03, 0.058 + v.co.z*0.042)))
     tag(list({f for v in r['verts'] for f in v.link_faces}), 'boots')
-for i, z in enumerate((1.22, 1.30, 1.38)):
-    p = front(0, z); tag(cyl(gear, p + V((0,-0.004,0)), (0,-1,0), 0.0075, 0.006, 10), 'button')
-tag(torus(gear, (0,-0.02,1.005), (0,0,1), 0.19, 0.016, sx=1.03, sy=0.9, rs=6), 'band')  # belt (under apron)
+# Collar, placket, buttons and sleeve rolls are built into the body by shirt_tailoring.py.
+# The belt follows the clothed waist at both edges. Cast outward from inside the torso
+# so a nearby forearm cannot be mistaken for the waist in the bind pose.
+cloth_surface = BVHTree.FromObject(body,bpy.context.evaluated_depsgraph_get())
+belt_sections = []
+for i in range(80):
+    a = math.tau*i/80
+    direction = V((math.sin(a),-math.cos(a),0))
+    section = []
+    for dz,offset in ((-0.014,0.002),(-0.014,0.006),(-0.011,0.008),(0.011,0.008),(0.014,0.006),(0.014,0.002)):
+        start = V((0,-0.014,1.005+dz))
+        hit = cloth_surface.ray_cast(start,direction,0.32)[0]
+        if hit is None: raise ValueError("Open waist under the apron belt")
+        section.append(gear.verts.new(hit+direction*offset))
+    belt_sections.append(section)
+for a,b in zip(belt_sections,belt_sections[1:]+belt_sections[:1]):
+    tag([gear.faces.new((a[j],b[j],b[(j+1)%len(a)],a[(j+1)%len(a)])) for j in range(len(a))],'band')
 for k in (1,-1):
     p = APRON_TOP[k]; tag(box(gear, p+V((0,-0.008,0.0)), (0.034,0.008,0.03)), 'copper')        # apron strap buckles
     tag(torus(gear, p+V((0,-0.012,0)), (0,-1,0), 0.011, 0.0028, seg=12, rs=5), 'copper')      # buckle ring
-    # straps from apron top over shoulder to back
-    pts = [p+V((0,-0.004,0.01)), front(0.12*k,1.42)+V((0,-0.014,0)), V((0.12*k,0.0,1.50)), V((0.11*k,0.12,1.40)), V((0.08*k,0.13,1.12))]
-    for a, b in zip(pts, pts[1:]):
-        c = (a+b)/2; d = (b-a); q = V((0,0,1)).rotation_difference(d.normalized())
-        tag(box(gear, c, (0.03, 0.006, d.length+0.01), q), 'apron')
-# goggles: band around head + raised lenses on forehead
-tag(torus(gear, (0,0.0,1.752), (0,-0.10,1), 0.105,   # band rides behind goggle cups, no longer dips onto glabella
-    0.0075, seg=32, rs=6, sx=1.0, sy=1.08), 'band')
-for k in (1,-1):
-    c = V((0.042*k,-0.112,1.758)); ax = V((0,-1,0.55))
-    tag(cyl(gear, c, ax, 0.026, 0.03, 20), 'copper')                                        # deeper goggle cup
-    tag(torus(gear, c + ax.normalized()*0.016, ax, 0.024, 0.0055, seg=20, rs=6), 'copper')
-    tag(cyl(gear, c + ax.normalized()*0.011, ax, 0.020, 0.004, 20), 'glass')              # recessed lens
-tag(box(gear, (0,-0.118,1.752), (0.024,0.008,0.012)), 'copper')                           # bridge
+    # Continuous load-bearing strap: one swept ribbon from the bib buckle, over the trapezius, crossing the back to the
+    # opposite hip belt. Every sample is snapped to the body surface + clearance, so it can't float or break into boxes.
+    ctrl = [p+V((0,0.0,0.012)), V((0.143*k,-0.115,1.42)), V((0.155*k,-0.025,1.48)), V((0.146*k,0.066,1.468)),
+            V((0.06*k,0.12,1.32)), V((-0.06*k,0.15,1.12)), V((-0.13*k,0.12,1.01))]
+    def _cr(t):
+        n = len(ctrl)-1; s = min(n-1e-6, t*n); i = int(s); f = s-i
+        p0, p1, p2, p3 = ctrl[max(0,i-1)], ctrl[i], ctrl[i+1], ctrl[min(n,i+2)]
+        return 0.5*((2*p1) + (-p0+p2)*f + (2*p0-5*p1+4*p2-p3)*f*f + (-p0+3*p1-3*p2+p3)*f**3)
+    NS = 48; prof = []
+    for si in range(NS+1):
+        c = _cr(si/NS); hit = cloth_surface.find_nearest(c)
+        n = hit[1].normalized() if hit[0] else V((0,-1,0)); base = hit[0] if hit[0] else c
+        clr = 0.014 if si < 4 else 0.0065                       # bib end sits on the leather / over the buckle
+        prof.append((base + n*clr, n))
+    sv0 = []
+    for si, (c, n) in enumerate(prof):
+        t = (prof[min(NS,si+1)][0] - prof[max(0,si-1)][0]).normalized(); w = t.cross(n).normalized()
+        hw = 0.016 if si > 2 else 0.013
+        row=[]
+        for side,height in ((-1,0),(1,0),(1,0.0045),(-1,0.0045)):
+            at=c+w*side*hw
+            hit=cloth_surface.ray_cast(at+n*0.060,-n,0.135)[0]
+            margin=0.007 + (0.007*max(0,1-si/4))
+            row.append(gear.verts.new((hit+n*margin if hit is not None else at)+n*height))
+        sv0.append(row)
+    sf = []
+    for a, b in zip(sv0, sv0[1:]):
+        for e in range(4): sf.append(gear.faces.new((a[e], a[(e+1)%4], b[(e+1)%4], b[e])))
+    sf.append(gear.faces.new(sv0[0][::-1])); sf.append(gear.faces.new(sv0[-1]))
+    tag(sf, 'apron')
+    c, n = prof[NS]; tag(box(gear, c + n*0.006, (0.03, 0.03, 0.026), V((0,0,1)).rotation_difference(n)), 'copper')  # rear hip buckle
+for k in (1,-1):   # belt tie tails hanging at the back, snapped to body surface + clearance
+    prof = []
+    for si in range(13):
+        t = si/12; c = V((0.025*k + 0.035*k*t, 0.2, 1.0 - 0.16*t)); hit = cloth_surface.find_nearest(c)
+        n = hit[1].normalized() if hit[0] else V((0,1,0)); base = hit[0] if hit[0] else c
+        prof.append((base + n*(0.02 + 0.006*math.sin(t*3)), n))
+    sv0 = []
+    for si, (c, n) in enumerate(prof):
+        t = (prof[min(12,si+1)][0] - prof[max(0,si-1)][0]).normalized(); w = t.cross(n).normalized()
+        sv0.append([gear.verts.new(c + w*s*0.011 + n*h) for s, h in ((-1,0),(1,0),(1,0.003),(-1,0.003))])
+    sf = [gear.faces.new((a[e], a[(e+1)%4], b[(e+1)%4], b[e])) for a, b in zip(sv0, sv0[1:]) for e in range(4)]
+    sf += [gear.faces.new(sv0[0][::-1]), gear.faces.new(sv0[-1])]; tag(sf, 'apron')
+_kc = cloth_surface.find_nearest(V((0, 0.2, 1.005)))
+if _kc[0]: tag(torus(gear, _kc[0] + _kc[1].normalized()*0.02, _kc[1], 0.012, 0.007, seg=12, rs=6), 'apron')   # tie knot
+bmesh.ops.recalc_face_normals(gear, faces=gear.faces[:])
+# GROOM: hair/beard/plaits are built first (skin-rooted lock clusters) so the goggle strap can lie on the hair.
+import groom_brann as GR; GR.init(globals())
+_hbm, _bands = GR.build_hair()
+GR.goggles(gear, tag, torus, box, cyl, GR.hair_bvh(_hbm))
 gm = bpy.data.meshes.new('Gear'); gear.to_mesh(gm); gear.free()
 gearo = bpy.data.objects.new('BrannGear', gm); COL.objects.link(gearo); cyl_uv(gearo, 2.0, 2.0)
 add_mats(gearo, list(GM.keys()))
 def gear_w(p):
     if p.z > 1.70: return [(1,'Head')]
-    if 1.40 < p.z < 1.52 and math.hypot(p.x, p.y-0.012) < 0.13: return [(0.6,'Neck'),(0.4,'Chest')]   # whole collar band
-    if 1.30 < p.z < 1.37 and p.y < -0.12: return apron_w(p)
-    if p.z > 1.44 and abs(p.x) < 0.1 and p.y > -0.06: return [(0.6,'Neck'),(0.4,'Chest')]
-    return weigh(p, BODY_BONES, top=2)
+    if 1.30 < p.z < 1.37 and p.y < -0.14: return apron_w(p)
+    return attachment_weights(body,cloth_surface,p)
 skin_obj(gearo, gear_w)
 
 # ---------------------------------------------------------------- HAIR + BEARD: carved metaball volume
-hb = mball('HairMB', 0.005)
-ell(hb, (0,0.018,1.742), (0.104,0.112,0.062))
-ell(hb, (0,0.045,1.68), (0.098,0.075,0.085))
-for k in (1,-1):
-    cap(hb, (0.094*k,-0.02,1.705), (0.093*k,-0.028,1.665), 0.012); cap(hb, (0.093*k,-0.028,1.665), (0.092*k,-0.035,1.62), 0.017)  # tapered sideburns
-    cap(hb, (0.09*k,-0.035,1.62), (0.065*k,-0.085,1.565), 0.024)                  # jaw beard
-    cap(hb, (0.065*k,-0.085,1.565), (0.0,-0.112,1.545), 0.03)
-    # moustache now lives in BrannFace (deforms with the mouth shape keys)
-ell(hb, (0,-0.105,1.505), (0.072,0.05,0.06))                                     # beard mass
-for k, sgn in ((1,1),(-1,-1)):
-    s = 'L' if k > 0 else 'R'; a = V(B['Braid'+s+'1'][0]); b = V(B['Braid'+s+'2'][1])
-    for i in range(13):
-        t = i/12; p = a.lerp(b, t); w = 0.005*math.sin(i*2.4 + (0.8 if k<0 else 0))   # plaited wrap
-        ball(hb, p + V((w, 0.004*math.cos(i*2.4), 0)), 0.0175 - 0.009*t, s=6)          # real taper
-for x in (-0.06, -0.03, 0.0, 0.03, 0.06):                                          # swept locks break the helmet
-    cap(hb, (x, -0.088, 1.752), (x*1.15, 0.03, 1.805), 0.02)
-for k in (1,-1): ball(hb, (0.072*k,-0.06,1.66), 0.03, neg=True)                  # keep cheeks clear
-hair = bake_mb(hb, 'BrannHairBeard'); decimate(hair, 7000)
-bm = bmesh.new(); bm.from_mesh(hair.data); bm.normal_update()
-for v in bm.verts:   # carved strand grooves: flow follows head on top, vertical in beard
-    p = v.co
-    if p.z > 1.66: g = math.sin(math.atan2(p.x, p.y+0.01)*26 + p.z*30)
-    else: g = math.sin(p.x*230 + p.z*18 + 2*math.sin(p.z*60))
-    v.co += v.normal*(0.0032 if p.z > 1.66 else 0.0021)*g
-bm.to_mesh(hair.data); bm.free(); hair.data.shade_smooth(); add_mats(hair, ['hair'])
-gb = bmesh.new()   # copper braid bands
-for k in (1,-1):
-    s = 'L' if k > 0 else 'R'
-    a, b = V(B['Braid'+s+'1'][0]), V(B['Braid'+s+'2'][1])
-    for t in (0.28, 0.58, 0.9):                                    # 3 wrap bands sized to the taper
-        torus(gb, a.lerp(b, t), b-a, (0.0175-0.009*t)*0.95, 0.0035, seg=14, rs=6)
-bands_me = bpy.data.meshes.new('BraidBands'); gb.to_mesh(bands_me); gb.free()
-for poly in bands_me.polygons: poly.material_index = 1
-bands = bpy.data.objects.new('BraidBands', bands_me); COL.objects.link(bands)
-hair.data.materials.append(M['copper'])
-bpy.ops.object.select_all(action='DESELECT'); hair.select_set(True); bands.select_set(True)
-bpy.context.view_layer.objects.active = hair; bpy.ops.object.join(); cyl_uv(hair, 2.0, 3.0)
+for _c, _ax, _r in _bands:                     # copper bindings travel with the shortened plait ends
+    for _f in torus(_hbm, _c, _ax, _r, 0.0032, seg=18, rs=6): _f.material_index = 1
+M['hair'] = tmat('DarkCopperHair', GR.hair_maps(512, 81), nstr=0.7)
+M['brow'] = tmat('CopperBrow', GR.hair_maps(128, 91), nstr=0.5)
+_gp = M['glass'].node_tree.nodes['Principled BSDF']          # green/slate reflective lens
+_gp.inputs['Base Color'].default_value = (0.05, 0.13, 0.11, 1); _gp.inputs['Roughness'].default_value = 0.06
+_gp.inputs['Metallic'].default_value = 0.55; _gp.inputs['Specular IOR Level'].default_value = 1.0
+_hme = bpy.data.meshes.new('BrannHairBeard'); _hbm.to_mesh(_hme); _hbm.free()
+hair = bpy.data.objects.new('BrannHairBeard', _hme); COL.objects.link(hair); _hme.shade_smooth()
+add_mats(hair, ['hair']); hair.data.materials.append(M['copper'])
 def hair_w(p):
     if p.z > 1.64 or (p.y > -0.05 and p.z > 1.60): return [(1,'Head')]
     if p.z > 1.585 and p.y > -0.075: return [(0.6,'Head'),(0.4,'Jaw')]
@@ -423,39 +515,60 @@ ER = 0.0175
 eb = bmesh.new()
 for s in 'LR':
     c = V(B['Eye'+s][0])
-    r = bmesh.ops.create_uvsphere(eb, u_segments=24, v_segments=16, radius=ER)
+    r = bmesh.ops.create_uvsphere(eb, u_segments=32, v_segments=24, radius=ER)
     rx = Matrix.Rotation(math.radians(90), 3, 'X')                 # sphere pole -> -Y gaze axis
     for v in r['verts']: v.co = c + rx @ v.co
     for f in {f for v in r['verts'] for f in v.link_faces}:
         d = (f.calc_center_median() - c).normalized(); fw = -d.y
-        f.material_index = 2 if fw > 0.975 else (1 if fw > 0.83 else 0)
+        f.material_index = 2 if fw > 0.975 else (1 if fw > 0.86 else (3 if fw > 0.80 else 0))
+    for v in r['verts']:   # PORTRAIT: dished iris sits deep behind the corneal bulge
+        d = (v.co - c).normalized(); fw = -d.y
+        if fw > 0.866: v.co = c + d*ER*(1 - 0.05*min(1.0, (fw-0.866)/0.1))
+    # A tiny elliptical corneal highlight rotates with each eye and stays
+    # below the closed lid. It reads even in the diffuse light of the smithy.
+    normal=V((-0.22,-1,0.19)).normalized()
+    centre=c+normal*(ER*0.975)
+    glint=bmesh.ops.create_uvsphere(eb,u_segments=12,v_segments=6,radius=1.0)['verts']
+    for v in glint:
+        v.co=centre+V((v.co.x*0.0011,v.co.y*0.00022,v.co.z*0.0008))
+        for f in v.link_faces:f.material_index=4
 em = bpy.data.meshes.new('Eyes'); eb.to_mesh(em); eb.free()
 eyes = bpy.data.objects.new('BrannEyes', em); COL.objects.link(eyes); em.shade_smooth()
-add_mats(eyes, ['sclera','iris','pupil'])
+add_mats(eyes, ['sclera','iris','pupil','limbus','glint'])
 skin_obj(eyes, lambda p: [(1, 'EyeL' if p.x > 0 else 'EyeR')])
 
 # ---------------------------------------------------------------- FACE RIG mesh: lids, lips, mouth interior, teeth, brows
 fb = bmesh.new(); PART = {}
 def sph(c, R, a, e):  # forward is -Y
     return V(c) + R*V((math.sin(a)*math.cos(e), -math.cos(a)*math.cos(e), math.sin(e)))
-LID_OPEN, LID_CLOSED, LID_TOP = math.radians(14), math.radians(-34), math.radians(95)
+LID_OPEN, LID_CLOSED, LID_TOP = math.radians(27), math.radians(-34), math.radians(95)
 lid_info = {}
+# PORTRAIT: heavy hooded upper lids (outer corner droop, R lid slightly lower), rolled lid margin,
+# and a raised, thick lower lid that the smile apples push up at the outer corner.
+def lid_open(s, a):
+    outer = math.sin(a)*(1 if s == 'L' else -1)
+    return LID_OPEN - math.radians(2 if s == 'L' else 4) - math.radians(4)*max(0.0, outer)**2
+def lid_r(R, t): return R*(0.935 if t == 0 else 1.0 + 0.035*math.sin(math.pi*min(1.0, t*1.6)))
 for s in 'LR':
-    c = V(B['Eye'+s][0]); R = ER*1.13; na, ne = 14, 7; grid = []
+    c = V(B['Eye'+s][0]); R = ER*1.13; na, ne = 16, 7; grid = []
     for i in range(na+1):
         a = math.radians(-85 + 170*i/na); row = []
         for j in range(ne+1):
-            e = LID_OPEN + (LID_TOP-LID_OPEN)*j/ne; v = fb.verts.new(sph(c, R, a, e)); row.append(v)
-            lid_info[v] = (s, c, R, a, j/ne)
+            t = j/ne; e = lid_open(s, a) + (LID_TOP-lid_open(s, a))*t
+            v = fb.verts.new(sph(c, lid_r(R, t), a, e)); row.append(v)
+            lid_info[v] = (s, c, lid_r(R, t), a, t)
         grid.append(row)
     for i in range(na):
         for j in range(ne):
             f = fb.faces.new((grid[i][j], grid[i+1][j], grid[i+1][j+1], grid[i][j+1])); f.material_index = 0
-    for i in range(na):   # lower lid rim (static)
-        a0, a1 = math.radians(-80+160*i/na), math.radians(-80+160*(i+1)/na)
-        q = [fb.verts.new(sph(c, R*0.99, a0, math.radians(-48))), fb.verts.new(sph(c, R*0.99, a1, math.radians(-48))),
-             fb.verts.new(sph(c, R*0.99, a1, math.radians(-30))), fb.verts.new(sph(c, R*0.99, a0, math.radians(-30)))]
-        fb.faces.new(q).material_index = 0
+    lo = []
+    for i in range(na+1):   # lower lid: rolled rim + cheek-side band (static), outer corner lifted (smile)
+        a = math.radians(-82+164*i/na); outer = math.sin(a)*(1 if s == 'L' else -1)
+        top = math.radians(-27 + 7*max(0.0, outer)**1.5)
+        lo.append([fb.verts.new(sph(c, R*k2, a, top+math.radians(de))) for k2, de in ((0.94, 0), (1.04, -6), (1.10, -22))])
+    for i in range(na):
+        for j in range(2):
+            fb.faces.new((lo[i][j+1], lo[i+1][j+1], lo[i+1][j], lo[i][j])).material_index = 0
 # ---- MOUTH: parametric lip tube (40 loops x 10 sections), open-front mouth bag, arch teeth, tongue, moustache.
 # Every mouth part is regenerated from a parameter set per shape key, so keys are sculpt-consistent and additive.
 MC = V((0, SK0, MZ))
@@ -506,8 +619,7 @@ PU = (0.0, 0.25, 0.5, 0.7, 0.85, 0.95, 1.0)
 def skin_rest(h, u):
     A = lip_pt(pa_a(h), LB_SK, REST)
     if u == 0: return h.copy()
-    q = h.lerp(A, u); y = SK(q.x, q.z)
-    return V((q.x, y + sstep(0.6, 1.0, u)*(A.y - SK(A.x, A.z)), q.z))
+    return h.lerp(A,u)
 def skin_pt(d, p):
     h, u, rest = d; a = pa_a(h)
     return rest + (lip_pt(a, LB_SK, p) - lip_pt(a, LB_SK, REST))*sstep(0.0, 1.0, u)
@@ -560,18 +672,7 @@ def tooth_row(n, x0, dx, w, y0, top, bots, kind):
         for v in {v for f in fs for v in f.verts}: ROLE[v] = (kind, v.co.copy())
 tooth_row(6, -0.0125, 0.005, 0.0044, SK0 + 0.0030, 0.0055, (-0.0001, -0.0004, -0.0009, -0.0009, -0.0004, -0.0001), 'tU')
 tooth_row(6, -0.0105, 0.0042, 0.0038, SK0 + 0.0045, -0.0012, (-0.0052,)*6, 'tL')
-mm = mball('MoustacheMB', 0.0035)
-for k in (1, -1):
-    cap(mm, (0.004*k, -0.131, 1.648), (0.036*k, -0.125, 1.638), 0.0115)
-    cap(mm, (0.036*k, -0.125, 1.638), (0.063*k, -0.104, 1.604), 0.0105)
-must = bake_mb(mm, 'Moustache'); decimate(must, 1600)
-for v in must.data.vertices:
-    v.co += v.normal*0.0018*math.sin(v.co.x*230 + v.co.z*18 + 2*math.sin(v.co.z*60))   # strand grooves (beard pattern)
-before = set(fb.verts); fb.from_mesh(must.data); bpy.data.objects.remove(must)
-for v in fb.verts:
-    if v not in before: ROLE[v] = ('mu', v.co.copy())
-for f in fb.faces:
-    if all(ROLE.get(v, ('',))[0] == 'mu' for v in f.verts): f.material_index = 6
+GR.moustache(fb, ROLE, 6)   # GROOM: two swept, tapered lock sections per side (role 'mu')
 def gen(kind, d, p):
     if kind == 'lip': return lip_pt(d[0], d[1], p)
     if kind == 'ln': return lip_pt(d[0], LB_IN, p) if d[1] == 0 else lining_pt(d[0], d[1], p, d[2])
@@ -590,28 +691,18 @@ def jaw_w(kind, d):
         h, u, rest = d; bj = (1.0 if h.z < 1.61 else 0.5 if h.z < 1.638 else 0.0) if h.y < -0.04 else 0.0
         return bj + (sstep(0.05, -0.45, math.sin(pa_a(h))) - bj)*sstep(0.0, 1.0, u)   # body weight at the seam
     return 0.0
-brow = {}
-NB, NR = 14, 8
-for k in (1,-1):
-    rings = []
-    for i in range(NB+1):
-        t = i/NB; x = 0.021 + 0.050*t; z = 1.709 + 0.009*math.sin(math.pi*min(1, t*1.25)) - 0.004*t
-        p = front(x*k, z) + V((0,-0.0035,0)); r = (0.0075*(1-t)**0.6 + 0.002)*min(1, 0.45 + t*4)   # tapered head, no midline bridge
-        ring = []
-        for j in range(NR):
-            a = 2*math.pi*j/NR; v = fb.verts.new(p + V((0, math.cos(a)*r*0.7, math.sin(a)*r*0.75))); brow[v] = (k, t*4); ring.append(v)
-        rings.append(ring)
-    for i in range(NB):
-        for j in range(NR):
-            fb.faces.new((rings[i][j], rings[i+1][j], rings[i+1][(j+1)%NR], rings[i][(j+1)%NR])).material_index = 4
-    for rg in (rings[0], rings[-1][::-1]): fb.faces.new(rg[::-1] if rg is rings[0] else rg).material_index = 4
+brow = {}; GR.brows(fb, brow, 4, None)   # GROOM: fine tapered bundles on the brow shelf (BrowLift data)
 fme = bpy.data.meshes.new('FaceRig');
 fb.verts.index_update(); idx = {v: v.index for v in fb.verts}
 lid_i = {idx[v]: d for v, d in lid_info.items()}; role_i = {idx[v]: r for v, r in ROLE.items() if v.is_valid}
 brow_i = {idx[v]: d for v, d in brow.items()}
 fb.to_mesh(fme); fb.free()
 face = bpy.data.objects.new('BrannFace', fme); COL.objects.link(face); fme.shade_smooth()
-add_mats(face, ['skin','lips','mouth','teeth','brow','tongue','hair']); cyl_uv(face)
+add_mats(face, ['faceskin','lips','mouth','teeth','brow','tongue','hair'])
+lock_uv = {i: face.data.uv_layers.active.data[i].uv.copy() for poly in face.data.polygons if poly.material_index in (4,6) for i in poly.loop_indices}
+cyl_uv(face)
+portrait_uv(face)
+for i,uv in lock_uv.items(): face.data.uv_layers.active.data[i].uv=uv
 # The deforming perioral skin and static head meet along the cut boundary.
 # Carry the head's smooth normal across their shared edge to avoid a visible
 # crescent under the mouth when it catches the sidelight.
@@ -654,8 +745,10 @@ MKEYS = {
 for name, p in MKEYS.items():
     key(name, lambda i, co, p=p: gen(*role_i[i], p) if i in role_i else None)
 def browlift(i, co):
+    if i in lid_i:                                   # PORTRAIT: raised brows lift the upper lid fold a little
+        t = lid_i[i][4]; return co + V((0, -0.0003*t, 0.0012*t*t)) if t > 0 else None
     if i not in brow_i: return None
-    k, j = brow_i[i]; return co + V((0, -0.001, 0.0065 + 0.0015*j))
+    k, j = brow_i[i]; return co + V((0, -0.001, 0.0058 + 0.0016*j + 0.0006*(1-abs(j-2)/2)))   # inner-mid arch lift
 key('BrowLift', browlift)
 
 # ---------------------------------------------------------------- PRESENCE gem
@@ -843,27 +936,43 @@ make_clip('Idle', 100, lambda t: merge(BASE, secondary(t), {
     'Head': [(Z, 6*S(TAU*t+0.5)), (X, 2*S(2*TAU*t+1)), (Y, -1.6*S(TAU*t))],
     'ThighL': [(Y, -1.6*S(TAU*t))], 'ThighR': [(Y, -1.6*S(TAU*t))], 'FootL': [(Y, 1.6*S(TAU*t))], 'FootR': [(Y, 1.6*S(TAU*t))],
     'EyeL': [(Z, 5*S(TAU*t+0.5))], 'EyeR': [(Z, 5*S(TAU*t+0.5))]}))
-make_clip('Listen', 100, lambda t: merge(BASE, secondary(t, 0.7), {
-    'Spine': [(X, 4 + 1*S(TAU*t))], 'Chest': [(X, 3 - 1.5*S(2*TAU*t))],
-    'Head': [(Y, 9 + 2*S(TAU*t)), (X, 5 + 3*max(0, S(2*TAU*t))), (Z, 4)],
-    'UpperArmL': [(X,-14),(Y,4)], 'ForearmL': [(X,-55)], 'HandL': [(X, -10)],
-    'EyeL': [(Z, 3)], 'EyeR': [(Z, 3)]}))
+def beat(t, start, apex, release, end):
+    # Independent approach, hold and release. All boundaries have zero velocity.
+    return sstep(start, apex, t) * (1 - sstep(release, end, t))
+
+def listen(t):
+    nod = beat(t, 0.22, 0.34, 0.39, 0.54)
+    settle = beat(t, 0.58, 0.74, 0.83, 0.99)
+    return merge(BASE, secondary(t, 0.38), {
+        'Spine': [(X, 3 + 0.8*S(TAU*t))], 'Chest': [(X, 2 - 1.1*S(TAU*t))],
+        'Head': [(Y, 5 + 1.8*settle), (X, 3 + 4.5*nod), (Z, 1.8)],
+        'UpperArmL': [(X,-12),(Y,4)], 'ForearmL': [(X,-46)], 'HandL': [(X,-8)]})
+make_clip('Listen', 100, listen, step=2)
+
 def talk(t):
-    g = S(TAU*2*t); g2 = S(TAU*3*t+1)
-    return merge(BASE, secondary(t, 1.2), {
-        'Spine': [(X, 2), (Z, 3*S(TAU*t))], 'Chest': [(Z, 2.5*g), (X, 1.5*g2)],
-        'Head': [(X, 4*g2), (Z, -5*S(TAU*t)), (Y, 3*g)],
-        'ShoulderL': [(Z, -4 - 3*g)], 'UpperArmL': [(X, -28 - 12*g), (Y, -10 + 6*g2)], 'ForearmL': [(X, -55 - 20*g2)],
-        'HandL': [(Z, 20*g), (Y, 15*g2)], 'FingersL': [(X, -10 - 10*g)],
-        'UpperArmR': [(X, -8 - 3*g2), (Y, -4)], 'ForearmR': [(X, -32 - 4*g)]})
-make_clip('Talk', 100, talk)
+    offer = beat(t, 0.04, 0.22, 0.37, 0.61)
+    accent = beat(t, 0.55, 0.68, 0.73, 0.92)
+    wrist = beat(t, 0.10, 0.29, 0.41, 0.68)
+    return merge(BASE, secondary(t, 0.60), {
+        'Spine': [(X, 2+1.5*offer), (Z, 1.6*offer)],
+        'Chest': [(Z, 2.8*offer-1.6*accent), (X, 1.4*accent)],
+        'Head': [(X, 3.6*accent-2.0*offer), (Z, -3.0*offer), (Y, 2.5*offer)],
+        'ShoulderL': [(Z, -2-3*offer)], 'UpperArmL': [(X,-18-11*offer),(Y,-6-3*accent)],
+        'ForearmL': [(X,-38-23*offer-11*accent)], 'HandL': [(Z,16*wrist),(Y,8*accent)],
+        'FingersL': [(X,-7+8*wrist-3*accent)], 'UpperArmR': [(X,-6)], 'ForearmR': [(X,-19)]})
+make_clip('Talk', 100, talk, step=2)
+
 def greet(t):
-    up = math.sin(math.pi*min(1, t/0.85))**0.7 if t < 0.85 else 0.0; wave = S(TAU*3*t)
-    return merge(BASE, secondary(t, 1.5), {
-        'Spine': [(X, -2*up), (Z, 5*up)], 'Chest': [(Z, 4*up)], 'Head': [(Y, 5*up), (X, -3*up), (Z, 4*up)],
-        'ShoulderL': [(Y, -12*up)], 'UpperArmL': [(X, -55*up), (Y, -40*up)], 'ForearmL': [(X, -85*up), (Z, 15*up*wave)],
-        'HandL': [(Y, -18*up*wave), (X, 10*up)], 'FingersL': [(X, 10*up)]})
-make_clip('Greet', 50, greet)
+    raise_hand = beat(t, 0.0, 0.27, 0.65, 0.96)
+    wrist = beat(t, 0.20, 0.34, 0.37, 0.50) - 0.75*beat(t,0.39,0.53,0.55,0.66)
+    nod = beat(t, 0.04, 0.17, 0.23, 0.43)
+    return merge(BASE, secondary(t, 0.75), {
+        'Spine': [(X,-2*raise_hand),(Z,3*raise_hand)], 'Chest': [(Z,3.5*raise_hand)],
+        'Head': [(Y,3.5*raise_hand),(X,3.5*nod),(Z,2.5*raise_hand)],
+        'ShoulderL': [(Y,-11*raise_hand)], 'UpperArmL': [(X,-53*raise_hand),(Y,-39*raise_hand)],
+        'ForearmL': [(X,-81*raise_hand),(Z,12*wrist)], 'HandL': [(Y,-15*wrist),(X,7*raise_hand)],
+        'FingersL': [(X,12*raise_hand)]})
+make_clip('Greet', 50, greet, step=2)
 def inspect(t):
     lift = math.sin(math.pi*min(1, t/0.9))**0.8 if t < 0.9 else 0.0; turn = S(TAU*t)
     return merge(BASE, secondary(t, 1.0), {
@@ -884,11 +993,14 @@ def inspect_post(t):
     solve_arm(mt, (-0.6, 0.5, -0.6))
 make_clip('Inspect', 75, inspect, post=inspect_post)
 def present(t):
-    o = math.sin(math.pi*min(1, t/0.9))**0.6 if t < 0.9 else 0.0
-    return merge(BASE, secondary(t, 1.0), {
-        'Spine': [(X, 3*o), (Z, 6*o)], 'Head': [(X, 4*o), (Z, 6*o), (Y, 4*o)],
-        'UpperArmL': [(X, -42*o), (Y, -14*o)], 'ForearmL': [(X, -38*o)], 'HandL': [(Z, -70*o), (X, 15*o)], 'FingersL': [(X, 12*o)]})
-make_clip('Present', 50, present)
+    reach = beat(t, 0.05, 0.35, 0.67, 0.98)
+    palm = beat(t, 0.14, 0.43, 0.68, 0.88)
+    glance = beat(t, 0.0, 0.21, 0.37, 0.64)
+    return merge(BASE, secondary(t, 0.55), {
+        'Spine': [(X,3*reach),(Z,4.5*reach)], 'Head': [(X,6*glance),(Z,5*glance),(Y,3*reach)],
+        'UpperArmL': [(X,-41*reach),(Y,-14*reach)], 'ForearmL': [(X,-36*reach)],
+        'HandL': [(Z,-65*palm),(X,13*palm)], 'FingersL': [(X,13*palm)]})
+make_clip('Present', 50, present, step=2)
 
 # Forge: torso/off-hand FK + baked IK so the hammer face lands on the contact marker at phase 0.72
 TARGET = V((-0.43, -1.10, 1.29))        # Godot (-0.43,1.29,1.10) in Blender axes
