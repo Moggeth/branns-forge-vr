@@ -105,15 +105,20 @@ func _process(delta):
 		var before=strike_clock/STRIKE_PERIOD
 		strike_clock+=delta
 		var after=strike_clock/STRIKE_PERIOD
-		var phase=fposmod(after,1.0)
-		if floorf(before-CONTACT_PHASE) < floorf(after-CONTACT_PHASE):
-			# Sample the authored contact exactly even if this frame crossed it.
-			working_pose(CONTACT_PHASE)
-			strike()
-		working_pose(phase)
+		sample_strike(before, after)
 	elif was_working:
 		game.scene.brann.stop_forging()
 	was_working=working
+
+## Keep contact visible for the frame that crosses it, including at low render rates.
+## The clock continues at full speed so recovery picks up on the next frame.
+func sample_strike(before: float, after: float) -> bool:
+	if floori(before - CONTACT_PHASE) < floori(after - CONTACT_PHASE):
+		working_pose(CONTACT_PHASE)
+		strike()
+		return true
+	working_pose(fposmod(after,1.0))
+	return false
 
 static func progress_text(job:Dictionary)->String:
 	if job.is_empty(): return ""

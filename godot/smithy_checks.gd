@@ -150,9 +150,10 @@ func _check_forge_station() -> void:
 				dressed = dressed or mat.albedo_texture.resource_path.ends_with("/oak_color.png")
 	check(dressed, "Starting hall timbers use the imported oak colour, relief and finish")
 	forge.billet.show()
-	forge.working_pose(forge.CONTACT_PHASE)
 	game.elapsed += 0.1
-	forge.strike()
+	check(forge.sample_strike(0.69,0.76), "A low-rate frame crossing the impact emits its one strike")
+	var impact: Vector3 = forge.billet.get_parent_node_3d().to_global(forge.CONTACT)
+	check(game.scene.brann.strike_point().distance_to(impact) < 0.005, "The hammer stays on the workpiece for the displayed impact frame")
 	var counts := {"spark":0, "chip":0}
 	for pool in game.impact_feedback.pools.values():
 		if pool.material == "hot_iron": counts[pool.spec.kind] += pool.particles.size()

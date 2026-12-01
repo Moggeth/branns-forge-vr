@@ -188,11 +188,9 @@ func _aligned_review(game: Node3D, view: SubViewport, camera: Camera3D, output: 
 			brann.tick(1.0/24.0,camera.global_position,false,false,0.0,false)
 			var phase: float = hammer_frame / (24.0 * forge.STRIKE_PERIOD)
 			var last_phase: float = (hammer_frame - 1) / (24.0 * forge.STRIKE_PERIOD)
-			if floori(phase - brann.STRIKE_PHASE) > floori(last_phase - brann.STRIKE_PHASE):
-				forge.working_pose(brann.STRIKE_PHASE)
-				forge.strike()
+			if forge.sample_strike(last_phase,phase):
 				strikes.append(frame)
-			forge.working_pose(fposmod(phase,1.0))
+			game.impact_feedback.tick(1.0 / 24.0)
 		await process_frame
 		await RenderingServer.frame_post_draw
 		if view.get_texture().get_image().save_jpg(output.path_join("%04d.jpg" % frame),0.94) != OK: return false
@@ -223,10 +221,8 @@ func _review_brann(game: Node3D, view: SubViewport, camera: Camera3D, output: St
 				brann.tick(1.0/24.0,camera.global_position,cut[0] != 1 and not working,level > 0.0,level,false)
 				if working:
 					var phase := fposmod(float(frame)/24.0/game.workshop_delivery.STRIKE_PERIOD,1.0)
-					if previous_phase < brann.STRIKE_PHASE and phase >= brann.STRIKE_PHASE:
-						brann.pose_forge(brann.STRIKE_PHASE)
-						game.workshop_delivery.strike()
-					brann.pose_forge(phase)
+					game.workshop_delivery.sample_strike(previous_phase - (1.0 if phase < previous_phase else 0.0), phase)
+					game.impact_feedback.tick(1.0 / 24.0)
 					previous_phase = phase
 				await process_frame
 				await RenderingServer.frame_post_draw
@@ -244,7 +240,9 @@ func _review_brann(game: Node3D, view: SubViewport, camera: Camera3D, output: St
 			if working:
 				var progress: float = {"raise":0.40,"contact":brann.STRIKE_PHASE,"rebound":0.84}[shot[0]]
 				brann.pose_forge(progress)
-				if shot[0] == "contact": game.workshop_delivery.strike()
+				if shot[0] == "contact":
+					game.workshop_delivery.strike()
+					game.impact_feedback.tick(1.0 / 24.0)
 			for frame in 3: await process_frame
 			await RenderingServer.frame_post_draw
 			if view.get_texture().get_image().save_png(output.path_join(str(shot[0])+".png")) != OK: return false
