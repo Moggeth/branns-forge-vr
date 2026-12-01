@@ -150,11 +150,53 @@ func _brann_camera(game: Node3D, camera: Camera3D, shot: Array) -> void:
 	game.camera.global_transform = camera.global_transform
 
 
-## The review sends an offline voice envelope into the same character controller.
+## Optional local audio-clock fixture, with rows at 200 Hz from the voice helper's Timeline.
+## The normal review still supports the older amplitude-only fallback.
+func _aligned_review(game: Node3D, view: SubViewport, camera: Camera3D, output: String, path: String) -> bool:
+	var track = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not track is Dictionary or track.get("rate",0) != 200 or track.get("frames",[]).is_empty():
+		push_error("Expected a speech review fixture with rate 200 and an array of mouth frames")
+		return false
+	var frames: Array = track.frames
+	var voice_frames := ceili(frames.size() * 24.0 / 200.0)
+	var brann = game.scene.brann
+	var forge = game.workshop_delivery
+	view.size = Vector2i(960,600)
+	_brann_camera(game,camera,CHARACTER_STILLS[1])
+	for sample in 40: brann.tick(1.0/24.0,camera.global_position,true,false,0.0,false)
+	var strikes: Array[int] = []
+	for frame in voice_frames + 72:
+		game.elapsed += 1.0 / 24.0
+		var speaking := frame < voice_frames
+		forge.billet.visible = not speaking
+		if speaking:
+			var row: Array = frames[mini(frames.size()-1, roundi(frame * 200.0/24.0))]
+			if row.size() != 5: return false
+			brann.tick(1.0/24.0,camera.global_position,true,true,0.7,false,row)
+		else:
+			var hammer_frame := frame - voice_frames
+			_brann_camera(game,camera,CHARACTER_STILLS[7])
+			brann.tick(1.0/24.0,camera.global_position,false,false,0.0,false)
+			var phase: float = hammer_frame / (24.0 * forge.STRIKE_PERIOD)
+			var last_phase: float = (hammer_frame - 1) / (24.0 * forge.STRIKE_PERIOD)
+			if floori(phase - brann.STRIKE_PHASE) > floori(last_phase - brann.STRIKE_PHASE):
+				forge.working_pose(brann.STRIKE_PHASE)
+				forge.strike()
+				strikes.append(frame)
+			forge.working_pose(fposmod(phase,1.0))
+		await process_frame
+		await RenderingServer.frame_post_draw
+		if view.get_texture().get_image().save_jpg(output.path_join("%04d.jpg" % frame),0.94) != OK: return false
+	print("BRANN_ALIGNED_REVIEW ", JSON.stringify({"frames": voice_frames + 72, "speech_frames":voice_frames, "strike_frames":strikes}))
+	return strikes.size() == 3
+
 func _review_brann(game: Node3D, view: SubViewport, camera: Camera3D, output: String, motion: bool) -> bool:
 	if DirAccess.make_dir_recursive_absolute(output) != OK: return false
 	game.set_process(false)
 	game.workshop_delivery.set_process(false)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--brann-speech-review="):
+			return await _aligned_review(game,view,camera,output,arg.trim_prefix("--brann-speech-review="))
 	var brann = game.scene.brann
 	var rendered := 0
 	if motion:
@@ -163,6 +205,7 @@ func _review_brann(game: Node3D, view: SubViewport, camera: Camera3D, output: St
 		for cut in [[1, 41], [4, 59], [5, 69], [7, 96]]:
 			_brann_camera(game,camera,CHARACTER_STILLS[cut[0]])
 			for frame in int(cut[1]):
+				game.elapsed += 1.0 / 24.0
 				var working: bool = cut[0] == 7
 				var level := 0.0
 				if cut[0] == 5:

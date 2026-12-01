@@ -6,6 +6,8 @@ Choose **Adventure** in **Brann’s Forge Launcher**, then desktop or VR. Start 
 
 [Brann’s rig, animation and verification](BRANN-CHARACTER.md)
 
+The approach frames Brann against two copper flues and a bronze anvil crest. The furnace stands to his left and the commission ledger faces the aisle beside the tool stations. The rear doorway opens through the arch at the final tier. Brann’s cross-peen hammer strikes a billet that draws out as a commission progresses. Each blow throws hot scale, briefly lights the anvil and cools the worked face. Timber in the main hall and armory follows the length of the individual beams. Built bridges, stairs and boardwalks use the oak finish on their long faces and end grain on their cuts.
+
 ## The yard and the collection
 
 The central paths connect Brann’s anvil, the seven expedition gates and the eastern armory. The western practice lane, Living Museum and Bellworks Fair each have their own approach. Foliage, cradles and the quarry backdrop leave those routes clear. The 206 m valley is scenery. Traversal uses a separate walkable floor.
