@@ -2,7 +2,9 @@
 
 Open **Brann’s Forge Launcher → Adventure** on desktop or in VR. Walk up to the anvil in Forge Yard. Brann turns his eyes and head toward the visitor, greets them, and settles into a listening pose. During his reply, the audio playback clock drives the lips, teeth and tongue, eyelids remain independent, and the upper body follows an authored gesture. From farther away, he shifts his weight and occasionally inspects his hammer. A working or finishing commission plays his forge cycle. Brann draws back, brings the hammer down onto the billet, and recoils after contact. The finished item still goes to its assigned stand.
 
-[Before and after in Godot](../assets/smithy-source/brann/review/character-review.jpg) · [11-second in-game animation reel](../assets/smithy-source/brann/review/brann-motion.mp4)
+[Current workshop approach](../assets/smithy-source/brann/review/foundry-approach.jpg) · [Hammer contact in the game](../assets/smithy-source/brann/review/hot-strike.jpg)
+
+[November rig comparison](../assets/smithy-source/brann/review/character-review.jpg) · [November animation reel](../assets/smithy-source/brann/review/brann-motion.mp4)
 
 ## Editing the character
 
