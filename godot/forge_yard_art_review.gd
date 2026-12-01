@@ -159,22 +159,31 @@ func _aligned_review(game: Node3D, view: SubViewport, camera: Camera3D, output: 
 		return false
 	var frames: Array = track.frames
 	var voice_frames := ceili(frames.size() * 24.0 / 200.0)
+	var approach_frames := 36
 	var brann = game.scene.brann
 	var forge = game.workshop_delivery
 	view.size = Vector2i(960,600)
-	_brann_camera(game,camera,CHARACTER_STILLS[1])
-	for sample in 40: brann.tick(1.0/24.0,camera.global_position,true,false,0.0,false)
 	var strikes: Array[int] = []
-	for frame in voice_frames + 72:
+	var frame_count := approach_frames + voice_frames + 72
+	for frame in frame_count:
 		game.elapsed += 1.0 / 24.0
-		var speaking := frame < voice_frames
-		forge.billet.visible = not speaking
-		if speaking:
-			var row: Array = frames[mini(frames.size()-1, roundi(frame * 200.0/24.0))]
+		var voice_frame := frame - approach_frames
+		var speaking := voice_frame >= 0 and voice_frame < voice_frames
+		forge.billet.visible = voice_frame >= voice_frames
+		if voice_frame < 0:
+			var progress := smoothstep(0.0,1.0,float(frame)/float(approach_frames-1))
+			camera.global_position = Vector3(0.8,1.67,4.2).lerp(Vector3(0.46,1.61,-1.60),progress)
+			camera.look_at(brann.global_position + Vector3(0,1.54,0.04),Vector3.UP)
+			camera.fov = lerpf(64.0,46.0,progress)
+			game.camera.global_transform = camera.global_transform
+			brann.tick(1.0/24.0,camera.global_position,progress > 0.6,false,0.0,false)
+		elif speaking:
+			_brann_camera(game,camera,CHARACTER_STILLS[1])
+			var row: Array = frames[mini(frames.size()-1, roundi(voice_frame * 200.0/24.0))]
 			if row.size() != 5: return false
 			brann.tick(1.0/24.0,camera.global_position,true,true,0.7,false,row)
 		else:
-			var hammer_frame := frame - voice_frames
+			var hammer_frame := voice_frame - voice_frames
 			_brann_camera(game,camera,CHARACTER_STILLS[7])
 			brann.tick(1.0/24.0,camera.global_position,false,false,0.0,false)
 			var phase: float = hammer_frame / (24.0 * forge.STRIKE_PERIOD)
@@ -187,7 +196,7 @@ func _aligned_review(game: Node3D, view: SubViewport, camera: Camera3D, output: 
 		await process_frame
 		await RenderingServer.frame_post_draw
 		if view.get_texture().get_image().save_jpg(output.path_join("%04d.jpg" % frame),0.94) != OK: return false
-	print("BRANN_ALIGNED_REVIEW ", JSON.stringify({"frames": voice_frames + 72, "speech_frames":voice_frames, "strike_frames":strikes}))
+	print("BRANN_ALIGNED_REVIEW ", JSON.stringify({"frames":frame_count, "speech_start":approach_frames, "speech_frames":voice_frames, "strike_frames":strikes}))
 	return strikes.size() == 3
 
 func _review_brann(game: Node3D, view: SubViewport, camera: Camera3D, output: String, motion: bool) -> bool:
