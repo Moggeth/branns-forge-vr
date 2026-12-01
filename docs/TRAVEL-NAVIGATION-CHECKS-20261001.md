@@ -44,3 +44,19 @@ after a secondary window was freed; the already-closed Main view remains cached.
 The corrected check tests removal by the freed window's instance ID. In the
 headless fixture, an off-ground Hero advances under `_desktop_input` while the
 synthetic Fairy Map is open, directly proving the scoped gate allows Hero motion.
+
+## Reusing an imported project on Windows
+
+When a review worktree reuses an existing Godot import cache, also copy the
+extractor-generated texture PNGs and their `.import` files, including GLB
+remaps, from the matching `godot/assets/zone_art/<zone>/` folders. Compare the
+tracked GLB hashes first. The six kits for the Quarry, Kitchen, Pinewood,
+Mushroom Glade, Crystal Hollow and Ember Foundry ignore these generated files.
+A fresh editor import produces them from the shipped GLBs.
+
+With only the cache copied, the December 2026 travel run took 10.50 seconds and
+reported an empty failure list alongside six `Zone art ... missing GLB` engine
+errors. Restoring the ignored files for the 47 matching GLBs gave a clean
+16.27-second rerun. Check the engine log as well as the travel result. For a
+programmatic allowlist on Windows, use binary NUL-delimited paths with
+`git check-ignore -z --stdin` so carriage returns cannot become path characters.

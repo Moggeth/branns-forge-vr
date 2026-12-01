@@ -70,7 +70,7 @@ func _build_table():
 	WorkshopScene.collision(table,Vector3(0,-0.44,0),Vector3(4.8,1.04,1.7))
 	preload("res://smithy_art.gd").place(table, "fixtures/furniture_plaque", Vector3(0,1.0,-0.78), Vector3(4.6,0.43,0.8))
 	labels.title=ART.text(table,"GROW THE FORGE",Vector3(0,1.1,-0.72),42)
-	labels.status=ART.text(table,"1 POUCH   2 BUCKETS   3 LEVER",Vector3(0,0.93,-0.72),25)
+	labels.status=ART.text(table,"Pouch → buckets → lever",Vector3(0,0.93,-0.72),25)
 	for i in range(4):
 		var x=-1.65+i*1.1
 		var mini=ART.mini(i+1); table.add_child(mini); mini.position=Vector3(x,0.13,-0.46); mini.scale=Vector3.ONE*0.78
@@ -85,7 +85,7 @@ func _build_table():
 	lever=Node3D.new(); table.add_child(lever); lever.position=Vector3(2.02,0.13,0.36)
 	preload("res://smithy_art.gd").place(lever, "fixtures/lever")
 	knob=Node3D.new(); lever.add_child(knob); knob.position=Vector3(0,0.5,0)
-	ART.text(table,"3 · GRIP + PULL",Vector3(2.0,-0.06,0.88),19).pixel_size=0.0035
+	ART.text(table,"GRIP + PULL",Vector3(2.0,-0.06,0.88),19).pixel_size=0.0035
 
 func _build_pouch():
 	pouch=Node3D.new(); game.grips.belt.add_child(pouch); pouch.name="MaterialPouch"; pouch.position=pouch_home
@@ -107,7 +107,7 @@ func _update_pouch():
 	if is_instance_valid(pouch_preview): pouch_preview.free()
 	pouch_preview=ART.material_piece(RESOURCES[pouch_index]); pouch_contents.add_child(pouch_preview); pouch_preview.position=Vector3(0,0.035,0)
 	var resource=RESOURCES[pouch_index]; var count=int(game.state.get("resources",{}).get(resource,0))
-	pouch_label.text=resource.replace("_"," ").capitalize()+" × "+str(count)+"\n"+("GRIP ONE" if count>0 else "NONE HELD")+" · ‹ / › BROWSE"
+	pouch_label.text=resource.replace("_"," ").capitalize()+" × "+str(count)+"\n"+("GRIP ONE · " if count>0 else "")+"‹ / › BROWSE"
 	pouch_preview.scale=Vector3.ONE*(1.0 if count>0 else 0.65)
 
 func costs()->Dictionary:
@@ -135,8 +135,8 @@ func _labels():
 			var resource=cost.keys()[i]; labels["bucket"+str(i)].text=resource.replace("_"," ").capitalize()+"  %d / %d"%[int(counts.get(resource,0)),int(cost[resource])]
 	option_button.visible=tier==1
 	game._set_collisions(option_button,option_button.visible)
-	labels.cost.text="TIER %d → %d\n%s"%[tier,tier+1,"Tails" if int(game.state.get("workshop",{}).get("donations",{}).get("option",0))==0 else "Wood + stone"] if tier==1 else ("NEXT: "+ART.TITLES[tier] if tier<4 else "ALL STAGES\nBUILT")
-	if not construction: labels.status.text="ALL STAGES BUILT" if tier==4 else ("READY · PULL LEVER" if ready() else "1 POUCH   2 BUCKETS   3 LEVER")
+	labels.cost.text="TIER %d → %d\n%s"%[tier,tier+1,"Tails" if int(game.state.get("workshop",{}).get("donations",{}).get("option",0))==0 else "Wood + stone"] if tier==1 else ""
+	if not construction: labels.status.text="ALL STAGES BUILT" if tier==4 else ("READY · PULL LEVER" if ready() else "Pouch → buckets → lever")
 
 func ready()->bool:
 	var cost=costs(); var counts=game.state.get("workshop",{}).get("donations",{}).get("counts",{})

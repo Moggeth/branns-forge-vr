@@ -609,8 +609,6 @@ static func kitchen(p: Node3D) -> void:
 		for x in [-5.5,5.5]: glow_light(p,Vector3(x,3.2,-7.5),"ffd394",1.3,9)
 		glow_light(p,Vector3(0,1.8,-8.8),"ffa856",2.6,11)
 		glow_light(p,Vector3(0,3.0,-1),"ffe0a4",1.3,10)
-		label(p,"THE ENCHANTED KITCHEN",Vector3(0,4.6,-9.5),42)
-		label(p,"A little mischief. A very good supper.",Vector3(0,3.95,-9.4),25)
 		return
 	# Warm, oversized farmhouse interior: open front makes navigation legible.
 	for x in range(-7,8):
@@ -682,8 +680,6 @@ static func kitchen(p: Node3D) -> void:
 		glow_light(p,Vector3(x,3.2,-7.5),"ffd394",1.3,9)
 	glow_light(p,Vector3(0,1.8,-8.8),"ffa856",2.6,11)
 	glow_light(p,Vector3(0,3.0,-1),"ffe0a4",1.3,10)
-	label(p,"THE ENCHANTED KITCHEN",Vector3(0,4.6,-9.5),42)
-	label(p,"A little mischief. A very good supper.",Vector3(0,3.95,-9.4),25)
 
 static func pinewood(root: Node3D, data: Dictionary) -> void:
 	var id := "pinewood_ruins"
@@ -718,7 +714,6 @@ static func pinewood(root: Node3D, data: Dictionary) -> void:
 	enemy(root,data,id,c+Vector3(0,0,-8.7),"skeleton","mossward")
 	enemy(root,data,id,c+Vector3(5,0,-8.5),"skeleton","mossward")
 	barrier(root,data,id,c+Vector3(-5,0,-9),"chop")
-	label(p,"THE ORCHARD REMEMBERS",Vector3(-6,2.2,6),26)
 
 static func mushroom(root: Node3D, data: Dictionary) -> void:
 	var id := "mushroom_glade"
@@ -804,7 +799,6 @@ static func crystal_hollow(root: Node3D, data: Dictionary) -> void:
 	enemy(root,data,id,c+Vector3(-5,0,-7.5),"skeleton","prismwatch")
 	anchor(root,data,id,c+Vector3(4,3,-8),c+Vector3(4,0,-8))
 	crate(p,Vector3(-6,0,5),0.8)
-	label(p,"EVERY STONE HOLDS A LITTLE SKY",Vector3(0,6.2,-10.9),26,"b7e5ed")
 
 static func island(p: Node3D, pos: Vector3, size: Vector2, authored_edges: bool = false) -> void:
 	floor_patch(p,pos,size,"92aa69")
@@ -861,7 +855,6 @@ static func sky(root: Node3D, data: Dictionary) -> void:
 		for i in range(6):
 			var v := Vector3(-20+i*8,-3-i%2,21)
 			rock(p,v,Vector3(6,2,3),"e5eef0")
-	if not authored: label(p,"THE WIND KNOWS ANOTHER WAY",Vector3(0,2.9,0),27)
 
 static func foundry(root: Node3D, data: Dictionary) -> void:
 	var id := "ember_foundry"
@@ -900,8 +893,6 @@ static func foundry(root: Node3D, data: Dictionary) -> void:
 	enemy(root,data,id,c+Vector3(0,0,-7),"boss")
 	enemy(root,data,id,c+Vector3(5,0,-5),"skeleton","cinderkeep")
 	ore(root,data,id,c+Vector3(-7,0,-7),"iron","e7a55b")
-	label(p,"THE CINDER WARDEN",Vector3(0,5.9,-11.4),38,"ffcf9d")
-	label(p,"One ember. A forge changed forever.",Vector3(0,1.5,4),25,"edd2b1")
 	glow_light(p,Vector3(-7,1,0),"ff7639",2.2,11)
 	glow_light(p,Vector3(7,1,-5),"ff9945",2.2,11)
 

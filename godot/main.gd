@@ -1157,7 +1157,7 @@ func _update_text():
 	scene.bounty_label.text = preload("res://progression_ui.gd").summary(state)
 	preload("res://progression_ui.gd").update_cards(scene.buttons,state)
 	scene.voice_label.text = "Voice · " + voice.capitalize()
-	hud.text = "BRANN'S FORGE  ·  " + bounty + ("  ·  " + quests.level_line() if quests!=null and not quests.data.is_empty() else "")
+	hud.text = bounty + ("  ·  " + quests.level_line() if quests!=null and not quests.data.is_empty() else "")
 	if not vr: info.text=desktop_hint_override if not desktop_hint_override.is_empty() else _desktop_hint()
 	if elapsed > status_until:
 		var equipped = "Grip the hammer or visit the east armory"
