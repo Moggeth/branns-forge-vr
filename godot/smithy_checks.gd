@@ -245,3 +245,34 @@ func _check_brann_character() -> void:
 	check(brann.pose == &"Present", "Brann presents the creation after releasing the forge pose")
 	brann.tick(0.016,visitor,true,false,0.0,false)
 	print("BRANN_CHARACTER_RESULT ", JSON.stringify({"bone_count":brann.skeleton.get_bone_count(), "clips":brann.clips.keys(), "face":brann.channels.keys(), "hammer_contact_m":error}))
+	_check_hammer_grip(brann)
+
+func _check_hammer_grip(brann: Node3D) -> void:
+	var rig: Skeleton3D = brann.skeleton
+	var elbow := rig.find_bone("ForearmR")
+	var wrist := rig.find_bone("HandR")
+	var knuckles := rig.find_bone("FingersR")
+	var socket := rig.find_bone("HammerSocket")
+	if mini(mini(elbow,wrist),mini(knuckles,socket)) < 0:
+		check(false, "Missing right-hand grip landmarks")
+		return
+	var rest_grip := rig.get_bone_global_rest(wrist).affine_inverse() * rig.get_bone_global_rest(socket)
+	var max_bend := 0.0
+	var max_slip := 0.0
+	for name in brann.clips:
+		brann.player.stop(true)
+		brann._change_pose(name,0.0)
+		var clip: Animation = brann.player.get_animation(brann.clips[name])
+		var samples := ceili(clip.length * 25.0)
+		for frame in range(samples + 1):
+			brann.player.seek(minf(frame / 25.0,clip.length),true,true)
+			var hand := rig.get_bone_global_pose(wrist)
+			var forearm := hand.origin - rig.get_bone_global_pose(elbow).origin
+			var palm := rig.get_bone_global_pose(knuckles).origin - hand.origin
+			max_bend = maxf(max_bend,rad_to_deg(forearm.angle_to(palm)))
+			var held := hand.affine_inverse() * rig.get_bone_global_pose(socket)
+			max_slip = maxf(max_slip,held.origin.distance_to(rest_grip.origin))
+	check(max_bend < 55.0,"The loaded wrist stays aligned through every clip. Peak bend in degrees: " + str(max_bend))
+	check(max_slip < 0.001,"The loaded hand keeps the hammer seated within 1 mm")
+	print("BRANN_GRIP_RESULT ",JSON.stringify({"peak_wrist_bend_degrees":max_bend,"max_handle_slip_m":max_slip}))
+	brann._change_pose(&"Idle",0.0)

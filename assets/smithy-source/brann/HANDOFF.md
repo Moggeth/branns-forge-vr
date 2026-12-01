@@ -15,6 +15,10 @@ The builder writes `brann.glb` and the packed `brann.blend` under the repository
 
 ## Rig contract
 
+`grip_hand.py` measures the leather cross-section from the hammer mesh. It builds four finger chains and an opposing thumb around that section and joins them to the body. The wrist sleeve blends into the forearm. During Forge and Inspect the arm solver preserves the arm lengths, chooses the elbow side explicitly and distributes axial rotation into the forearm.
+
+The builder writes per-frame angles and contact landmarks to `grip_metrics.json`. The GLB verifier samples the actual exported hand in four cross-sections at impact, with 24 sectors per finger lane and 5 mm of surface tolerance. At least half of each ring must be seated. The Godot smithy check samples all seven clips and measures wrist bend and handle drift. Use the close-up film linked from the character guide to judge the finger silhouettes.
+
 - Godot uses +Y up and +Z toward visitors, with the origin between planted boots. The player collision volume stays in the game scene.
 - `Idle`, `Listen` and `Talk` are loops. `Greet`, `Inspect` and `Present` are one-shots. `Forge` uses baked arm and wrist IK. The one-second clip is sampled against Godot’s forge clock at 25 fps. At frame 18, `HammerFace` marks the contact at (-0.43, 1.29, 1.10) relative to Brann.
 - Nine independent facial shape keys carry eyelids, brow and speech. The mouth uses `MouthOpen`, `MouthWide`, `MouthRound`, `MouthTeeth`, `TongueTip` and `LipPress`. F/V exposes the upper incisors above the lower lip. L lifts a visible tongue inside the open mouth. M/B/P presses both lips together. The Talk clip animates the upper body and head, leaving the jaw and speech controls to the voice timeline.

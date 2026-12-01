@@ -4,12 +4,15 @@ Open **Brann’s Forge Launcher → Adventure** on desktop or in VR. Walk up to 
 
 [Current workshop approach](../assets/smithy-source/brann/review/foundry-approach.jpg) · [Hammer contact in the game](../assets/smithy-source/brann/review/hot-strike.jpg)
 
+[Hammer grip and swing in Adventure](../assets/smithy-source/brann/review/hammer-grip.mp4)
+
 [November rig comparison](../assets/smithy-source/brann/review/character-review.jpg) · [November animation reel](../assets/smithy-source/brann/review/brann-motion.mp4)
 
 ## Editing the character
 
 - The editable, packed Blender project and deterministic builder are in [assets/smithy-source/brann](../assets/smithy-source/brann/). The game loads `godot/assets/smithy/brann/brann.glb`. The small copper clasp carries the existing conversation status colors.
-- The model has 35 joints, 45,531 triangles including the held hammer, 31 surfaces and 32 embedded images. The earlier model had 95,084 triangles and 53 surfaces before the equipped hammer.
+- The equipped model has 54,483 triangles, 31 surfaces and 32 embedded images. Its 42 joints include seven grip landmarks for the finger pads, thumb, palm and web.
+- The handle crosses Brann’s palm from the little finger to the thumb web. Each finger curls around the measured leather grip and the thumb closes over the index side. The wrist blends into the forearm. During inspection and forging, the upper arm and forearm share the motion around a stable elbow. The grip stays seated as the hammer rebounds.
 - `Idle`, `Listen` and `Talk` are continuous loops. `Greet`, `Inspect` and `Present` are one-shots. `Forge` is sampled against the gameplay strike clock. The hammer is rigidly bound to the right hand. The arm, spine, braid and apron weights deform in their authored poses.
 - Keep the model origin between the boots, with +Z toward the visitor and metre units. The player collider belongs to the scene. Head and eye aiming are additive over the imported bone pose. The face independently drives left and right blink, brow lift, jaw opening, lip stretch and pucker, tooth exposure, tongue tip and bilabial contact.
 - The export is 25 fps. Keep `animation/fps=25` in `brann.glb.import`. Frame 18 of the 25-frame Forge cycle is the contact anchor. At Godot's 30 fps import setting the exact key landed between samples and the hammer stopped about 50 mm above the billet. The native check compares the exported `HammerFace` bone against the live billet each time the rig changes.

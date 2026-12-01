@@ -1,5 +1,6 @@
 # Brann Copperpot character builder for Blender 4.5. See HANDOFF.md.
 import bpy, bmesh, math, os, sys
+from types import SimpleNamespace
 from mathutils import Vector, Matrix, Quaternion
 from mathutils.bvhtree import BVHTree
 
@@ -92,15 +93,17 @@ for k in (1,-1):
     cap(body, V(fa[0])*0.6+V(fa[1])*0.4, fa[1], 0.036)
     W = V(hd[0]); d = bdir('Hand'+s); n = V((-k,0,0))                 # palm faces inward
     l = d.cross(n).normalized(); n = l.cross(d).normalized()
-    rot = Matrix((l, n, d)).transposed().to_quaternion()
-    ell(body, W + d*0.045, (0.042, 0.02, 0.048), rot)                  # palm
-    Kn = W + d*0.082
-    for i in range(4):
-        off = l*(-0.027+0.018*i); ln = 0.05 if i in (1,2) else 0.042
-        cap(body, Kn+off, Kn+off+d*ln*0.6+n*0.006, 0.0105)
-        cap(body, Kn+off+d*ln*0.6+n*0.006, Kn+off+d*ln+n*0.022, 0.0095)
-    tb = W + d*0.03 - l*0.035*k*0 + l*(0.038) + n*0.012
-    cap(body, tb, tb + d*0.04 + n*0.025 - l*0.008, 0.012)
+    # The right hand is sculpted around the leather after importing the hammer.
+    if k > 0:
+        rot = Matrix((l, n, d)).transposed().to_quaternion()
+        ell(body, W + d*0.045, (0.042, 0.02, 0.048), rot)                  # palm
+        Kn = W + d*0.082
+        for i in range(4):
+            off = l*(-0.027+0.018*i); ln = 0.05 if i in (1,2) else 0.042
+            cap(body, Kn+off, Kn+off+d*ln*0.6+n*0.006, 0.0105)
+            cap(body, Kn+off+d*ln*0.6+n*0.006, Kn+off+d*ln+n*0.022, 0.0095)
+        tb = W + d*0.03 - l*0.035*k*0 + l*(0.038) + n*0.012
+        cap(body, tb, tb + d*0.04 + n*0.025 - l*0.008, 0.012)
     # legs / boots
     th, sh = B['Thigh'+s], B['Shin'+s]
     cap(body, th[0], th[1], 0.092); ball(body, th[1], 0.062)
@@ -217,6 +220,7 @@ DEF = [n for n in B if B[n][3]]
 def segdist(p, a, b):
     a, b = V(a), V(b); ab = b-a; t = max(0, min(1, (p-a).dot(ab)/ab.length_squared)); return (p-(a+ab*t)).length, t
 BODY_BONES = ['Hips','Spine','Chest','Neck','Head','Jaw'] + [x+s for s in 'LR' for x in ('Shoulder','UpperArm','Forearm','Hand','Fingers','Thigh','Shin','Foot')]
+BODY_BONES.remove('FingersR')  # The separate gripping hand carries its own weights.
 def weigh(p, bones, top=3, power=4):
     ws = []
     for n in bones:
@@ -695,10 +699,24 @@ def frame(z_dir, face_dir):
 def hammer_mat(R, grip_world):
     m = R.to_4x4(); m.translation = V(grip_world) - R @ GRIP_L; return m
 W_R = V(B['HandR'][0]); dR = bdir('HandR')
-n_R = V((1,0,0)); l_R = dR.cross(n_R).normalized(); n_R = l_R.cross(dR).normalized()
-GRIP_REST = W_R + dR*0.062 + n_R*0.026
-H_REST = hammer_mat(frame((0.05,-0.30,-0.95), (0,-1,0)), GRIP_REST)
+n_R = V((1,0,0)); l_R = dR.cross(n_R).normalized(); n_R = l_R.cross(dR).normalized()   # l_R = thumb side, n_R = palm normal
+import grip_hand as GH
+GA, GB, BUTT_Z, TOP_Z = GH.measure_grip([v.co for v in hammer.data.vertices], GRIP_L.z)
+print('GRIP_ELLIPSE half extents a(face axis)=%.4f b(side axis)=%.4f butt_z=%.3f' % (GA, GB, BUTT_Z))
+S_R, F_R, GRIP_REST = GH.grip_frame(W_R, dR, l_R, n_R, GB)
+H_REST = hammer_mat(frame(S_R, F_R), GRIP_REST)   # shaft oblique across palm, head index side, face along the knuckles
 hammer.data.transform(H_REST)
+sculpt = SimpleNamespace(mball=mball, ball=ball, ell=ell, cap=cap, bake_mb=bake_mb)
+hand_parts, GRIP_MARKS, GRIP_INFO = GH.build(sculpt, W_R, dR, l_R, n_R, GA, GB)
+bpy.ops.object.select_all(action='DESELECT')
+for o in hand_parts:
+    o.data.shade_smooth(); add_mats(o, ['skin','shirt','trousers','boots']); cyl_uv(o)
+    def hand_w(p):   # rigid on HandR (moves exactly with HammerSocket); wrist blends into the forearm
+        u = (p - W_R).dot(dR); w = max(0.0, min(1.0, (u + 0.03)/0.035))
+        return [(w, 'HandR'), (1-w, 'ForearmR')] if w < 1 else [(1.0, 'HandR')]
+    skin_obj(o, lambda p: [(w, n_) for w, n_ in hand_w(p) if w > 0.001])
+    o.select_set(True)
+body.select_set(True); bpy.context.view_layer.objects.active = body; bpy.ops.object.join()
 
 # ---------------------------------------------------------------- ARMATURE
 ad = bpy.data.armatures.new('BrannRig'); arm = bpy.data.objects.new('BrannRig', ad); COL.objects.link(arm)
@@ -711,6 +729,8 @@ hs = ad.edit_bones.new('HammerSocket'); hs.head = GRIP_REST; hs.tail = GRIP_REST
 hs.align_roll(H_REST.to_3x3() @ V((-1,0,0))); hs.parent = ad.edit_bones['HandR']
 hf = ad.edit_bones.new('HammerFace'); FACE_REST = H_REST @ FACE_L; hf.head = FACE_REST
 hf.tail = FACE_REST + H_REST.to_3x3() @ V((-0.03,0,0)); hf.parent = hs; hf.use_deform = False
+for mname, (mp, mo) in GRIP_MARKS.items():   # non-deforming contact landmarks, rigid on HandR like the hand skin
+    mb_ = ad.edit_bones.new(mname); mb_.head = mp; mb_.tail = mp + mo*0.012; mb_.parent = ad.edit_bones['HandR']; mb_.use_deform = False
 bpy.ops.object.mode_set(mode='OBJECT')
 B['HammerSocket'] = (tuple(GRIP_REST), None, 'HandR', True)
 for o in (body, apron, gearo, hair, eyes, face, hammer):
@@ -732,28 +752,64 @@ def pose(d):
         q = Quaternion()
         for ax, deg in rots: q = q @ q_world(name, ax, deg)
         pb[name].rotation_quaternion = q
+_QPREV = {}
 def keyall(f):
     for n in ANIM_BONES:
+        q = pb[n].rotation_quaternion
+        if n in _QPREV and _QPREV[n].dot(q) < 0: pb[n].rotation_quaternion = -q   # hemisphere continuity: no spin/flip
+        _QPREV[n] = pb[n].rotation_quaternion.copy()
         pb[n].keyframe_insert('rotation_quaternion', frame=f); pb[n].keyframe_insert('location', frame=f)
 X, Y, Z = (1,0,0), (0,1,0), (0,0,1)
+# ---- analytic right-arm IK (replaces the unpoled Blender IK bake): fixed bone lengths, explicit elbow pole,
+# forearm takes half of the wrist twist, hand head is snapped to the forearm tail (no arm/hand separation).
+def _upd(): bpy.context.view_layer.update()
+def base_mat(name):
+    b = ad.bones[name]; p = pb[name].parent
+    return b.matrix_local.copy() if p is None else p.matrix @ (b.parent.matrix_local.inverted() @ b.matrix_local)
+def rot_to(m, new_dir):
+    R3 = m.to_3x3(); q = R3.col[1].normalized().rotation_difference(new_dir.normalized())
+    out = (q.to_matrix() @ R3).to_4x4(); out.translation = m.translation; return out
+L_UA, L_FA = ad.bones['UpperArmR'].length, ad.bones['ForearmR'].length
+def aim(name, new_dir, h):
+    rest = ad.bones[name].matrix_local; y0 = rest.col[1].xyz.normalized(); x0 = V((-1, 0, 0)); x0 = (x0 - y0*x0.dot(y0)).normalized()
+    A = Matrix((x0, y0, x0.cross(y0))).transposed()
+    y1 = new_dir.normalized(); x1 = (h - y1*h.dot(y1)).normalized(); Bm = Matrix((x1, y1, x1.cross(y1))).transposed()
+    m = (Bm @ A.transposed() @ rest.to_3x3()).to_4x4(); m.translation = base_mat(name).translation; return m
+def solve_arm(hand_target, pole):
+    _upd(); Sh = base_mat('UpperArmR').translation; Wt = hand_target.translation
+    D = Wt - Sh; u = D.normalized(); dist = min(D.length, (L_UA+L_FA)*0.9995)
+    ca = max(-1.0, min(1.0, (L_UA**2 + dist**2 - L_FA**2)/(2*L_UA*dist))); sa = math.sqrt(1-ca*ca)
+    pv = V(pole); p = (pv - u*pv.dot(u)).normalized(); E = Sh + u*L_UA*ca + p*L_UA*sa
+    h = p.cross(u).normalized()          # elbow hinge axis (rest flexion axis is world -X): no roll ambiguity/flip
+    pb['UpperArmR'].matrix = aim('UpperArmR', E - Sh, h); _upd()
+    mf = aim('ForearmR', Sh + u*dist - E, h)
+    rel = (mf.to_3x3().inverted() @ hand_target.to_3x3()).to_quaternion()
+    ang = 2*math.atan2(rel.y, rel.w); ang = (ang + math.pi) % (2*math.pi) - math.pi
+    mf3 = mf.to_3x3() @ Matrix.Rotation(ang*0.5, 3, 'Y'); mf = mf3.to_4x4(); mf.translation = E
+    pb['ForearmR'].matrix = mf; _upd()
+    mh = hand_target.copy(); mh.translation = pb['ForearmR'].tail.copy(); pb['HandR'].matrix = mh; _upd()
+    return (pb['ForearmR'].tail - Wt).length
 def secondary(t, amp=1.0, lag=0.0):
     w = 2*math.pi*t
     return {'Beard1': [(X, 2.5*amp*math.sin(w-0.6-lag))], 'Beard2': [(X, 3.5*amp*math.sin(w-1.2-lag))],
             'BraidL1': [(X, 4*amp*math.sin(w-0.9-lag)), (Y, 3*amp*math.sin(w-0.4))], 'BraidL2': [(X, 6*amp*math.sin(w-1.6-lag))],
             'BraidR1': [(X, 4*amp*math.sin(w-1.1-lag)), (Y, -3*amp*math.sin(w-0.7))], 'BraidR2': [(X, 6*amp*math.sin(w-1.9-lag))],
             'ApronL': [(X, -2*amp*math.sin(w-0.8))], 'ApronR': [(X, -2*amp*math.sin(w-1.0))]}
-BASE = {'UpperArmL': [(X,-4),(Y,6)], 'UpperArmR': [(X,-6),(Y,-4)], 'ForearmL': [(X,-12)], 'ForearmR': [(X,-28)],
-        'FingersL': [(X,-15)], 'FingersR': [(X, -55)], 'HandR': [(Z, 0)]}
+# right arm at rest: slight elbow flex, relaxed ulnar deviation so the hammer head hangs below the fist, forward of the leg
+BASE = {'UpperArmL': [(X,-4),(Y,6)], 'UpperArmR': [(X,-6),(Y,-4)], 'ForearmL': [(X,-12)], 'ForearmR': [(X,-4)],
+        'FingersL': [(X,-15)], 'HandR': [(X, 26)]}
 def merge(*ds):
     out = {}
     for d in ds:
         for k, v in d.items(): out.setdefault(k, []).extend(v)
     return out
 CLIPS = {}
-def make_clip(name, nf, fn, step=5):
-    arm.animation_data_create(); arm.animation_data.action = None
+def make_clip(name, nf, fn, step=5, post=None):
+    arm.animation_data_create(); arm.animation_data.action = None; _QPREV.clear()
     for f in list(range(0, nf, step)) + [nf]:
-        pose(fn(f/nf)); keyall(f)
+        pose(fn(f/nf))
+        if post: post(f/nf)
+        keyall(f)
     act = arm.animation_data.action; act.name = name; act.use_fake_user = True; CLIPS[name] = (act, nf)
     return act
 S = math.sin; TAU = 2*math.pi
@@ -788,10 +844,21 @@ def inspect(t):
     lift = math.sin(math.pi*min(1, t/0.9))**0.8 if t < 0.9 else 0.0; turn = S(TAU*t)
     return merge(BASE, secondary(t, 1.0), {
         'Spine': [(X, 4*lift), (Z, -6*lift)], 'Chest': [(X, 4*lift)], 'Head': [(X, 16*lift), (Z, -14*lift)],
-        'UpperArmR': [(X, -38*lift), (Y, 8*lift)], 'ForearmR': [(X, -72*lift)], 'HandR': [(Y, 40*lift*turn), (Z, 25*lift)],
         'UpperArmL': [(X, -35*lift), (Y, 5*lift)], 'ForearmL': [(X, -75*lift)], 'HandL': [(Z, -30*lift*turn)],
         'EyeL': [(X, 12*lift), (Z, -10*lift)], 'EyeR': [(X, 12*lift), (Z, -10*lift)]})
-make_clip('Inspect', 75, inspect)
+HAND_TO_H = ad.bones['HandR'].matrix_local.inverted() @ H_REST   # hammer matrix in HandR space (rigid)
+def inspect_post(t):
+    # right arm: blend the FK rest hand into a hammer held up before the chest (head up, face out), rolled about
+    # the shaft for inspection; analytic IK keeps the arm attached and the elbow down/out.
+    lift = math.sin(math.pi*min(1, t/0.9))**0.8 if t < 0.9 else 0.0; turn = S(TAU*t)
+    _upd(); m0 = pb['HandR'].matrix.copy()
+    sh = V((0.22, -0.28, 0.93)).normalized(); f0 = V((0.15, -0.95, -0.2)); f0 = (f0 - sh*f0.dot(sh)).normalized()
+    f1 = Matrix.Rotation(math.radians(38*turn), 3, sh) @ f0
+    hm = hammer_mat(frame(sh, f1), V((-0.25, -0.34, 1.13))); m1 = hm @ HAND_TO_H.inverted()
+    q = m0.to_quaternion().slerp(m1.to_quaternion(), lift); mt = q.to_matrix().to_4x4()
+    mt.translation = m0.translation.lerp(m1.translation, lift) + V((0, -0.07, 0))*math.sin(math.pi*lift)  # forward arc
+    solve_arm(mt, (-0.6, 0.5, -0.6))
+make_clip('Inspect', 75, inspect, post=inspect_post)
 def present(t):
     o = math.sin(math.pi*min(1, t/0.9))**0.6 if t < 0.9 else 0.0
     return merge(BASE, secondary(t, 1.0), {
@@ -819,31 +886,19 @@ def forge_pose(lean, f):
         'Head': [(X, -lean*0.25 + 8), (Z, -10)], 'EyeL': [(X, 10), (Z, -6)], 'EyeR': [(X, 10), (Z, -6)],
         'ShoulderR': [(Z, 14*s+4)], 'ShoulderL': [(Z, -6*s)],
         'UpperArmL': [(X, -20 - lean*0.5), (Y, 18)], 'ForearmL': [(X, -60)], 'HandL': [(X, 20)], 'FingersL': [(X, -30)],
-        'ThighL': [(X, -4*s)], 'ThighR': [(X, -4*s)], 'ShinL': [(X, 6*s)], 'ShinR': [(X, 6*s)], 'FootL': [(X, -2*s)], 'FootR': [(X, -2*s)],
-        'FingersR': [(X, -55)], 'ForearmR': [(X, -40)]})
-tgt = bpy.data.objects.new('IKTarget', None); COL.objects.link(tgt); tgt.rotation_mode = 'QUATERNION'
-arm.animation_data.action = None
+        'ThighL': [(X, -4*s)], 'ThighR': [(X, -4*s)], 'ShinL': [(X, 6*s)], 'ShinR': [(X, 6*s)], 'FootL': [(X, -2*s)], 'FootR': [(X, -2*s)]})
+arm.animation_data.action = None; _QPREV.clear()
 def lerp_key(f):
     for (f0, p0, l0), (f1, p1, l1) in zip(FK, FK[1:]):
         if f0 <= f <= f1:
             u = (f-f0)/(f1-f0); u = u*u*(3-2*u); return p0+(p1-p0)*u, l0+(l1-l0)*u
+FORGE_ERR = []
 for f in range(NF+1):
-    phi, lean = lerp_key(f); pose(forge_pose(lean, f)); keyall(f)
-    hm = hammer_at(phi); hand = hm @ hand_to_h.inverted()
-    tgt.location = hand.translation; tgt.rotation_quaternion = hand.to_quaternion()
-    tgt.keyframe_insert('location', frame=f); tgt.keyframe_insert('rotation_quaternion', frame=f)
-forge_act = arm.animation_data.action; forge_act.name = 'Forge'; forge_act.use_fake_user = True
-ik = pb['ForearmR'].constraints.new('IK'); ik.target = tgt; ik.chain_count = 3; ik.use_tail = True; ik.use_stretch = False
-cr = pb['HandR'].constraints.new('COPY_ROTATION'); cr.target = tgt
-bpy.context.view_layer.objects.active = arm; arm.select_set(True); bpy.ops.object.mode_set(mode='POSE')
-bpy.ops.pose.select_all(action='SELECT')
-bpy.ops.nla.bake(frame_start=0, frame_end=NF, only_selected=False, visual_keying=True, clear_constraints=True,
-                 use_current_action=True, bake_types={'POSE'})
-bpy.ops.object.mode_set(mode='OBJECT')
+    phi, lean = lerp_key(f); pose(forge_pose(lean, f))
+    hand = hammer_at(phi) @ hand_to_h.inverted()
+    FORGE_ERR.append(solve_arm(hand, (-0.4, 0.7, -0.6))); keyall(f)
 forge_act = arm.animation_data.action; forge_act.name = 'Forge'; forge_act.use_fake_user = True; CLIPS['Forge'] = (forge_act, NF)
-bpy.data.objects.remove(tgt)
-for p in pb:
-    for c in list(p.constraints): p.constraints.remove(c)
+print('FORGE_IK_REACH_ERR max', round(max(FORGE_ERR), 5), 'contact', round(FORGE_ERR[CONTACT], 6))
 scn.frame_set(CONTACT)
 fw = arm.matrix_world @ pb['HammerFace'].head
 err = (fw - TARGET).length
@@ -852,6 +907,63 @@ print('FORGE_CONTACT_BLENDER', tuple(round(x,4) for x in fw), 'err', round(err,4
 scn.frame_set(10); rel10 = pb['HandR'].matrix.inverted() @ pb['HammerSocket'].matrix
 scn.frame_set(CONTACT); rel18 = pb['HandR'].matrix.inverted() @ pb['HammerSocket'].matrix
 print('HAMMER_IN_HAND_DRIFT', round((rel10.translation-rel18.translation).length, 6))
+
+# ---------------------------------------------------------------- GRIP / ARM METRICS (written to grip_metrics.json)
+import json
+dg = bpy.context.evaluated_depsgraph_get()
+HS_INV = ad.bones['HammerSocket'].matrix_local.inverted()
+hv = [hammer.data.vertices[i].co.copy() for i in range(0, len(hammer.data.vertices), max(1, len(hammer.data.vertices)//400))]
+HL_INV = H_REST.inverted()
+hv_free = [p for p in hv if (HL_INV @ p).z > GRIP_L.z + 0.075]           # exclude grip held inside the fist
+def ang(a, b): return math.degrees(a.angle(b)) if a.length and b.length else 0.0
+MET = {'grip_ellipse_half_extents_m': [round(GA,4), round(GB,4)], 'shaft_to_hand_axis_deg': round(math.degrees(GH.THETA),1),
+       'fingers': {k: GRIP_INFO[k] for k in ('Index','Middle','Ring','Pinky','thumb')}, 'clips': {}}
+for name, (act, nf) in CLIPS.items():
+    arm.animation_data.action = act; rows = []
+    for f in range(0, nf+1):
+        scn.frame_set(f)
+        fa, hd, ua = pb['ForearmR'], pb['HandR'], pb['UpperArmR']
+        fy, hy = (fa.tail-fa.head), (hd.tail-hd.head)
+        rel = (fa.matrix.to_3x3().inverted() @ hd.matrix.to_3x3()).to_quaternion()
+        twist = math.degrees(2*math.atan2(rel.y, rel.w)); twist = (twist+180) % 360 - 180
+        hmw = pb['HammerSocket'].matrix @ HS_INV @ H_REST
+        shaft = hmw.to_3x3() @ V((0,0,1)); grip = hmw @ GRIP_L; headp = hmw @ V((0,0,0.42))
+        r = {'f': f, 'wrist_bend': round(ang(fy, hy),1), 'wrist_twist': round(twist,1),
+             'elbow_flex': round(ang(ua.tail-ua.head, fy),1), 'hand_gap_mm': round((hd.head-fa.tail).length*1000,3),
+             'shaft_vs_forearm': round(ang(shaft, fy),1), 'head_minus_grip_z': round(headp.z-grip.z,3),
+             'elbow_x': round(ua.tail.x,3)}
+        if f % 5 == 0 or (name == 'Forge' and f == CONTACT):
+            bv = BVHTree.FromObject(body, dg); inside = 0
+            for p in hv_free:
+                q = pb['HammerSocket'].matrix @ HS_INV @ p
+                hit = bv.find_nearest(q)
+                if hit[0] is not None and (q-hit[0]).dot(hit[1]) < 0 and hit[3] < 0.05: inside += 1
+            r['hammer_pts_inside_body'] = inside
+        rows.append(r)
+    def rng(k): vals = [x[k] for x in rows if k in x]; return [min(vals), max(vals)]
+    jumps = max(abs(a['wrist_twist']-b['wrist_twist']) for a, b in zip(rows, rows[1:]))
+    MET['clips'][name] = {'frames': nf, 'wrist_bend_deg': rng('wrist_bend'), 'wrist_twist_deg': rng('wrist_twist'),
+        'elbow_flex_deg': rng('elbow_flex'), 'hand_gap_mm_max': max(x['hand_gap_mm'] for x in rows),
+        'max_frame_twist_jump_deg': round(jumps,1), 'shaft_vs_forearm_deg': rng('shaft_vs_forearm'),
+        'head_minus_grip_z_m': rng('head_minus_grip_z'), 'elbow_x_m': rng('elbow_x'),
+        'hammer_pts_inside_body_max': max(x.get('hammer_pts_inside_body', 0) for x in rows), 'samples': rows}
+    c = MET['clips'][name]
+    print('CLIP %-8s wrist %s twist %s elbow %s gap %.3fmm jump %.1f shaft/forearm %s headdz %s inside %d' % (name,
+          c['wrist_bend_deg'], c['wrist_twist_deg'], c['elbow_flex_deg'], c['hand_gap_mm_max'], c['max_frame_twist_jump_deg'],
+          c['shaft_vs_forearm_deg'], c['head_minus_grip_z_m'], c['hammer_pts_inside_body_max']))
+# contact landmarks: probe the actual skinned mesh from the shaft axis outward along each landmark direction (Idle f0)
+arm.animation_data.action = CLIPS['Idle'][0]; scn.frame_set(0); bv = BVHTree.FromObject(body, dg)
+hmw = pb['HammerSocket'].matrix @ HS_INV @ H_REST; hinv = hmw.inverted(); MET['landmarks'] = {}
+for mname in GRIP_MARKS:
+    mp = arm.matrix_world @ pb[mname].head; loc = hinv @ mp; axis = hmw @ V((0, 0, loc.z))
+    dvec = (mp - axis).normalized()
+    ell_r = 1/math.sqrt(((hinv.to_3x3() @ dvec).x/GA)**2 + ((hinv.to_3x3() @ dvec).y/GB)**2 + 1e-12)
+    hit = bv.ray_cast(axis + dvec*0.002, dvec, 0.1)
+    gap = (hit[3] + 0.002 - ell_r) if hit[0] is not None else None
+    MET['landmarks'][mname] = {'hammer_local': [round(x,4) for x in loc], 'skin_minus_grip_surface_mm': None if gap is None else round(gap*1000,2)}
+    print('LANDMARK', mname, MET['landmarks'][mname])
+MET['forge_contact_err_m'] = err
+with open(os.path.join(OUT, 'grip_metrics.json'), 'w') as fh: json.dump(MET, fh, indent=1)
 
 # NLA tracks so each clip exports with its exact name
 arm.animation_data.action = None
