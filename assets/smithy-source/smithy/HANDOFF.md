@@ -10,6 +10,8 @@ A single deterministic builder (seeded) writes every `.glb`, the `textures/*.png
 
 After rebuilding the main hall or modular bays, run `python align_timber.py PATH/TO/main_hall.glb PATH/TO/hall_bay.glb` on the exports before installing them. This writes metre-scaled UVs along the length of individual plain timber members. The same oak texture follows the long axes of posts, horizontal plates and diagonal braces. End caps and carved panels keep their original mapping. A version tag makes the finishing pass safe to repeat.
 
+Run `blender -b --factory-startup --python-exit-code 1 -P build_forge_reredos.py` for the Foundry doorway surround. Outputs under `logs/forge-reredos/` include the textured GLB and two studio views. The fitted asset sits at (0, 0, −7.32) with its front toward +Z. Its bronze flues, caged coals and seven-part stone and metal assembly frame the playable doorway. The clear opening is 3.04 m wide by 2.84 m high. The game keeps the arch in place when the Foundry doors open.
+
 ## Axes / origin (all assets)
 - Godot: Y up, **+Z faces the viewer/player**, origin on the floor (y=0) at the footprint centre. `sign.glb` is the one exception: it is centred on its own origin.
 - Geometry is authored in Godot coordinates. The helper `g2b(x,y,z) -> Blender (x,-z,y)` converts them, and the exporter uses `export_yup`, so no rotation is needed after import.
