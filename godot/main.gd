@@ -88,6 +88,9 @@ var held_pose=preload("res://held_pose_runtime.gd").new()
 var aim_nodes={}
 var speech_level=0.0
 var speech_target=0.0
+var speech_track: Dictionary = {}
+var speech_revision := -1
+var speech_mouth: Array = []
 var speech_seen=-10.0
 var speech_busy=false
 var speech_next=0.0
@@ -1157,7 +1160,7 @@ func _update_text():
 	scene.bounty_label.text = preload("res://progression_ui.gd").summary(state)
 	preload("res://progression_ui.gd").update_cards(scene.buttons,state)
 	scene.voice_label.text = "Voice · " + voice.capitalize()
-	hud.text = "BRANN'S FORGE  ·  " + bounty + ("  ·  " + quests.level_line() if quests!=null and not quests.data.is_empty() else "")
+	hud.text = bounty + ("  ·  " + quests.level_line() if quests!=null and not quests.data.is_empty() else "")
 	if not vr: info.text=desktop_hint_override if not desktop_hint_override.is_empty() else _desktop_hint()
 	if elapsed > status_until:
 		var equipped = "Grip the hammer or visit the east armory"
@@ -1877,7 +1880,8 @@ func _button(action: String):
 			_notice("Connecting to Brann…" if state.get("voiceClient",{}).get("connected",false) else "Audio helper is not connected. Relaunch using Start Brann VR.",8)
 		"voice":
 			var current = state.get("voice", {}).get("voice", "vesper")
-			var next = VOICES[(VOICES.find(current) + 1) % VOICES.size()]
+			var choices = state.get("voices",VOICES)
+			var next = choices[(choices.find(current) + 1) % choices.size()]
 			await _request("/api/vr/voice", {"enabled":true,"voice":next})
 			_notice("Voice: " + next.capitalize() + ". Applies to the next conversation.")
 			_poll()
@@ -1969,17 +1973,32 @@ func _speech_tick(delta):
 		add_child(presence)
 		presence.setup(self)
 	if not diagnostic_offline and not smoke and visiting and elapsed>=speech_next and not speech_busy:
-		speech_next=elapsed+0.1
+		speech_next=elapsed+0.032
 		_poll_speech()
 	var target=speech_target if visiting and elapsed-speech_seen<0.8 else 0.0
-	speech_level=lerpf(speech_level,target,clampf(delta*18,0,1))
+	speech_mouth = []
+	if visiting and not speech_track.is_empty():
+		var frames: Array = speech_track.get("frames",[])
+		var position := maxf(0.0,(Time.get_unix_time_from_system()*1000.0 - float(speech_track.get("startMs",0))) * 0.2)
+		if position<frames.size():
+			var index := floori(position)
+			var a: Array = frames[index]
+			var b: Array = frames[mini(index+1,frames.size()-1)]
+			for channel in 5:
+				speech_mouth.append(lerpf(a[channel],b[channel],position-index))
+		else:
+			speech_mouth=[0.0,0.0,0.0,0.0,0.0]
+	speech_level=lerpf(speech_level,target,clampf(delta*18,0,1)) if speech_mouth.is_empty() else target
 	presence.tick(delta)
 
 func _poll_speech():
 	speech_busy=true
-	var response=await _request("/api/vr/speech")
+	var response=await _request("/api/vr/speech?after="+str(speech_revision))
+	speech_revision=int(response.get("revision",-1))
 	speech_target=clampf(float(response.get("level",0)),0,1) if response.get("active",false) else 0.0
 	speech_seen=elapsed
+	if not speech_track.is_empty() and not response.get("active",false): speech_level=0.0
+	speech_track=response.get("track",{})
 	speech_busy=false
 
 func _request(path: String, body = null) -> Dictionary:
@@ -2627,9 +2646,9 @@ func _controller_checks(failures:Array):
 	var right_basis=_hand_basis(tracked)
 	if not left_basis.y.is_equal_approx(-right_basis.y): failures.append("hand palms not mirrored")
 	if not left_basis.z.is_equal_approx(right_basis.z): failures.append("hand roll changed finger direction")
-	workshop_delivery.working_pose(0)
-	var hammer_face=scene.brann.get_meta("smith_hammer").to_global(workshop_delivery.HAMMER_FACE)
-	if hammer_face.distance_to(workshop_delivery.CONTACT)>0.005: failures.append("smith hammer misses workpiece")
+	workshop_delivery.working_pose(workshop_delivery.CONTACT_PHASE)
+	var hammer_face: Vector3 = scene.brann.strike_point()
+	if hammer_face.distance_to(workshop_delivery.billet.get_parent_node_3d().to_global(workshop_delivery.CONTACT))>0.005: failures.append("smith hammer misses workpiece")
 	for portal in scene.get("portals",[]):
 		if portal.get_meta("zone","")!="forge_yard": continue
 		var toward=(Vector3(0,portal.global_position.y,-4)-portal.global_position).normalized()

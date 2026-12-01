@@ -1,7 +1,13 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-// Reuse authorized credentials in memory; never duplicate a secret file.
-for(const file of [path.join(__dirname,'.env.local'),'C:/Users/mog/OneDrive/Documents/BomberWLAN/.env.local'])if(fs.existsSync(file))process.loadEnvFile(file);
+// Game-specific speech settings come from this process or this game's local file.
+const localSettings=path.join(__dirname,'.env.local');
+if(fs.existsSync(localSettings)) process.loadEnvFile(localSettings);
+const legacyOpenAI='C:/Users/mog/OneDrive/Documents/BomberWLAN/.env.local';
+if(!process.env.OPENAI_API_KEY && fs.existsSync(legacyOpenAI)) {
+ const {OPENAI_API_KEY}=require('node:util').parseEnv(fs.readFileSync(legacyOpenAI,'utf8'));
+ if(OPENAI_API_KEY) process.env.OPENAI_API_KEY=OPENAI_API_KEY;
+}
 const express=require('express');const {mountForge}=require('./forge');const {World}=require('./world');
 const directory=process.env.BRANN_DATA_DIR||path.join(__dirname,'data');
 fs.mkdirSync(directory,{recursive:true});fs.mkdirSync(path.join(__dirname,'logs'),{recursive:true});
@@ -33,7 +39,7 @@ const forge=mountForge(app,{directory,root:process.env.BRANN_ROOT||__dirname,log
 world.reconcile(forge.store.jobs);
 app.use('/api/vr',express.json({limit:'160kb'}));
 app.get('/health',(_,res)=>res.json({app:'branns-forge-vr',pid:process.pid,port:Number(process.env.BRANN_PORT||8787),configured:Boolean(process.env.OPENAI_API_KEY)}));
-app.get('/api/vr/state',(_,res)=>res.json({...world.progression(),liveWorkshop:living.snapshot(),tuning:tuning.snapshot(),items:forge.store.list().filter(j=>j.status==='ready').map(j=>({...forge.store.ready(j.id),modelUrl:`http://127.0.0.1:${process.env.BRANN_PORT||8787}${j.modelUrl}`})),handoffs:forge.store.list().filter(j=>j.status==='ready').map(j=>j.handoff),jobs:forge.store.list().map(j=>require('./craft-progress').jobProgress(j,forge.store.list())),voice:world.voice,voiceClient:voiceClientState(),visiting:world.visiting(),configured:Boolean(process.env.OPENAI_API_KEY)}));
+app.get('/api/vr/state',(_,res)=>res.json({...world.progression(),liveWorkshop:living.snapshot(),tuning:tuning.snapshot(),items:forge.store.list().filter(j=>j.status==='ready').map(j=>({...forge.store.ready(j.id),modelUrl:`http://127.0.0.1:${process.env.BRANN_PORT||8787}${j.modelUrl}`})),handoffs:forge.store.list().filter(j=>j.status==='ready').map(j=>j.handoff),jobs:forge.store.list().map(j=>require('./craft-progress').jobProgress(j,forge.store.list())),voice:world.voice,voices:require('./aligned-voice').voices(),voiceClient:voiceClientState(),visiting:world.visiting(),configured:Boolean(process.env.OPENAI_API_KEY)}));
 function route(name,fn){app.post('/api/vr/'+name,async(req,res)=>{try{res.json(await fn(req.body||{}));}catch(e){log('VR request rejected',name,e.message);res.status(409).json({error:e.message});}});}
 app.get('/api/vr/tuning',(_,res)=>res.json(tuning.snapshot()));
 route('tuning',b=>tuning.change(b));
@@ -53,12 +59,31 @@ route('voice-client',b=>{
  return {ok:true};
 });
 route('delivery-ack',b=>world.ackDelivery(b));
-let speech={level:0,active:false,at:0};
+let speech={level:0,active:false,at:0}, speechRevision=0;
+const speechUpdates=new (require('node:events').EventEmitter)();
 route('speech',b=>{
  if(typeof b.level!=='number'||!Number.isFinite(b.level)||b.level<0||b.level>1||typeof b.active!=='boolean')throw Error('Invalid speech envelope.');
- speech={level:b.active?b.level:0,active:b.active,at:Date.now()};return {ok:true};
+ const stamp=Date.now();
+ let track;
+ if(b.track && b.active) {
+   const {startMs,frames}=b.track;
+   if(!Number.isFinite(startMs)||Math.abs(startMs-stamp)>600 ||
+      !Array.isArray(frames)||frames.length<1||frames.length>32||
+      !frames.every(p=>Array.isArray(p)&&p.length===5&&p.every((v,i)=>Number.isFinite(v)&&v<=1&&v>=(i===1?-1:0)))) throw Error('Invalid speech frames.');
+   track={startMs,frames};
+ }
+ speech={level:b.active?b.level:0,active:b.active,at:stamp,...(track?{track}:{})};
+ speechRevision++; speechUpdates.emit('frame');return {ok:true};
 });
-app.get('/api/vr/speech',(_,res)=>res.json(Date.now()-speech.at<600?speech:{level:0,active:false}));
+app.get('/api/vr/speech',(req,res)=>{
+ const send=()=>res.json({...((Date.now()-speech.at<600)?speech:{level:0,active:false}),revision:speechRevision});
+ if(req.query.after===undefined || Number(req.query.after)!==speechRevision) return send();
+ // The native client keeps one wait outstanding while no audio is playing.
+ const timer=setTimeout(done,450);
+ function cleanup(){clearTimeout(timer);speechUpdates.removeListener('frame',done);}
+ function done(){cleanup();if(!res.destroyed) send();}
+ speechUpdates.once('frame',done); res.once('close',cleanup);
+});
 app.post('/api/director/frame',express.raw({type:'image/jpeg',limit:'1500kb'}),(req,res)=>{
  try{res.json(director.acceptFrame(req.headers['x-director-session'],req.body));}
  catch(e){log('DIRECTOR_REJECT','frame',e.message);res.status(409).json({error:e.message});}

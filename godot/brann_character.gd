@@ -2,7 +2,7 @@ extends Node3D
 ## Brann's imported body poses and runtime face use independent animation channels.
 
 const MODEL_PATH := "res://assets/smithy/brann/brann.glb"
-const FACE_CHANNELS: Array[StringName] = [&"BlinkL", &"BlinkR", &"MouthOpen", &"MouthWide", &"MouthRound", &"BrowLift"]
+const FACE_CHANNELS: Array[StringName] = [&"BlinkL", &"BlinkR", &"MouthOpen", &"MouthWide", &"MouthRound", &"MouthTeeth", &"TongueTip", &"LipPress", &"BrowLift"]
 const LOOPING: Array[StringName] = [&"Idle", &"Listen", &"Talk"]
 const STRIKE_PHASE := 0.72
 
@@ -115,7 +115,7 @@ func face_value(key: StringName) -> float:
 	return 0.0 if targets.is_empty() else targets[0][0].get_blend_shape_value(targets[0][1])
 
 
-func tick(delta: float, looking_at: Vector3, engaged: bool, responding: bool, speaking_level: float, presenting: bool) -> void:
+func tick(delta: float, looking_at: Vector3, engaged: bool, responding: bool, speaking_level: float, presenting: bool, mouth: Array = []) -> void:
 	if skeleton == null or player == null: return
 	delta = maxf(delta, 0.0)
 	_clock += delta
@@ -150,10 +150,10 @@ func tick(delta: float, looking_at: Vector3, engaged: bool, responding: bool, sp
 		for eye in eye_bones:
 			_aim(eye, clampf(want_yaw - gaze_yaw * 0.82,-0.24,0.24), clampf(want_pitch - gaze_pitch * 0.76,-0.15,0.15))
 
-	_update_face(delta, engaged, speaking_level)
+	_update_face(delta, engaged, speaking_level, mouth)
 
 
-func _update_face(delta: float, engaged: bool, speaking_level: float) -> void:
+func _update_face(delta: float, engaged: bool, speaking_level: float, mouth: Array) -> void:
 	next_blink -= delta
 	if next_blink <= 0.0 and _blink_time < 0.0:
 		_blink_time = 0.0
@@ -166,14 +166,17 @@ func _update_face(delta: float, engaged: bool, speaking_level: float) -> void:
 	_set_face(&"BlinkL", blink)
 	_set_face(&"BlinkR", blink)
 
-	# The voice service supplies an amplitude envelope. Shape the jaw and lips
-	# along that envelope without attributing phonemes to it.
-	var level := clampf(speaking_level,0.0,1.0) if engaged else 0.0
-	mouth_open = lerpf(mouth_open, pow(level,0.72), 1.0 - exp(-delta * 22.0))
-	var articulation := 0.5 + 0.5 * sin(_clock * 29.0 + 0.55 * sin(_clock * 9.0))
-	_set_face(&"MouthOpen", mouth_open * lerpf(0.78,1.0,articulation))
-	_set_face(&"MouthWide", mouth_open * articulation * 0.46)
-	_set_face(&"MouthRound", mouth_open * (1.0 - articulation) * 0.47)
+	# Legacy level-only clients can still drive the jaw. Timing-aware clients
+	# supply already-smoothed controls sampled against the audible DSP clock.
+	var level := clampf(speaking_level,0.0,1.0)
+	var face := mouth if mouth.size()==5 else [level,level*0.28,0.0,0.0,0.0]
+	mouth_open = clampf(face[0],0.0,1.0)
+	_set_face(&"MouthOpen", mouth_open)
+	_set_face(&"MouthWide", maxf(0.0,face[1]))
+	_set_face(&"MouthRound", maxf(0.0,-face[1]))
+	_set_face(&"MouthTeeth", face[2])
+	_set_face(&"TongueTip", face[3])
+	_set_face(&"LipPress", face[4])
 	_set_face(&"BrowLift", (0.10 if engaged and not forging else 0.0) + 0.28 * mouth_open)
 
 

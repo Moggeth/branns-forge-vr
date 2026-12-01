@@ -9,6 +9,7 @@ class Grips extends RefCounted:
 	func is_stowed(_body):return false
 class Tuning extends RefCounted:
 	var runtime_overrides={}
+	func release_velocity(_hand,_desktop):return Vector3.ZERO
 class Museum extends RefCounted:
 	func tick(_delta):pass
 	func sync(_snapshot):pass
@@ -21,6 +22,8 @@ class Game extends Node3D:
 	var camera=Camera3D.new()
 	var rig=Node3D.new()
 	var desktop_hand=Node3D.new()
+	var desktop_release_mode="drop"
+	var adventure={"zone":"forge_yard"}
 	var hands=[]
 	var held={}
 	var grips=Grips.new()
@@ -39,7 +42,9 @@ var runtime
 func _initialize():call_deferred("run")
 func check(ok,message):
 	checks+=1
-	if not ok:failures.append(message)
+	if not ok:
+		failures.append(message)
+		print("LIVING_PROJECTILE_CHECK_FAIL ",message)
 func step(count=1,delta=.02):
 	for i in range(count):
 		game.elapsed+=delta;runtime.tick(delta);await process_frame
@@ -101,6 +106,10 @@ func run():
 	built=runtime.active["demo-ember-return"];ring=built.entities.ring
 	check(grab_ring(ring),"Replacement ring remains usable")
 	runtime.release(hand)
+	check(engine.projectiles.flights.is_empty(),"A desktop drop puts down the ring without a recall tether")
+	check(grab_ring(ring),"Dropped ring can be picked up again")
+	game.desktop_release_mode="throw"
+	runtime.release(hand)
 	check(engine.projectiles.flights.size()==1 and runtime.claims_trigger(hand) and not runtime.busy(hand),"Flight claims recall input without claiming grip ownership")
 	check(ring.node.linear_velocity==Vector3.ZERO and ring.node.freeze,"Native rigid simulation cannot double-integrate flight")
 	var saved=engine.serialize(built)
@@ -110,6 +119,7 @@ func run():
 	await step(30)
 	check(runtime.busy(hand) and engine.held[str(hand.get_instance_id())].entry.node==ring.node,"Recall catches exact original instance")
 	check(engine.projectiles.flights.is_empty(),"Catch clears flight state")
+	if not runtime.busy(hand): finish(start);return
 	# Real thin geometry hit drives only package-local configured rule targets.
 	var wall=WorldZones.body(game,Vector3(-3,1.2,5.8),Vector3(2,2,.08),"solid")
 	await physics_frame;await physics_frame

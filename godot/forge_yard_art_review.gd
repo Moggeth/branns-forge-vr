@@ -150,11 +150,60 @@ func _brann_camera(game: Node3D, camera: Camera3D, shot: Array) -> void:
 	game.camera.global_transform = camera.global_transform
 
 
-## The review sends an offline voice envelope into the same character controller.
+## Optional local audio-clock fixture, with rows at 200 Hz from the voice helper's Timeline.
+## The normal review still supports the older amplitude-only fallback.
+func _aligned_review(game: Node3D, view: SubViewport, camera: Camera3D, output: String, path: String) -> bool:
+	var track = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not track is Dictionary or track.get("rate",0) != 200 or track.get("frames",[]).is_empty():
+		push_error("Expected a speech review fixture with rate 200 and an array of mouth frames")
+		return false
+	var frames: Array = track.frames
+	var voice_frames := ceili(frames.size() * 24.0 / 200.0)
+	var approach_frames := 36
+	var brann = game.scene.brann
+	var forge = game.workshop_delivery
+	view.size = Vector2i(960,600)
+	var strikes: Array[int] = []
+	var frame_count := approach_frames + voice_frames + 72
+	for frame in frame_count:
+		game.elapsed += 1.0 / 24.0
+		var voice_frame := frame - approach_frames
+		var speaking := voice_frame >= 0 and voice_frame < voice_frames
+		forge.billet.visible = voice_frame >= voice_frames
+		if voice_frame < 0:
+			var progress := smoothstep(0.0,1.0,float(frame)/float(approach_frames-1))
+			camera.global_position = Vector3(0.8,1.67,4.2).lerp(Vector3(0.46,1.61,-1.60),progress)
+			camera.look_at(brann.global_position + Vector3(0,1.54,0.04),Vector3.UP)
+			camera.fov = lerpf(64.0,46.0,progress)
+			game.camera.global_transform = camera.global_transform
+			brann.tick(1.0/24.0,camera.global_position,progress > 0.6,false,0.0,false)
+		elif speaking:
+			_brann_camera(game,camera,CHARACTER_STILLS[1])
+			var row: Array = frames[mini(frames.size()-1, roundi(voice_frame * 200.0/24.0))]
+			if row.size() != 5: return false
+			brann.tick(1.0/24.0,camera.global_position,true,true,0.7,false,row)
+		else:
+			var hammer_frame := voice_frame - voice_frames
+			_brann_camera(game,camera,CHARACTER_STILLS[7])
+			brann.tick(1.0/24.0,camera.global_position,false,false,0.0,false)
+			var phase: float = hammer_frame / (24.0 * forge.STRIKE_PERIOD)
+			var last_phase: float = (hammer_frame - 1) / (24.0 * forge.STRIKE_PERIOD)
+			if forge.sample_strike(last_phase,phase):
+				strikes.append(frame)
+			game.impact_feedback.tick(1.0 / 24.0)
+		await process_frame
+		await RenderingServer.frame_post_draw
+		if view.get_texture().get_image().save_jpg(output.path_join("%04d.jpg" % frame),0.94) != OK: return false
+	print("BRANN_ALIGNED_REVIEW ", JSON.stringify({"frames":frame_count, "speech_start":approach_frames, "speech_frames":voice_frames, "strike_frames":strikes}))
+	return strikes.size() == 3
+
 func _review_brann(game: Node3D, view: SubViewport, camera: Camera3D, output: String, motion: bool) -> bool:
 	if DirAccess.make_dir_recursive_absolute(output) != OK: return false
 	game.set_process(false)
 	game.workshop_delivery.set_process(false)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--brann-speech-review="):
+			return await _aligned_review(game,view,camera,output,arg.trim_prefix("--brann-speech-review="))
 	var brann = game.scene.brann
 	var rendered := 0
 	if motion:
@@ -163,6 +212,7 @@ func _review_brann(game: Node3D, view: SubViewport, camera: Camera3D, output: St
 		for cut in [[1, 41], [4, 59], [5, 69], [7, 96]]:
 			_brann_camera(game,camera,CHARACTER_STILLS[cut[0]])
 			for frame in int(cut[1]):
+				game.elapsed += 1.0 / 24.0
 				var working: bool = cut[0] == 7
 				var level := 0.0
 				if cut[0] == 5:
@@ -171,10 +221,8 @@ func _review_brann(game: Node3D, view: SubViewport, camera: Camera3D, output: St
 				brann.tick(1.0/24.0,camera.global_position,cut[0] != 1 and not working,level > 0.0,level,false)
 				if working:
 					var phase := fposmod(float(frame)/24.0/game.workshop_delivery.STRIKE_PERIOD,1.0)
-					if previous_phase < brann.STRIKE_PHASE and phase >= brann.STRIKE_PHASE:
-						brann.pose_forge(brann.STRIKE_PHASE)
-						game.workshop_delivery.strike()
-					brann.pose_forge(phase)
+					game.workshop_delivery.sample_strike(previous_phase - (1.0 if phase < previous_phase else 0.0), phase)
+					game.impact_feedback.tick(1.0 / 24.0)
 					previous_phase = phase
 				await process_frame
 				await RenderingServer.frame_post_draw
@@ -192,7 +240,9 @@ func _review_brann(game: Node3D, view: SubViewport, camera: Camera3D, output: St
 			if working:
 				var progress: float = {"raise":0.40,"contact":brann.STRIKE_PHASE,"rebound":0.84}[shot[0]]
 				brann.pose_forge(progress)
-				if shot[0] == "contact": game.workshop_delivery.strike()
+				if shot[0] == "contact":
+					game.workshop_delivery.strike()
+					game.impact_feedback.tick(1.0 / 24.0)
 			for frame in 3: await process_frame
 			await RenderingServer.frame_post_draw
 			if view.get_texture().get_image().save_png(output.path_join(str(shot[0])+".png")) != OK: return false

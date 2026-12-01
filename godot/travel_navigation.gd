@@ -42,7 +42,7 @@ func destinations() -> Array:
 func model() -> Dictionary:
 	var result: Dictionary = Guide.build(game)
 	result.merge({"current": game.adventure.zone, "selected": selected, "destinations": destinations(),
-		"notice": "Travel is free and moves both companions. Choose a destination, then G."}, true)
+		"notice": "Both companions travel together for free."}, true)
 	if game.adventure.travelling: result.notice = "Finding a clear landing on the current terrain…"
 	return result
 

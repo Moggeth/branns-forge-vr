@@ -36,7 +36,6 @@ var _map_page: HBoxContainer
 var _dest_list: VBoxContainer
 var _dest_empty: Label
 var _d_name: Label
-var _d_status: Label
 var _d_desc: Label
 var _d_res: Label
 var _d_reason: Label
@@ -70,7 +69,7 @@ func set_model(model: Dictionary) -> void:
 	_layout.call_deferred()
 	var n := str(model.get("notice", ""))
 	_notice.text = n
-	_notice.visible = n != ""
+	_notice.visible = _page == "map" and n != ""
 
 
 func set_page(page_id: String) -> void:
@@ -78,6 +77,7 @@ func set_page(page_id: String) -> void:
 	if not is_node_ready():
 		return
 	_map_page.visible = _page == "map"
+	_notice.visible = _map_page.visible and _notice.text != ""
 	_sup_scroll.visible = _page == "supplies"
 	_tab_map.set_pressed_no_signal(_page == "map")
 	_tab_sup.set_pressed_no_signal(_page == "supplies")
@@ -164,7 +164,6 @@ func _build() -> void:
 	var dv := VBoxContainer.new()
 	dv.add_theme_constant_override("separation", 8)
 	detail.add_child(dv)
-	dv.add_child(_label("SELECTED DESTINATION", 13, C_BRASS))
 	var dscroll := _scroll()
 	dscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	dv.add_child(dscroll)
@@ -173,11 +172,10 @@ func _build() -> void:
 	dinner.add_theme_constant_override("separation", 8)
 	dscroll.add_child(dinner)
 	_d_name = _label("", 24, C_CREAM, true)
-	_d_status = _label("", 15, C_TEAL, true)
 	_d_desc = _label("", 16, C_CREAM, true)
 	_d_res = _label("", 15, C_MUTED, true)
 	_d_reason = _label("", 15, C_WARN, true)
-	for l in [_d_name, _d_status, _d_desc, _d_res, _d_reason]:
+	for l in [_d_name, _d_desc, _d_res, _d_reason]:
 		dinner.add_child(l)
 	_d_current = _label("", 14, C_MUTED, true)
 	dv.add_child(_d_current)
@@ -186,6 +184,7 @@ func _build() -> void:
 	_travel_btn.add_theme_stylebox_override("hover", _box(C_TEAL.darkened(0.45), C_TEAL.lightened(0.2), 2, 6, 8))
 	_travel_btn.pressed.connect(request_travel)
 	dv.add_child(_travel_btn)
+	dv.add_child(_label("F  Next destination", 14, C_MUTED, true))
 
 	# Supplies page
 	_sup_scroll = _scroll()
@@ -199,9 +198,7 @@ func _build() -> void:
 	root.add_child(_rule())
 	var foot := HBoxContainer.new()
 	root.add_child(foot)
-	var shortcuts := _label("M  Map     F  Next destination     G  Travel     Esc  Close", 14, C_MUTED, true)
-	shortcuts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	foot.add_child(shortcuts)
+	foot.alignment = BoxContainer.ALIGNMENT_END
 	var reset := _button("Reset World…", 160, 40, 16)
 	reset.tooltip_text = "Restore the Orchard. Keeps character progress and saves a backup. Confirmation required."
 	reset.pressed.connect(func(): reset_requested.emit())
@@ -230,6 +227,7 @@ func _sync_destinations() -> void:
 		var row: Dictionary = _dest_rows[str(d.get("id", ""))]
 		row.name.text = str(d.get("name", d.get("id", "")))
 		row.sub.text = _status_text(d)
+		row.sub.visible = row.sub.text != ""
 		row.sub.add_theme_color_override("font_color", C_MUTED if bool(d.get("available", false)) else C_WARN)
 	_restyle_rows()
 	_update_detail()
@@ -289,33 +287,32 @@ func _update_detail() -> void:
 			d = x
 		if str(x.get("id", "")) == cur:
 			cur_name = str(x.get("name", cur))
-	_d_current.text = "You are at: %s" % (cur_name if cur_name != "" else "unknown")
+	_d_current.text = "Travelling from " + cur_name
+	_d_current.visible = cur_name != "" and _selected != cur
 	if d.is_empty():
-		_d_name.text = "No destination selected"
-		_d_status.text = ""
-		_d_desc.text = "Choose a destination from the list, or press F to cycle. Selecting does not travel."
+		_d_name.text = "Choose a destination"
+		_d_desc.text = ""
 		_d_res.text = ""
 		_d_reason.text = ""
 	else:
 		_d_name.text = str(d.get("name", _selected))
-		_d_status.text = _status_text(d)
-		_d_status.add_theme_color_override("font_color", C_TEAL if bool(d.get("available", false)) else C_WARN)
 		_d_desc.text = str(d.get("description", ""))
 		var res := _join(d.get("resources", ""))
-		_d_res.text = ("Resources found here: " + res) if res != "" else "No notable resources recorded."
+		_d_res.text = ("Resources · " + res) if res != "" else ""
 		_d_reason.text = str(d.get("reason", "")) if not bool(d.get("available", false)) else ""
 	_d_reason.visible = _d_reason.text != ""
-	_d_status.visible = _d_status.text != ""
+	_d_res.visible = _d_res.text != ""
+	_d_desc.visible = _d_desc.text != ""
 	var ok := _can_travel()
 	_travel_btn.disabled = not ok
 	if d.is_empty():
-		_travel_btn.text = "Travel  [G]  -  select a destination"
+		_travel_btn.text = "Travel  [G]"
 	elif _selected == cur:
 		_travel_btn.text = "You are here"
 	elif not ok:
 		_travel_btn.text = "Travel unavailable"
 	else:
-		_travel_btn.text = "Travel to %s  [G]" % str(d.get("name", _selected))
+		_travel_btn.text = "Travel  [G]"
 
 
 func _can_travel() -> bool:
@@ -331,9 +328,8 @@ func _status_text(d: Dictionary) -> String:
 	if str(d.get("id", "")) == str(_model.get("current", "")):
 		return "Current location"
 	if bool(d.get("available", false)):
-		return "Available"
-	var r := str(d.get("reason", ""))
-	return ("Unavailable - " + r) if r != "" else "Unavailable"
+		return ""
+	return "Unavailable"
 
 
 # ---------------------------------------------------------------- supplies sync
@@ -355,7 +351,7 @@ func _sync_supplies() -> void:
 
 
 func _build_supplies(wallets: Array, items: Array, costs: Array) -> void:
-	_sup_box.add_child(_label("Read-only ledger. Each wallet keeps its own balance; its note explains who may spend from it. Nothing is charged here.", 14, C_MUTED, true))
+	_sup_box.add_child(_label("Balances are separate. Checking supplies is free.", 14, C_MUTED, true))
 	_section("HOLDING & EQUIPMENT")
 	_sup_box.add_child(_tag(_label("", 16, C_CREAM, true), "equip"))
 	if items.is_empty():

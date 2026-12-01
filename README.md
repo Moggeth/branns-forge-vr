@@ -1,3 +1,5 @@
+**Windows taskbar game:** Brann’s Forge Launcher opens the local, single-player Adventure. Its workshop, character, speech helper, saves and assets belong to the native game. [Brann and voice setup](docs/BRANN-CHARACTER.md) · [Smithy and armory](docs/NATIVE-SMITHY.md). The shareable multiplayer game runs separately in a browser.
+
 Mobile startup and adaptive rendering: [implementation, measurements and real-device limits](docs/MOBILE-RESPONSIVENESS-20261008.md).
 
 Cold opening release (2026-10-15): live code aea4f3c makes model downloads 39% smaller and avoids duplicate preparation. Hosted desktop check: 4.7 s cold, 2.3 s on reload; all 46 startup models reused from cache on reload. [Measurements, limits and recovery](docs/COLD-START-20261015.md).
@@ -25,7 +27,7 @@ Latest engineering review: [2026-10-04 robustness findings, fixes and remaining 
 In progress: [public room directory and measured multiplayer/terrain performance work](docs/PUBLIC-ROOMS-PERFORMANCE-20261004.md) (room-browser UI pending design).
 The active application is `multiplayer/`. Vercel serves the game and assets;
 Cloudflare handles room discovery/relay, and one player's browser runs each world.
-The developer desktop is not required. `godot/` is the preserved native predecessor.
+The developer desktop is not required. `godot/` is the native Adventure, launched separately from the Windows taskbar.
 The handoff records the live revision, pending Claude branch, focused checks, known
 limitations and deployment/recovery commands. Older entries below are milestone history;
 native features and obsolete hosting plans do not establish browser feature parity.
@@ -505,9 +507,12 @@ conversation can be restarted with the same in-game interaction.
 The palms now have mirrored90degree roll corrections around the finger axis;
 the existing hand-roll slider remains an additional adjustment.
 
-Brann's remote playback drives small beard and head movements through a10Hz
-amplitude envelope. Your microphone never drives this animation. Silence,
-stopped playback and stale/disconnected updates return it to rest.
+Brann times his lips, teeth and tongue to his audible reply. With ElevenLabs
+configured, his voice follows returned character timestamps. Vesper and the
+other Live voices use spectral analysis of their playback. Pausing, muting,
+leaving or interrupting releases the face. See the
+[character guide](docs/BRANN-CHARACTER.md#speech-and-mouth-timing) for voice
+selection, settings and offline checks.
 
 Starter ownership includes bomb_glove, axe, pick and hammer. Voice issue_tool
 queues a persistent native delivery; the client equips it, then acknowledges

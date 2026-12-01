@@ -16,10 +16,17 @@ func run():
   check(game.collection.homes.has(id) and game.collection.homes[id].item==atelier.items[id],id+" has persistent predictable home")
  var axe=game.adventure._tool_model("woodland_axe"); game.add_child(axe)
  check(axe.get_meta("tip")==Vector3(.43,.62,0),"Axe tip preserved")
- check(axe.get_meta("alternate_ability","").contains("Shelter"),"Axe secondary preserved")
- check(axe.find_children("OrchidEdge*","MeshInstance3D",true,false).size()>0,"Refined axe integrated")
- game.workshop_delivery.working_pose(0)
- check(game.scene.brann.get_meta("smith_hammer").to_global(game.workshop_delivery.HAMMER_FACE).distance_to(game.workshop_delivery.CONTACT)<.005,"Brann refined hammer still contacts workpiece")
+ game.item_actions.desktop_axe_state(axe,true)
+ check(axe.get_meta("axe_power_armed",false),"Holding alternate arms Power Cleave")
+ game.item_actions.desktop_axe_state(axe,false)
+ check(not axe.get_meta("axe_power_armed",true),"Releasing alternate disarms Power Cleave")
+ var axe_visual=axe.get_node_or_null("AxeHeadOrientation/OrchardsEdge")
+ check(axe_visual!=null and axe_visual.scene_file_path=="res://weapons/orchards_edge.glb","Orchard’s Edge uses its authored scene")
+ for part in ["Head_CuttingEdge","Haft_Applewood"]:
+  var mesh=axe_visual.find_child(part,true,false) as MeshInstance3D if axe_visual!=null else null
+  check(mesh!=null and mesh.mesh!=null and mesh.mesh.get_surface_count()>0,"Axe has rendered "+part)
+ game.workshop_delivery.working_pose(game.workshop_delivery.CONTACT_PHASE)
+ check(game.scene.brann.strike_point().distance_to(game.workshop_delivery.billet.get_parent_node_3d().to_global(game.workshop_delivery.CONTACT))<.005,"Brann refined hammer still contacts workpiece")
  var hammer=game.adventure._tool_model("apprentice_hammer"); game.add_child(hammer)
  check(hammer.find_children("CopperpotPromise*","MeshInstance3D",true,false).size()==8,"Refined hammer integrated")
  game.rig.position=Vector3(400,3,400); game.camera.rotation=Vector3.ZERO

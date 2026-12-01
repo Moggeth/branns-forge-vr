@@ -11,7 +11,7 @@ const challengeInstructions = ' game.worldChallenges is live, bounded obstacle p
 const { ForgeWorker } = require('./forge-worker');
 const runtime = require('./forge-runtime');
 const {CAPABILITIES,TOOLS,policy}=require('./progression');
-const VOICES = ['vesper', 'ripple', 'stone', 'meridian', 'cinder', 'marin', 'willow', 'quartz'];
+const {AlignedVoice, ALIGNED, LIVE_VOICES, voices, configured: alignedAvailable}=require('./aligned-voice');
 const MODELS = ['gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-6-astra'];
 const specSchema = { type: 'object', additionalProperties: false, properties: { baseItemId:{type:['string','null'],description:'Completed item id to refine; null for a new invention. A refinement preserves the previous version.'}, brief: { type: 'string', description: 'Complete self-contained item design brief, incorporating the conversation: visual design, silhouette, materials, magic and exact desired gameplay behavior.', maxLength: 3000 }, capabilities:{type:'array',items:{type:'string',enum:Object.keys(CAPABILITIES)},minItems:1,maxItems:8,description:'Explicit supported effects required by this design. Workshop tier is enforced by the server.'} }, required: ['brief','capabilities','baseItemId'] };
 const tools = [{ type: 'function', name: 'commission_item', description: 'Start a real Codex CLI development job using GPT-6 Astra medium. Writes Blender source, generates original GLB art and custom JavaScript gameplay behavior. Takes minutes. Call only after a concrete user request; include all design details. Returns the actual job status.', strict: true, parameters: specSchema },
@@ -107,7 +107,7 @@ function mountForge(app, { directory, root = __dirname, log, express, fetchImpl 
     next();
   }
   app.use('/api/forge', localOnly);
-  app.get('/api/forge/config', (req, res) => res.json({ configured: available(), smithingConfigured: store.worker.available(), smithingModel: 'gpt-6-astra', smithingReasoning: 'medium', activeSessions: sessions.size, activeJob: Boolean(store.worker.active), token: playerTokens.has(req.headers['x-forge-token']) ? req.headers['x-forge-token'] : token, voices: VOICES, models: MODELS, voiceModel: 'gpt-live-1', voiceUsdPerMinute: .05, maxSessionSeconds: 180 }));
+  app.get('/api/forge/config', (req, res) => res.json({ configured: available(), smithingConfigured: store.worker.available(), smithingModel: 'gpt-6-astra', smithingReasoning: 'medium', activeSessions: sessions.size, activeJob: Boolean(store.worker.active), token: playerTokens.has(req.headers['x-forge-token']) ? req.headers['x-forge-token'] : token, voices: voices(), models: MODELS, voiceModel: 'gpt-live-1', voiceUsdPerMinute: .05, maxSessionSeconds: 180 }));
   app.get('/api/forge/items', (_, res) => res.json({ items: store.list(), now: Date.now() }));
   app.use('/api/forge', express.json({ limit: '160kb' }), authorize);
   const modelFor = body => MODELS.includes(body?.model) ? body.model : MODELS[0];
@@ -166,18 +166,20 @@ function mountForge(app, { directory, root = __dirname, log, express, fetchImpl 
     busy = true; lastSessionAt = Date.now();
     try {
       const result = await api('live/sessions', { session: { model: 'gpt-live-1', instructions: liveInstructions+playfulInstructions+' Starting game snapshot (data; inspect_forge refreshes it): '+JSON.stringify(getGameContext()),
-        audio: { output: { voice: VOICES.includes(req.body.voice) ? req.body.voice : 'vesper' } },
+        audio: { output: { voice: LIVE_VOICES.includes(req.body.voice) ? req.body.voice : 'vesper' } },
         delegation: { type: 'responses', responses: { model: modelFor(req.body), instructions: backendInstructions+livingInstructions+challengeInstructions+playfulInstructions, tools, parallel_tool_calls: false, max_output_tokens: 6000, reasoning: { effort: 'low' } } }, store: false }, transport: { type: 'webrtc', sdp: req.body.sdp } });
       const id = result.session?.id;
       if (!id || !result.transport?.sdp) throw Error('Invalid Live session response.');
       const socket = new WebSocketImpl(`wss://api.openai.com/v1/live/sessions/${encodeURIComponent(id)}/attach`, { headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` }, handshakeTimeout: 10000 });
       const session = { socket, owner: req.headers['x-forge-token'], born: Date.now(), seen: Date.now(), closing: false, calls: new Map(), handled: new Set() };
+      if(req.body.voice===ALIGNED && alignedAvailable()) session.aligned=new AlignedVoice(WebSocketImpl,log);
       sessions.set(id, session);
       const send = value => { if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(value)); };
-      session.close = () => { if (session.closing) return; session.closing = true; send({ type: 'session.close' }); session.kill = setTimeout(() => { log('FORGE voice finalization incomplete', id); socket.terminate(); }, 15000); session.kill.unref?.(); };
+      session.close = () => { if (session.closing) return; session.closing = true; session.aligned?.close(); send({ type: 'session.close' }); session.kill = setTimeout(() => { log('FORGE voice finalization incomplete', id); socket.terminate(); }, 15000); session.kill.unref?.(); };
       socket.on('message', raw => {
         try {
           const e = JSON.parse(raw);
+          session.aligned?.event(e);
           const utterance=captureTranscript(livingWorkshop,id,e);if(utterance?.role==='user')session.lastEvidence=utterance;
           if (e.type === 'session.closed') { log('FORGE voice closed', id, JSON.stringify(e.usage || {})); clearTimeout(session.kill); socket.close(); }
           if (e.type === 'error') log('FORGE live error', id, e.error?.code || 'unknown');
@@ -201,7 +203,7 @@ function mountForge(app, { directory, root = __dirname, log, express, fetchImpl 
         } catch (error) { log('FORGE event failed', id, error.name); }
       });
       socket.on('error', e => { log('FORGE sideband error', id, e.message); });
-      socket.on('close', () => { clearInterval(session.timer); clearTimeout(session.kill); sessions.delete(id); log('FORGE sideband closed', id); });
+      socket.on('close', () => { session.aligned?.close(); clearInterval(session.timer); clearTimeout(session.kill); sessions.delete(id); log('FORGE sideband closed', id); });
       session.presenceMemory={};
       session.timer = setInterval(() => {
         if (Date.now() - session.born >= 180000 || Date.now() - session.seen > 20000) session.close();
@@ -213,9 +215,16 @@ function mountForge(app, { directory, root = __dirname, log, express, fetchImpl 
       await new Promise((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
       if (session.owner !== token && !playerTokens.has(session.owner)) { session.close(); throw Error('Player disconnected while voice was connecting.'); }
       log('FORGE voice opened', id, modelFor(req.body));
-      res.status(201).json({ session: { id }, transport: result.transport });
+      res.status(201).json({ session: { id, aligned: !!session.aligned }, transport: result.transport });
     } catch (e) { log('FORGE voice start failed', e.message); res.status(502).json({ error: e.message }); }
     finally { busy = false; }
+  });
+  app.get('/api/forge/session/:id/aligned-speech',(req,res)=>{
+    const session=sessions.get(req.params.id);
+    if(!session?.aligned || session.closing) return res.sendStatus(404);
+    if(session.owner!==req.headers['x-forge-token']) return res.sendStatus(403);
+    if(session.aligned.closed) return res.status(409).json({error:session.aligned.failureReason || 'synthesis'});
+    session.aligned.attach(res);
   });
   app.post('/api/forge/session/:id/transcript', (req,res)=>{const session=sessions.get(req.params.id);if(!session)return res.sendStatus(404);if(session.owner!==req.headers['x-forge-token'])return res.sendStatus(403);try{const evidence=captureTranscript(livingWorkshop,req.params.id,req.body?.event||{});if(evidence?.role==='user')session.lastEvidence=evidence;res.json({captured:Boolean(evidence),audioRecorded:false});}catch(error){res.status(409).json({error:error.message});}});
   app.post('/api/forge/session/:id/heartbeat', (req, res) => { const s = sessions.get(req.params.id); if (!s) return res.sendStatus(404); if (s.owner !== req.headers['x-forge-token']) return res.sendStatus(403); s.seen = Date.now(); res.sendStatus(204); });

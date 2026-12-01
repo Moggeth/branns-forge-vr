@@ -1465,6 +1465,13 @@ intermittent OneDrive `EPERM` while atomically replacing the fixture's
 fixture location is now the OS temp directory, with `BRANN_TEST_ROOT` retained
 as an override. No player service save or historical fixture was used.
 
+If the native integration reports `SMOKE equipped=true` and `SMOKE generated_damage=false`,
+check the timestamped native service log for `VR request rejected ability interrupted`.
+A cold QuickJS context and host snapshot formerly consumed part of the 30 ms
+script budget. Run `node --test service/test.cjs` to exercise the slow-snapshot
+regression and runaway-script limit, then `node service/integration.cjs` to
+verify the generated item deals damage in the loaded world.
+
 Stonewhisper integration lesson (2026-09-30): the first authored-pick check
 used `get_meta(key, null)` for an optional material. Godot threw when that
 metadata did not exist on a fallback item; guard with `has_meta(key)` before
@@ -2360,3 +2367,7 @@ Lossless texture delivery (2026-10-15): see docs/LOSSLESS-DOWNLOADS-20261015.md 
 ## Native smithy and armory
 
 [Native routes, collection, gate checks and in-game captures](NATIVE-SMITHY.md) cover the Adventure starting area.
+
+## Native returning ring fixture
+
+The fixture models both desktop release modes. Dropping the ring leaves it on the ground. Throwing starts flight and claims recall input. A missing release mode previously exercised only the drop path, then indexed an empty held-hand entry until the service test timed out. In a linked worktree, point `GODOT_PATH` at the installed Godot 4.7.2 console executable and run `node --test service/returning-projectile-test.cjs` from the repository root. The Godot result reports 43 checks.

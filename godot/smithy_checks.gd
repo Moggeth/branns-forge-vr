@@ -108,6 +108,7 @@ func _run() -> void:
 	for i in 3: await physics_frame
 	check(first.is_visible_in_tree() and first.global_position.distance_to(address + Vector3.UP*0.98)<0.02, "Restoring a folio preserves pose and address")
 	check(collection.homes.starter_hammer.item.is_visible_in_tree(), "The first hammer remains at Brann's bench")
+	_check_forge_station()
 	_check_brann_character()
 	for button in game.scene.buttons:
 		if button.get_parent() != game.scene.board: continue
@@ -133,6 +134,37 @@ func _run() -> void:
 		check(not pocket_hit.is_empty() and game._owner(pocket_hit.collider) == gate, "Pocket doorway responds to the travel ray")
 	print("SMITHY_RESULT ", JSON.stringify({"homes":collection.homes.size(),"bays":collection.bays.size(),"stand_capacity":Layout.SLOTS_PER_FOLIO,"route_probes":route_probes,"failures":failures}))
 	quit(0 if failures.is_empty() else 1)
+
+
+func _check_forge_station() -> void:
+	var forge = game.workshop_delivery
+	check(forge.workpiece_mesh != null and forge.draw_shape >= 0, "Heated billet has an imported drawing-out shape")
+	var arch: Node = game.adventure.zone_groups.forge_yard.find_child("ForgeReredos",true,false)
+	check(arch != null, "The rear arch is in the starting workshop")
+	var hall := game.adventure.zone_groups.forge_yard.find_child("Shell_Posts",true,false) as MeshInstance3D
+	var dressed := false
+	if hall != null:
+		for index in hall.mesh.get_surface_count():
+			var mat := hall.get_active_material(index) as StandardMaterial3D
+			if mat != null and mat.normal_enabled and mat.albedo_texture != null:
+				dressed = dressed or mat.albedo_texture.resource_path.ends_with("/oak_color.png")
+	check(dressed, "Starting hall timbers use the imported oak colour, relief and finish")
+	forge.billet.show()
+	game.elapsed += 0.1
+	check(forge.sample_strike(0.69,0.76), "A low-rate frame crossing the impact emits its one strike")
+	var impact: Vector3 = forge.billet.get_parent_node_3d().to_global(forge.CONTACT)
+	check(game.scene.brann.strike_point().distance_to(impact) < 0.005, "The hammer stays on the workpiece for the displayed impact frame")
+	var counts := {"spark":0, "chip":0}
+	for pool in game.impact_feedback.pools.values():
+		if pool.material == "hot_iron": counts[pool.spec.kind] += pool.particles.size()
+	check(counts.spark >= 9 and counts.spark <= 13 and counts.chip >= 2 and counts.chip <= 3, "Contact throws a bounded fan of hot scale")
+	check(forge.strike_light.visible and forge.strike_light.light_energy > 0.0 and forge.hot_steel != null, "The billet radiates heat at impact")
+	game.impact_feedback.tick(0.60)
+	for pool in game.impact_feedback.pools.values():
+		if pool.material == "hot_iron": check(pool.particles.is_empty(), "The contact pulse fully dissipates")
+	print("FORGE_STATION_RESULT ",JSON.stringify({"particles":counts,"oak":dressed,"draw_shape":forge.draw_shape}))
+	forge.billet.hide()
+	game.scene.brann.stop_forging()
 
 
 func _check_brann_character() -> void:
@@ -170,6 +202,19 @@ func _check_brann_character() -> void:
 	game.speech_target = 0.0
 	game._speech_tick(0.35)
 	check(brann.pose == &"Listen" and brann.face_value(&"MouthOpen") < 0.02, "Speech ending returns to closed-mouth listening")
+	var saved_track: Dictionary = game.speech_track
+	game.speech_target = 0.7
+	var frames: Array = []
+	for i in 30: frames.append([0.0,-0.8,0.9,0.75,0.98])
+	game.speech_track={"startMs":Time.get_unix_time_from_system()*1000.0-10.0,"frames":frames}
+	game._speech_tick(0.016)
+	check(brann.face_value(&"MouthOpen")<0.02 and brann.face_value(&"LipPress")>0.92, "Timed bilabial contact shuts the jaw and compresses the lips")
+	check(brann.face_value(&"MouthRound")>0.75 and brann.face_value(&"MouthTeeth")>0.85 and brann.face_value(&"TongueTip")>0.7, "The playback clock drives the round lips, exposed teeth and tongue independently")
+	game.speech_track.startMs-=1000.0
+	game._speech_tick(0.016)
+	check(brann.face_value(&"LipPress")<0.01 and brann.face_value(&"MouthRound")<0.01,"Expired audio frames release the face")
+	game.speech_track = saved_track
+	game.speech_mouth = []
 	game.camera.global_transform = previous_camera
 	game.visiting = previous_voice[0]
 	game.speech_target = previous_voice[1]

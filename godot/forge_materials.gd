@@ -1,9 +1,8 @@
 class_name ForgeMaterials
 extends RefCounted
 
-## Forge-yard-only material accents. Generated colour maps preserve the original
-## simple silhouettes; physics and world batching stay unchanged.
-const SOURCES={"grass":"res://assets/forge_materials/grass.png", "timber":"res://assets/forge_materials/timber.png", "stone":"res://assets/forge_materials/stone.png", "iron":"res://assets/forge_materials/iron.png"}
+## Shared surface finishes for the workshop and adventure scenery.
+const SOURCES={"grass":"res://assets/forge_materials/grass.png", "timber":preload("res://timber_finish.gd").COLOR, "stone":"res://assets/forge_materials/stone.png", "iron":"res://assets/forge_materials/iron.png"}
 static var textures:Dictionary={}
 static var materials:Dictionary={}
 
@@ -35,6 +34,7 @@ static func material(kind:String,tint:String="ffffff")->StandardMaterial3D:
 	m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	m.roughness=0.95 if kind in ["grass","stone"] else (0.86 if kind=="timber" else 0.42)
 	m.metallic=0.72 if kind=="iron" else 0.0
+	if kind=="timber": preload("res://timber_finish.gd").apply(m)
 	materials[key]=m
 	return m
 

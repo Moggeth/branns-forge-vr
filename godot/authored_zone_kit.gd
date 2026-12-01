@@ -68,6 +68,7 @@ static func emit(root: Node3D, document: Dictionary, asset_dir: String) -> Dicti
 					override_finish.vertex_color_use_as_albedo = true
 					part.material = override_finish
 				parts[part_index] = part
+		for part in parts: preload("res://timber_finish.gd").dress_mesh(part.mesh)
 		_ground_finish(asset_dir.get_file(), str(asset_id), parts)
 		cache[asset_id] = parts
 	var holders := 0

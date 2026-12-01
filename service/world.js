@@ -9,7 +9,7 @@ const playful=require('./playful-context');
 const challengeContext=require('./challenge-context');
 const supplies=require('./supplies'); const profiles=require('./interaction-profiles');
 const {RESOURCES,TOOLS,UPGRADES,policy}=require('./progression');
-const VOICES = ['vesper','ripple','stone','meridian','cinder','marin','willow','quartz'];
+const {LIVE_VOICES: VOICES, voices, defaultVoice}=require('./aligned-voice');
 class World {
   constructor(directory, log = () => {}) {
     this.file = path.join(directory, 'player.json'); this.log = log;
@@ -24,7 +24,7 @@ class World {
     if(!Array.isArray(this.player.deliveries)||this.player.deliveries.some(d=>!d||typeof d.id!=='string'||!TOOLS.some(t=>t.id===d.toolId)||!['pending','delivered'].includes(d.status)))throw Error('Invalid saved delivery queue.');
     workshop.init(this); supplies.ensure(this); quests.ensure(this);
     this.context = {position:{x:0,y:0,z:0},zone:'forge_yard',health:100,maxHealth:100,visiting:false,targets:[],equipped:'',controllers:[],interaction:null,worldChallenges:[]}; this.seen = 0;
-    this.voice = {enabled:true,voice:'vesper',revision:0}; this.cooldowns = new Map();
+    this.voice = {enabled:true,voice:defaultVoice(),revision:0}; this.cooldowns = new Map();
   }
   save() {this.player.resources.rat_tail=this.player.tails;fs.mkdirSync(path.dirname(this.file),{recursive:true});fs.writeFileSync(this.file+'.tmp',JSON.stringify(this.player,null,2));fs.renameSync(this.file+'.tmp',this.file);}
   visiting() {return this.context.visiting && Date.now()-this.seen < 5000;}
@@ -74,7 +74,7 @@ class World {
   equip(value,store) {if(!this.player.tools.includes(value.id)&&!store?.ready(value.id))throw Error('Collect this tool first.');this.context.equipped=value.id;return {equipped:value.id};}
   death(value={}) {const position=value.position?point(value.position):this.context.position,zone=value.zone?identifier(value.zone):this.context.zone;const previous=this.player.drop?.resources||{};const resources={};for(const r of RESOURCES){resources[r]=(previous[r]||0)+(r==='rat_tail'?this.player.tails:this.player.resources[r]);this.player.resources[r]=0;}this.player.tails=0;this.context.health=100;this.player.drop={id:crypto.randomUUID(),position,zone,resources};this.save();this.log('EXPEDITION dropped',zone);return this.progression();}
   recover(value={}) {const drop=this.player.drop;if(!drop)return this.progression();if(value.id&&value.id!==drop.id)throw Error('That satchel is no longer here.');if(this.context.zone!==drop.zone||Math.hypot(...['x','y','z'].map(k=>this.context.position[k]-drop.position[k]))>3)throw Error('Stand near your dropped satchel to recover it.');for(const [r,n] of Object.entries(drop.resources)){if(r==='rat_tail')this.player.tails+=n;else this.player.resources[r]+=n;}this.player.drop=null;this.save();this.log('EXPEDITION recovered');return this.progression();}
-  setVoice(value) {if(value.voice!==undefined&&!VOICES.includes(value.voice))throw Error('Unknown voice.');this.voice={enabled:value.enabled===true,voice:value.voice||this.voice.voice,revision:this.voice.revision+1};return this.voice;}
+  setVoice(value) {if(value.voice!==undefined&&!voices().includes(value.voice))throw Error('Unknown voice.');this.voice={enabled:value.enabled===true,voice:value.voice||this.voice.voice,revision:this.voice.revision+1};return this.voice;}
   snapshot() {return {commonGoods:{location:'Emberdew stand beside the forge',cost:'Free replenishing vials and reusable matchbox',controls:'Pull matchbox drawer or tap holding trigger; grip an individual match; stroke dark side striker; hold flame gently to vial wick; throw. Matchbox stows at left hip.',timers:'Matches and lit vial wicks each last 10 seconds. Fast match motion extinguishes it. Unlit or burned-out vials do not create fire.',ghosts:'Pinewood Ruins and Crystal Hollow: ONLY fire can damage or kill ghosts. Blades, bolts and ordinary bomb blasts cannot. Ghosts retreat from flames.'},game:'Branns Forge VR',playerId:'local',ratTails:this.player.tails,forgeFavours:this.player.favours,...this.progression(),...this.context,playful:playful.describe(this.context.playful,Date.now()-this.seen<5000),visiting:this.visiting()};}
   ability(value,store) {
     const item=store.ready(value.id);if(!item)throw Error('Collect a completed item first.');

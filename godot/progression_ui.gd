@@ -28,7 +28,6 @@ static func summary(state:Dictionary)->String:
 				var place=str(PLACES.get(resource,""))
 				if not place.is_empty() and not places.has(place): places.append(place)
 		if not places.is_empty(): lines.append("Find at "+", ".join(places))
-		lines.append("Pouch → buckets → lever")
 	else:
 		lines.append("All forge tiers unlocked" if tier>=4 else "Talk to Brann for the next step")
 	return "\n".join(lines)
@@ -40,5 +39,5 @@ static func update_cards(buttons:Array,state:Dictionary):
 		var label:Label3D=button.get_meta("availability_label")
 		for recipe in state.get("recipes",[]):
 			if str(recipe.id)!=id: continue
-			label.text="TIER %d · "%int(recipe.tier)+("AVAILABLE · FREE" if recipe.get("available",false) else "LOCKED")
+			label.text="TIER %d · "%int(recipe.tier)+("FREE" if recipe.get("available",false) else "LOCKED")
 			label.modulate=Color("b7e3cb") if recipe.get("available",false) else Color("ddbb74")
