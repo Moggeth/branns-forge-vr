@@ -1,93 +1,173 @@
-# Right-hand power grip for Brann: measured grip ellipse + sculpted hand wrapped around it. See HANDOFF.md.
-# Everything is built in world bind space from the HandR bone frame (W, d, l, n) and the hammer grip frame.
+"""Fit Brann's hands from the original artist's skinned, connected hand mesh."""
+import gzip
+import json
 import math
-from mathutils import Vector as V
+from pathlib import Path
 
-THETA = math.radians(65)   # shaft vs hand distal axis: oblique power grip (hypothenar -> thumb/index web)
+import bpy
+from mathutils import Matrix, Vector
+
+
+DATA = json.loads(gzip.decompress(Path(__file__).with_name("hand-source.json.gz").read_bytes()))
+FINGERS = ("Little", "Ring", "Middle", "Index")
+THETA = math.radians(65)
+LANES = (-0.030, -0.010, 0.010, 0.030)
+
 
 def measure_grip(verts, grip_z=0.15, slab=0.035):
-    """Half extents of the leather grip in hammer-local XY (x = face axis, y = side axis) and butt z."""
-    sl = [v for v in verts if abs(v.z - grip_z) < slab]
-    cx = sum(v.x for v in sl)/len(sl); cy = sum(v.y for v in sl)/len(sl)
-    a = max(abs(v.x - cx) for v in sl); b = max(abs(v.y - cy) for v in sl)
-    return a, b, min(v.z for v in verts), max(v.z for v in verts)
+    leather = [v for v in verts if abs(v.z - grip_z) < slab]
+    centre = sum(leather, Vector()) / len(leather)
+    return (max(abs(v.x-centre.x) for v in leather), max(abs(v.y-centre.y) for v in leather),
+            min(v.z for v in verts), max(v.z for v in verts))
 
-def grip_frame(W, d, l, n, b):
-    """Shaft direction s (toward head), face direction f, grip centre C for the hand bone frame."""
-    s = (d*math.cos(THETA) + l*math.sin(THETA)).normalized()
-    eu = (d - s*d.dot(s)).normalized()          # face axis; s x eu == n (palm normal)
-    C = W + d*0.056 + n*(b + 0.0225)          # shaft rests on the palm, just proximal of the MCP line
-    return s, eu, C
 
-FINGERS = [  # name, t along shaft, phalanx lengths, base radius, tip radius
-    ('Index',  0.0285, (0.046, 0.028, 0.022), 0.0098, 0.0080),
-    ('Middle', 0.0095, (0.050, 0.031, 0.023), 0.0102, 0.0082),
-    ('Ring',  -0.0095, (0.047, 0.029, 0.022), 0.0097, 0.0078),
-    ('Pinky', -0.0275, (0.038, 0.022, 0.019), 0.0086, 0.0070),
-]
+def grip_frame(wrist, distal, thumb_side, palm, radius):
+    shaft = (distal*math.cos(THETA) + thumb_side*math.sin(THETA)).normalized()
+    face = (distal - shaft*distal.dot(shaft)).normalized()
+    return shaft, face, wrist + distal*0.056 + palm*(radius + 0.0225)
 
-class Ring:
-    def __init__(self, C, s, eu, n, a, b): self.C, self.s, self.eu, self.n, self.a, self.b = C, s, eu, n, a, b
-    def P(self, phi, extra, t):
-        p = math.radians(phi)
-        return self.C + self.s*t + self.eu*((self.a+extra)*math.cos(p)) + self.n*((self.b+extra)*math.sin(p))
-    def surf(self, phi, t): return self.P(phi, 0.0, t)
-    def outward(self, phi, t):
-        q = self.surf(phi, t) - (self.C + self.s*t); return q.normalized()
 
-def finger_chain(R, t, lens, r0, phi0=-40.0):
-    """Joint points (MCP, PIP, DIP, tip) walking around the offset ellipse; chords sized to phalanx lengths."""
-    lift = r0 + 0.0035
-    pts = [R.P(phi0, lift, t)]; phis = [phi0]; phi = phi0
-    for L in lens:
-        while (R.P(phi, lift, t) - pts[-1]).length < L and phi < 260: phi += 0.5
-        pts.append(R.P(phi, lift, t)); phis.append(phi)
-    return pts, phis
+def finger_weight(weights, finger, sections):
+    return sum(v for name,v in weights.items() if name.split("_")[0] == finger and name.split("_")[1] in sections)
 
-def build(H, W, d, l, n, a, b):
-    """H: helper namespace (mball, ball, ell, cap, bake_mb). Returns (mesh objects, landmarks dict, info)."""
-    s, eu, C = grip_frame(W, d, l, n, b)
-    R = Ring(C, s, eu, n, a, b)
-    objs, marks, info = [], {}, {'grip_half_extents': (a, b)}
-    # ---- palm / back of hand / wrist / thenar / web: one blended family
-    pm = H.mball('HandRPalmMB', 0.0038)
-    H.cap(pm, W - d*0.04, W, 0.034); H.ball(pm, W + d*0.004, 0.033)                       # wrist, sleeved into forearm
-    knuck = {}
-    for name, t, lens, r0, r1 in FINGERS:
-        K = R.P(-40.0, r0 + 0.0035, t); knuck[name] = K
-        base = W + d*0.012 + (l*0.012 if t > 0 else -l*0.012)*abs(t)/0.028 - n*0.002
-        H.cap(pm, base, K - R.outward(-40, t)*0.002, 0.0145)                                # metacarpal
-        H.ball(pm, K + R.outward(-40, t)*0.0035, r0*1.18)                                    # MCP knuckle bump
-    H.ell(pm, W + d*0.035 - l*0.018 + n*0.004, (0.024, 0.016, 0.034),
-          V((0, 0, 1)).rotation_difference(d))                                              # hypothenar
-    palmc = (W + d*0.03 + n*0.002)
-    H.cap(pm, palmc - l*0.02, palmc + l*0.016, 0.019)                                        # palm pad body
-    # thumb: CMC -> MCP -> IP -> tip, opposing the fingers from the proximal side of the shaft
-    CMC = W + d*0.012 + l*0.026 + n*0.004
-    tMCP = R.P(212.0, 0.019, 0.050); tIP = R.P(165.0, 0.023, 0.044); tTip = R.P(128.0, 0.027, 0.030)
-    H.cap(pm, CMC, tMCP, 0.0165); H.ball(pm, (CMC*0.55 + tMCP*0.45) + n*0.004, 0.019)          # thenar eminence
-    H.cap(pm, tMCP, (tMCP + knuck['Index'])*0.5, 0.0105)                                     # thumb-index web
-    objs.append(H.bake_mb(pm, 'HandRPalm'))
-    th = H.mball('HandRThumbMB', 0.0032)
-    H.cap(th, tMCP, tIP, 0.0118); H.ball(th, tIP, 0.0112); H.cap(th, tIP, tTip, 0.0100)
-    H.ball(th, tTip - (tTip - tIP).normalized()*0.002, 0.0098)
-    objs.append(H.bake_mb(th, 'HandRThumb'))
-    marks['GripR_ThumbPad'] = (R.P(128.0, 0.027 - 0.0100, 0.030), R.outward(128, 0.030))
-    info['thumb'] = {'mcp_phi': 212, 'ip_phi': 165, 'tip_phi': 128, 'tip_t': 0.030}
-    # ---- fingers: separate metaball families so neighbours stay distinct (no mitten merge)
-    for name, t, lens, r0, r1 in FINGERS:
-        fm = H.mball('HandRF%sMB' % name, 0.0030)
-        pts, phis = finger_chain(R, t, lens, r0)
-        rs = [r0, r0*0.94 + r1*0.06, (r0 + r1)/2, r1]
-        for i in range(3):
-            H.cap(fm, pts[i], pts[i+1], rs[i]*0.98, s=6.0)                                   # phalanx (tapered)
-            H.ball(fm, pts[i] + R.outward(phis[i], t)*0.0015, rs[i]*1.07, s=6.0)               # joint knuckle
-        H.ball(fm, pts[3] - (pts[3] - pts[2]).normalized()*0.003, r1*1.0, s=6.0)             # pad / nail end
-        objs.append(H.bake_mb(fm, 'HandRF' + name))
-        mid = (phis[1] + phis[2])/2
-        marks['GripR_%sPad' % name] = (R.P(mid, 0.0035, t), R.outward(mid, t))
-        info[name] = {'t': t, 'joint_phi': [round(p, 1) for p in phis], 'wrap_deg': round(phis[3] - phis[0], 1)}
-    marks['GripR_Palm'] = (R.surf(-90.0, 0.0), R.outward(-90, 0.0))
-    marks['GripR_Web'] = (R.surf(230.0, 0.046), R.outward(230, 0.046))
-    info['s'], info['eu'], info['C'] = s, eu, C
-    return objs, marks, info
+
+def make_mesh(name, points, mirror=False):
+    mesh = bpy.data.meshes.new(name)
+    faces = [face[::-1] if mirror else face for face in DATA["faces"]]
+    mesh.from_pydata(points, [], faces)
+    mesh.update()
+    uv = mesh.uv_layers.new(name="UVMap")
+    for poly, corners in zip(mesh.polygons, DATA["uv"]):
+        for idx, coord in zip(poly.loop_indices, reversed(corners) if mirror else corners):
+            uv.data[idx].uv = coord
+        poly.use_smooth = True
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+def frame(tangent, transverse):
+    """A phalanx frame keeps its fingernail on the back of the digit."""
+    y = tangent.normalized()
+    x = (transverse - y*transverse.dot(y)).normalized()
+    return Matrix((x,y,x.cross(y))).transposed()
+
+
+def bone_map(source_a, source_b, target_a, target_b, original_width, posed_width):
+    rot = frame(target_b-target_a,posed_width) @ frame(source_b-source_a,original_width).transposed()
+    return rot, target_a - rot @ source_a
+
+
+def seated_hand(wrist, distal, thumb_side, palm, a, b, shaft, face, grip, pad_radii=(0.009,0.009,0.010,0.007)):
+    source = DATA["grip"]
+    joints = {k:Vector(v) for k,v in source["joints"].items()}
+    stages = ("Proximal","Intermediate","Distal","Tip")
+    centres = [sum((joints[f"{f}_{stage}_R"] for stage in stages), Vector())/4 for f in FINGERS]
+    axis = (centres[-1]-centres[0]).normalized()
+    centre = sum(centres,Vector())/4
+    u = (Vector((0,1,0)) - axis*axis.y).normalized()
+    v = axis.cross(u)
+    def neutral(p):
+        return wrist + distal*p.y + thumb_side*p.z - palm*p.x
+    def carried(p):
+        q = p-centre
+        return grip + face*q.dot(u) + palm*q.dot(v) + shaft*q.dot(axis)
+    transforms = {}
+    neutral_rot = Matrix((-palm,distal,thumb_side)).transposed()
+    for name in ("Wrist_R","Palm_R"):
+        transforms[name]=(neutral_rot,wrist)
+    for finger,lane,pad in zip(FINGERS,LANES,pad_radii):
+        names = [f"{finger}_{part}_R" for part in ("Metacarpal",*stages)]
+        src = [joints[name] for name in names]
+        # Each straight phalanx rests tangent to the leather. Placing just
+        # its two joint centres on an ellipse sends its middle through the handle.
+        width, depth = a+pad, b+pad
+        start = math.radians(-53)
+        x,y = 1.37*width*math.cos(start), 1.37*depth*math.sin(start)
+        target = [neutral(src[0]),grip + shaft*(lane-0.002) + face*x + palm*y]
+        for j in range(2,len(src)):
+            length = (src[j]-src[j-1]).length
+            angle = math.atan2(y/depth,x/width)
+            q = max(1.0,math.hypot(x/width,y/depth))
+            tangent = angle + math.acos(1/q)
+            tx,ty = width*math.cos(tangent)-x, depth*math.sin(tangent)-y
+            magnitude = math.hypot(tx,ty)
+            if magnitude < 1e-6:
+                tx,ty = -width*math.sin(tangent), depth*math.cos(tangent)
+                magnitude = math.hypot(tx,ty)
+            x += length*tx/magnitude
+            y += length*ty/magnitude
+            target.append(grip + shaft*(lane+(j-2)*0.001) + face*x + palm*y)
+        for i,name in enumerate(names[:-1]):
+            transforms[name]=bone_map(src[i],src[i+1],target[i],target[i+1],axis,shaft)
+        transforms[names[-1]]=transforms[names[-2]]
+    thumb_names=[f"Thumb_{stage}_R" for stage in ("Metacarpal","Proximal","Distal","Tip")]
+    thumb_src=[joints[name] for name in thumb_names]
+    thumb_target=[neutral(thumb_src[0])]+[carried(p) for p in thumb_src[1:]]
+    # The thumb crosses the outer index-side phalanges. Its own plane of
+    # flexion gives the thumbnail a different roll from the four fingers.
+    thumb_plane=(thumb_src[2]-thumb_src[1]).cross(thumb_src[3]-thumb_src[2]).normalized()
+    target_plane=(thumb_target[2]-thumb_target[1]).cross(thumb_target[3]-thumb_target[2]).normalized()
+    for i,name in enumerate(thumb_names[:-1]):
+        transforms[name]=bone_map(thumb_src[i],thumb_src[i+1],thumb_target[i],thumb_target[i+1],thumb_plane,target_plane)
+    transforms[thumb_names[-1]]=transforms[thumb_names[-2]]
+    points=[]
+    for p,w in zip(source["vertices"],DATA["weights"]):
+        p=Vector(p)
+        q=Vector()
+        for name,amount in w.items():
+            rotation,offset=transforms[name]
+            q+=(rotation@p + offset)*amount
+        q = q/sum(w.values()) if w else neutral(p)
+        # Compress the soft pad where it meets the hard handle. Work on the
+        # inner skin only, leaving the knuckles and nail beds on their bones.
+        off = q-grip
+        x,y = off.dot(face),off.dot(palm)
+        radius = math.hypot(x,y)
+        if radius > 1e-6:
+            radial = (face*x+palm*y)/radius
+            leather = radius / math.hypot(x/a,y/b)
+            if radius < leather+0.0008:
+                q += radial*(leather+0.0008-radius)
+        points.append(q)
+    return points
+
+
+def build(wrist, distal, thumb_side, palm, a, b, shaft, face, grip):
+    fitted=seated_hand(wrist,distal,thumb_side,palm,a,b,shaft,face,grip)
+
+    hand = make_mesh("WorkingHand",fitted)
+    def pad_vertex(indices):
+        def distance(i):
+            delta = fitted[i]-grip
+            x,y = delta.dot(face),delta.dot(palm)
+            r = math.hypot(x,y)
+            return abs(r-1/math.hypot(x/(r*a),y/(r*b)))
+        i = min(indices,key=distance)
+        direction=fitted[i]-grip
+        direction -= shaft*direction.dot(shaft)
+        return fitted[i],direction.normalized()
+    marks, info = {}, {}
+    for finger in (*FINGERS,"Thumb"):
+        name = ("Pinky" if finger=="Little" else finger)
+        part = ("Distal",) if finger=="Thumb" else ("Intermediate",)
+        ids = [i for i,w in enumerate(DATA["weights"]) if finger_weight(w,finger,part)>0.6]
+        marks["GripR_"+name+"Pad"] = pad_vertex(ids)
+        info["thumb" if finger=="Thumb" else name] = {"source_pose":"Grip"}
+    for name,group in (("Palm","Middle"),("Web","Thumb")):
+        ids = [i for i,w in enumerate(DATA["weights"]) if finger_weight(w,group,("Metacarpal",))>0.5]
+        marks["GripR_"+name] = pad_vertex(ids)
+    return [hand],marks,info
+
+
+def build_left(wrist,distal,thumb_side,palm):
+    # The off hand retains the authored thumb web and resting finger spacing.
+    # FingersL adds the existing animated curl during greeting and presentation.
+    points, curls = [], []
+    for p,c,w in zip(DATA["open"]["vertices"],DATA["grip"]["vertices"],DATA["weights"]):
+        p = Vector(p).lerp(Vector(c),0.13)
+        points.append(wrist + distal*p.y - thumb_side*p.z - palm*p.x)
+        bend = sum(finger_weight(w,f,("Intermediate","Distal","Tip")) +
+                   0.50*finger_weight(w,f,("Proximal",)) for f in FINGERS)
+        curls.append(min(1.0,bend + 0.20*finger_weight(w,"Thumb",("Distal","Tip"))))
+    return make_mesh("GestureHand",points,mirror=True),curls

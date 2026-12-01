@@ -2378,3 +2378,10 @@ The fixture models both desktop release modes. Dropping the ring leaves it on th
 Check the visible hand and the swing separately from the billet contact marker. The former grip reached the billet within 0.006 mm but bent the wrist 87 degrees and left one entire finger lane clear of the handle. The Blender character verifier checks the skinned fingers around the leather. The Godot smithy fixture samples the wrist and socket through all seven imported clips. See the [character guide and in-game clip](BRANN-CHARACTER.md).
 
 When reusing a verified native import cache in a fresh worktree, also copy missing source-adjacent `.import` sidecars from the matching installation. Copying only `.godot/imported` left six present zone-art files unresolved. A changed character GLB can be imported in a disposable Godot project at the same resource path using its original sidecar. Verify both source and scene MD5s before installing its compiled cache. For close tracking shots, put the camera outside the working arm. Following the hand from the aisle can put the camera inside the anvil midway through inspection.
+
+
+## Brann's anatomical hands in Adventure
+
+Evaluate the pinned Godot XR Tools hand actions on the original Blender armature. Applying the same action names to the reimported glTF gave a different curl and left only one of 24 sectors seated at the index in the first prototype. Fit the straight finger segments tangent to the measured leather. Placing just their end joints on the surface produced as much as 16 mm of visible penetration even when coverage passed. Inspect the palm, back and thumb side under gameplay lighting.
+
+The exported skin is continuous across the palm, thumb and four finger pads. All six landmarks landed on it at contact. The four finger lanes covered 16, 15, 18 and 17 of 24 sectors in all seven sampled poses and at the strike. During forging the wrist stayed within 38 degrees of the forearm and the face reached the billet within 0.01 mm. Both wrist bridges have closed, consistently wound borders. The hand review fixture records 18 stills and the motion sequence. See [the native character guide](BRANN-CHARACTER.md).
