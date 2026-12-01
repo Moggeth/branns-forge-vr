@@ -10,7 +10,7 @@ class BrannSpeechOutput {
       this.silent=!active;
       publish(level,active,track);
     };
-    this.aligned=aligned; this.timeline=new BrannLips.Timeline(); this.sources=new Set();
+    this.aligned=aligned; this.lexicon=new Map(); this.timeline=new BrannLips.Timeline(this.lexicon); this.sources=new Set();
     this.context=new (globalThis.AudioContext || globalThis.webkitAudioContext)();
     try {
       const c=this.context;
@@ -74,6 +74,7 @@ class BrannSpeechOutput {
     for(let i=0;i<samples.length;i++) samples[i]=view.getInt16(i*2,true)/32768;
     const begin=this.nextStart>=c.currentTime+.005?this.nextStart:c.currentTime+.125;
     this.nextStart=begin+buffer.duration;
+    for(const [word,parts] of Object.entries(data.words||{})) this.lexicon.set(word,parts);
     this.timeline.add(data.alignment,begin,data.language,buffer.duration);
     const chars=data.alignment?.chars || data.alignment?.characters;
     BrannLips.analysePcm(samples,rate,this.timeline,begin,!chars?.length || chars.some(ch=>/\d/.test(ch)));
@@ -105,7 +106,7 @@ class BrannSpeechOutput {
   clear() {
     for(const src of this.sources) {src.onended=null;try{src.stop();src.disconnect();}catch{}}
     this.sources.clear(); this.nextStart=0;
-    this.timeline=new BrannLips.Timeline(); this.publish(0,false);
+    this.timeline=new BrannLips.Timeline(this.lexicon); this.publish(0,false);
   }
   close() {
     if(this.closed) return;

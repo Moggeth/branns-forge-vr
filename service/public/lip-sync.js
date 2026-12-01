@@ -77,8 +77,33 @@ const BrannLips = (() => {
     }
     return entries;
   }
-  function labelsFor(entries, language) {
-    return units(entries.map(e=>e.c),language).map(([i,j,v])=>({v,a:entries[i].a,b:entries[j].b})).filter(s=>s.b>s.a);
+  function labelsFor(entries, language, lexicon) {
+    const chars=entries.map(e=>e.c), labels=[];
+    const spelling=(start,end)=>{
+      for(const [i,j,v] of units(chars.slice(start,end),language))
+        labels.push({v,a:entries[start+i].a,b:entries[start+j].b});
+    };
+    if(language==='es') {spelling(0,chars.length);return labels;}
+    const letters=/[a-z]/i;
+    for(let i=0;i<chars.length;) {
+      if(!letters.test(chars[i])) {spelling(i,i+1);i++;continue;}
+      let end=i+1;
+      while(end<chars.length && (letters.test(chars[end]) || (/['\u2019]/.test(chars[end]) && letters.test(chars[end+1]||'')))) end++;
+      const word=chars.slice(i,end).join('').toLowerCase().replace(/\u2019/g,"'");
+      const pronunciation=lexicon.get(word);
+      if(!pronunciation) spelling(i,end);
+      else {
+        // A phone boundary can fall inside a written letter (e.g. 'one').
+        // Interpolate only inside that letter's measured acoustic duration.
+        for(const [from,to,v] of pronunciation) {
+          const first=Math.floor(from),last=Math.ceil(to)-1;
+          const a=entries[i+first],b=entries[i+last];
+          labels.push({v,a:a.a+(from-first)*(a.b-a.a),b:b.a+(to-last)*(b.b-b.a)});
+        }
+      }
+      i=end;
+    }
+    return labels.filter(s=>s.b>s.a);
   }
   function features(db, binHz, rms, previousPeak) {
     const loud=clamp((rms-.004)*8);
@@ -139,10 +164,14 @@ const BrannLips = (() => {
     }
   }
   class Timeline {
-    constructor() { this.labels=[]; this.characters=[]; this.ranges=[]; this.signal=new Map(); }
+    constructor(lexicon=new Map()) { this.lexicon=lexicon; this.labels=[]; this.characters=[]; this.ranges=[]; this.signal=new Map(); }
     trim(t) {
       this.labels=this.labels.filter(s=>s.b>t-.4);
-      this.characters=this.characters.filter(s=>s.b>t-.4);
+      let expired=0;
+      while(expired<this.characters.length && this.characters[expired].b<=t-.4) expired++;
+      if(expired<this.characters.length)
+        while(expired>0 && letter(this.characters[expired-1].c)) expired--;
+      if(expired) this.characters.splice(0,expired);
       this.ranges=this.ranges.filter(s=>s.b>t-.4);
       for(const frame of this.signal.keys()) if(frame<(t-.4)*RATE) this.signal.delete(frame);
     }
@@ -157,7 +186,7 @@ const BrannLips = (() => {
       if(last && entries[0].a-last.b>=.14) this.characters.push({c:' ',a:last.b,b:entries[0].a});
       this.characters.push(...entries);
       this.ranges.push({a:offset,b:Math.max(offset+duration,entries.at(-1).b)});
-      this.labels=labelsFor(this.characters,language);
+      this.labels=labelsFor(this.characters,language,this.lexicon);
     }
     window(start, count) {
       const first=Math.round((start+LEAD)*RATE), radius=(jawKernel.length-1)/2;

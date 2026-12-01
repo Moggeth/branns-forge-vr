@@ -1,4 +1,5 @@
 'use strict';
+const {pronunciations}=require('./english-visemes');
 const LIVE_VOICES = ['vesper','ripple','stone','meridian','cinder','marin','willow','quartz'];
 const ALIGNED = 'elevenlabs';
 const configured = () => !!process.env.ELEVENLABS_API_KEY;
@@ -13,6 +14,7 @@ class AlignedVoice {
     this.pending=''; this.queue=[]; this.queuedBytes=0;
     this.language=process.env.BRANN_SPEECH_LANGUAGE === 'es' ? 'es' : 'en';
     this.cutoff=-1; this.lastOutput=-1; this.seen=new Set();
+    this.knownWords=new Set(); this.words={};
   }
   attach(res) {
     if(this.response) return res.sendStatus(409);
@@ -77,7 +79,8 @@ class AlignedVoice {
         if(data.error || data.message || data.detail) return this.fail();
         if(typeof data.audio==='string' && data.audio) {
           const alignment=data.normalizedAlignment || data.normalized_alignment || data.alignment;
-          this.emit({audio:data.audio,alignment,language:this.language});
+          this.emit({audio:data.audio,alignment,language:this.language,words:this.words});
+          this.words={};
         }
       } catch {this.fail();}
     });
@@ -91,6 +94,7 @@ class AlignedVoice {
     const split=flush?this.pending.length:(this.pending.match(/^([\s\S]*\s)/)?.[0].length||0);
     const part=this.pending.slice(0,split);
     this.pending=this.pending.slice(split);
+    if(this.language==='en' && part) Object.assign(this.words,pronunciations(part,this.knownWords,this.log));
     if(part || flush) s.send(JSON.stringify({text:part || ' ',...(flush?{flush:true}:{})}));
   }
   reset() {
@@ -98,6 +102,7 @@ class AlignedVoice {
     const prior=this.socket;
     this.socket=null; this.pending=''; this.flushRequested=false;
     prior?.terminate();
+    this.knownWords.clear(); this.words={};
     this.queue=[]; this.queuedBytes=0;
     if(!this.closed) this.emit({reset:true});
   }

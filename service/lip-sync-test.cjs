@@ -13,6 +13,20 @@ test('Tomás Spanish spelling distinguishes silent letters, closures, sibilants 
   assert.equal(vis('v','en'),'FV');assert.equal(vis('v','es'),'MBP');
   assert.equal(vis('phone','en'),'FV O L');assert.equal(vis('steel','en'),'S L I L');
 });
+test('English dictionary anchors irregular phones and diphthongs to measured characters',()=>{
+  const {pronunciations}=require('./english-visemes'),seen=new Set();
+  const words=pronunciations("forge ore iron one rough knight through welcome anvil Brannxyz",seen);
+  assert.equal(words.brannxyz,undefined);
+  assert.deepEqual(words.rough.at(-1),[3,5,'FV']);
+  assert.ok(words.knight.every(p=>p[2]!=='K'));
+  assert.equal(words.through.at(-1)[2],'U');
+  assert.deepEqual(words.one[0],[0,.5,'U']);assert.deepEqual(words.iron.slice(0,2).map(p=>p[2]),['A','I']);
+  assert.deepEqual(pronunciations('one',seen),{});
+  const timeline=new Timeline(new Map(Object.entries(words)));
+  timeline.add(alignment('rough',0,100),4,'en');
+  assert.deepEqual(timeline.labels.at(-1),{v:'FV',a:4.3,b:4.5});
+  assert.ok(timeline.window(4.35,1)[0][2]>.95);
+});
 test('200 Hz track holds closures, leads audio, closes through pauses and scales stressed vowels',()=>{
   const t=new Timeline();
   t.add({characters:['a','m','o','a'],character_start_times_seconds:[.1,.35,.37,.85],character_end_times_seconds:[.25,.365,.49,1.1]},0,'es',1.2);
@@ -78,7 +92,7 @@ test('local session streams only assistant text through Flash; closes stale audi
   const voice=sockets[1];assert.match(voice.url,/eleven_flash_v2_5/);assert.match(voice.url,/pcm_24000/);
   assert.deepEqual(voice.sent.map(x=>x.text),[' ','At the forge ']);
   voice.emit('message',JSON.stringify({audio:'AAAAAA==',normalizedAlignment:alignment('a',0)}));
-  const packet=JSON.parse(new TextDecoder().decode((await reader.read()).value));assert.equal(packet.audio,'AAAAAA==');
+  const packet=JSON.parse(new TextDecoder().decode((await reader.read()).value));assert.equal(packet.audio,'AAAAAA==');assert.equal(packet.words.forge[0][2],'FV');
   live.emit('message',JSON.stringify({type:'session.input_transcript.delta',delta:'stop',start_ms:550,end_ms:700}));
   assert.equal(voice.readyState,3);assert.deepEqual(JSON.parse(new TextDecoder().decode((await reader.read()).value)),{reset:true});
   live.emit('message',JSON.stringify({...assistant,event_id:'late'}));
