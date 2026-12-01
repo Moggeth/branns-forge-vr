@@ -39,7 +39,7 @@ func tick(delta: float) -> void:
 	var camera: Vector3 = game.camera.global_position
 	var towards := Vector2(camera.x - brann.global_position.x, camera.z - brann.global_position.z)
 	var engaged: bool = game.visiting and towards.y > 0.05 and towards.length() < conversation_max_distance
-	brann.tick(delta, camera, engaged, status == "speaking", game.speech_level, game.workshop_delivery.revealing)
+	brann.tick(delta, camera, engaged, status == "speaking", game.speech_level if game.visiting else 0.0, game.workshop_delivery.revealing, game.speech_mouth)
 	var color := Color("74837c")
 	var caption := ""
 	match status:

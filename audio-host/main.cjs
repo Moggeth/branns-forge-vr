@@ -78,7 +78,9 @@ async function diagnosticServer(){
     if(request.url==='/health'){response.setHeader('Content-Type','application/json');return response.end(JSON.stringify({app:'branns-forge-vr',pid:process.pid}));}
     if(request.url==='/api/vr/voice-client'&&request.method==='POST'){diagnosticHeartbeat=true;response.setHeader('Content-Type','application/json');return response.end('{}');}
     if(request.url==='/diagnostic/result'&&request.method==='POST'){let body='';request.on('data',chunk=>body+=chunk);request.on('end',()=>{response.end('{}');try{finishCheck(JSON.parse(body));}catch{finishCheck({invalidResult:true});}});return;}
-    if(request.url?.startsWith('/voice/')){response.setHeader('Content-Type','text/html');response.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'unsafe-inline'; connect-src 'self'; media-src 'self' blob:; frame-src 'none'");return response.end(diagnosticHTML);}
+    const speechFiles={'/voice/lip-sync.js':'../service/public/lip-sync.js','/voice/speech-output.js':'../service/public/speech-output.js','/voice/speech-check.js':'speech-check.js'};
+    if(Object.hasOwn(speechFiles,request.url)){response.setHeader('Content-Type','application/javascript');return response.end(fs.readFileSync(path.join(base,speechFiles[request.url])));}
+    if(request.url?.startsWith('/voice/')){response.setHeader('Content-Type','text/html');response.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; connect-src 'self'; media-src 'self' blob:; frame-src 'none'");return response.end(diagnosticHTML);}
     response.statusCode=404;response.end();
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));return `http://127.0.0.1:${server.address().port}`;
@@ -87,16 +89,17 @@ let checkFinished=false;
 function finishCheck(result){
   if(checkFinished)return;checkFinished=true;
   const details={...result,heartbeat:diagnosticHeartbeat,hidden:!!win&&!win.isVisible(),singleWindow:BrowserWindow.getAllWindows().length===1};
-  const passed=['noNode','audioGranted','videoDenied','mixedDenied','autoplay','mediaPlayback','heartbeat','hidden','singleWindow','popupDenied'].every(key=>details[key]===true);
+  const passed=['noNode','audioGranted','videoDenied','mixedDenied','autoplay','mediaPlayback','heartbeat','hidden','singleWindow','popupDenied','fftPlayback','alignedPlayback','interruptedPlayback'].every(key=>details[key]===true);
   log(passed?'CHECK_PASS':'CHECK_FAIL',{...details,seconds:(Date.now()-started)/1000});
   server?.close();app.exit(passed?0:2);
 }
-const diagnosticHTML=`<!doctype html><html><body><script>
+const diagnosticHTML=`<!doctype html><html><body><script src="/voice/lip-sync.js"></script><script src="/voice/speech-output.js"></script><script src="/voice/speech-check.js"></script><script>
 (async()=>{const result={noNode:typeof require==='undefined'&&typeof process==='undefined'};
 await fetch('/api/vr/voice-client',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({managed:true,message:'isolated-check'})});
 try{const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});result.audioGranted=stream.getAudioTracks().length===1;stream.getTracks().forEach(track=>track.stop());}catch{result.audioGranted=false;}
 for(const [key,constraints]of [['videoDenied',{video:true}],['mixedDenied',{audio:true,video:true}]]){try{const stream=await navigator.mediaDevices.getUserMedia(constraints);stream.getTracks().forEach(track=>track.stop());result[key]=false;}catch{result[key]=true;}}
 try{const context=new AudioContext();await context.resume();result.autoplay=context.state==='running';const source=context.createOscillator(),quiet=context.createGain(),destination=context.createMediaStreamDestination();quiet.gain.value=0;source.connect(quiet);quiet.connect(destination);source.start();const audio=document.createElement('audio');audio.srcObject=destination.stream;document.body.append(audio);await audio.play();result.mediaPlayback=!audio.paused;audio.pause();destination.stream.getTracks().forEach(track=>track.stop());source.stop();await context.close();}catch{result.autoplay=false;result.mediaPlayback=false;}
+try{Object.assign(result,await checkSpeechPlayback());}catch(e){result.speechError=e.name+': '+e.message;}
 result.popupDenied=window.open('https://example.invalid/')===null;
 await fetch('/diagnostic/result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(result)});
 })().catch(()=>fetch('/diagnostic/result',{method:'POST',body:JSON.stringify({scriptError:true})}));

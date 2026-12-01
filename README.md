@@ -505,9 +505,12 @@ conversation can be restarted with the same in-game interaction.
 The palms now have mirrored90degree roll corrections around the finger axis;
 the existing hand-roll slider remains an additional adjustment.
 
-Brann's remote playback drives small beard and head movements through a10Hz
-amplitude envelope. Your microphone never drives this animation. Silence,
-stopped playback and stale/disconnected updates return it to rest.
+Brann times his lips, teeth and tongue to his audible reply. With ElevenLabs
+configured, his voice follows returned character timestamps. Vesper and the
+other Live voices use spectral analysis of their playback. Pausing, muting,
+leaving or interrupting releases the face. See the
+[character guide](docs/BRANN-CHARACTER.md#speech-and-mouth-timing) for voice
+selection, settings and offline checks.
 
 Starter ownership includes bomb_glove, axe, pick and hammer. Voice issue_tool
 queues a persistent native delivery; the client equips it, then acknowledges

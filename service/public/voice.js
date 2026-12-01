@@ -3,67 +3,31 @@ const $=id=>document.getElementById(id);let itemSignature='';const requestedRefi
 let speechMeter=null,speechPending=null,speechSending=false;
 const managedAudio=new URLSearchParams(location.search).get('managed')==='1';
 let clientMessage='Audio helper ready.',retryAt=0,clientPhase='idle';
-function reportSpeech(level,active){
-  speechPending={level:Math.max(0,Math.min(1,Number(level)||0)),active:!!active};
+function reportSpeech(level,active,track){
+  speechPending={level:Math.max(0,Math.min(1,Number(level)||0)),active:!!active,...(track?{track}:{})};
   if(speechSending)return;
   speechSending=true;
   (async()=>{try{while(speechPending){const body=speechPending;speechPending=null;try{await api('/api/vr/speech',body,true);}catch{/* Animation may fail independently of voice playback. */}}}finally{speechSending=false;}})();
 }
 function stopSpeech(){
-  const prior=speechMeter;speechMeter=null;
-  if(prior){
-    clearInterval(prior.timer);
-    prior.audio.removeEventListener?.('playing',prior.resume);
-    prior.audio.removeEventListener?.('pause',prior.silence);
-    prior.audio.removeEventListener?.('ended',prior.silence);
-    prior.track.removeEventListener?.('ended',prior.ended);
-    for(const node of [prior.source,prior.analyser,prior.sink]){try{node?.disconnect();}catch{}}
-    try{prior.context.close()?.catch(()=>{});}catch{}
-  }
-  // The zero is serialized behind any in-flight level update, so old audio
-  // cannot arrive after the stop reset and leave Brann's mouth open.
+  const prior=speechMeter; speechMeter=null;
+  prior?.close();
   reportSpeech(0,false);
 }
-function watchRemoteSpeech(remote,track){
-  if(speechMeter)stopSpeech();
-  const AudioContextType=globalThis.AudioContext||globalThis.webkitAudioContext;
-  if(!AudioContextType)return;
-  const audio=$('audio');let context,source,analyser,sink;
-  try{
-    context=new AudioContextType();
-    source=context.createMediaStreamSource(remote);
-    analyser=context.createAnalyser();analyser.fftSize=512;
-    sink=context.createGain();sink.gain.value=0;
-    source.connect(analyser);analyser.connect(sink);sink.connect(context.destination);
-    const samples=new Float32Array(analyser.fftSize);
-    const meter={context,source,analyser,sink,audio,track,level:0,timer:null};
-    meter.resume=()=>{if(speechMeter===meter)try{context.resume()?.catch(()=>{});}catch{}};
-    meter.silence=()=>{if(speechMeter===meter){meter.level=0;reportSpeech(0,false);}};
-    meter.ended=()=>{if(speechMeter===meter)stopSpeech();};
+function watchRemoteSpeech(remote,track,aligned){
+  if(speechMeter) stopSpeech();
+  const audio=$('audio');
+  try {
+    const meter=new BrannSpeechOutput(audio,track,remote,aligned,reportSpeech,()=>{
+      if(speechMeter===meter) {manualStop=true;stop('Aligned voice interrupted. Retry or select Vesper.');}
+    });
     speechMeter=meter;
-    audio.addEventListener?.('playing',meter.resume);
-    audio.addEventListener?.('pause',meter.silence);
-    audio.addEventListener?.('ended',meter.silence);
-    track.addEventListener?.('ended',meter.ended);
-    meter.timer=setInterval(()=>{
-      if(speechMeter!==meter)return;
-      if(context.state!=='running'||audio.paused===true||audio.muted===true||audio.volume===0||track.readyState==='ended'){meter.silence();return;}
-      try{
-        analyser.getFloatTimeDomainData(samples);
-        let power=0;for(const sample of samples)power+=sample*sample;
-        const rms=Math.sqrt(power/samples.length);
-        const target=rms<0.005?0:Math.min(1,rms*7);
-        meter.level=target>meter.level?meter.level*0.2+target*0.8:meter.level*0.55+target*0.45;
-        if(meter.level<0.02)meter.level=0;
-        reportSpeech(Math.round(meter.level*1000)/1000,meter.level>0);
-      }catch{meter.silence();}
-    },100);
-    meter.resume();
-  }catch{
-    for(const node of [source,analyser,sink]){try{node?.disconnect();}catch{}}
-    try{context?.close()?.catch(()=>{});}catch{}
-    reportSpeech(0,false);
+    if(aligned) meter.receive(session,config.token);
+  } catch {
+    if(aligned) {manualStop=true;stop('Audio output unavailable. Check the audio device and retry.');return;}
+    audio.srcObject=remote;
   }
+  audio.play().catch(()=>{reportSpeech(0,false);status('Press Play in the audio controls to hear Brann.');});
 }
 function status(text){clientPhase=text.includes("listening")?"listening":text.includes("Opening")?"opening":text.includes("Connecting")||text.includes("getting ready")?"connecting":(/error|failed|retry|disconnected/i.test(text)?"error":"idle");if(managedAudio)text=text.replaceAll('Press Talk / retry.','Point at Brann and press trigger to retry.').replaceAll('Press Talk to continue.','Point at Brann and press trigger to continue.').replaceAll('or press Talk.','or point at him and press trigger.');$('status').textContent=text;clientMessage=text;}
 async function api(url,body,keepalive=false){const r=await fetch(url,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(managedAudio?{'x-brann-audio-managed':'1'}:{}),...(config?{'x-forge-token':config.token}:{})},body:body===undefined?undefined:JSON.stringify(body),keepalive});if(r.status===204)return {};const data=await r.json();if(!r.ok){const error=Error(data.error||`Request failed (${r.status})`);error.status=r.status;throw error;}return data;}
@@ -71,12 +35,12 @@ function reportTranscriptEvent(event){if(!session||!['conversation.item.input_au
 async function stop(message='Conversation ended. Your commissions continue.'){generation++;busy=false;clearInterval(heartbeat);clearTimeout(timeout);stopSpeech();const prior=session;session=null;pc?.close();pc=null;stream?.getTracks().forEach(t=>t.stop());stream=null;$('audio').srcObject=null;if(prior)api(`/api/forge/session/${encodeURIComponent(prior)}/close`,{},true).catch(()=>{});status(message);}
 async function start(){if(busy||pc)return;if(!config?.configured){status('No API key is configured. Restart the service with your authorized personal API setup.');return;}manualStop=false;busy=true;const attempt=++generation;status('Opening the headset microphone…');try{
 stream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:$('mic').value?{exact:$('mic').value}:undefined,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});if(attempt!==generation){stream.getTracks().forEach(t=>t.stop());stream=null;return;}
-const connection=new RTCPeerConnection();pc=connection;stream.getAudioTracks().forEach(t=>connection.addTrack(t,stream));connection.ontrack=e=>{if(connection!==pc||e.track.kind==='video')return;const remote=new MediaStream([e.track]);$('audio').srcObject=remote;watchRemoteSpeech(remote,e.track);$('audio').play().catch(()=>{reportSpeech(0,false);status('Press Play in the audio controls to hear Brann.');});};
+const connection=new RTCPeerConnection();let aligned=false;pc=connection;stream.getAudioTracks().forEach(t=>connection.addTrack(t,stream));connection.ontrack=e=>{if(connection!==pc||e.track.kind==='video')return;const remote=new MediaStream([e.track]);watchRemoteSpeech(remote,e.track,aligned);};
 const events=connection.createDataChannel('oai-events');events.onmessage=({data})=>{if(connection!==pc)return;try{const e=JSON.parse(data);reportTranscriptEvent(e);if(e.type==='session.started'){busy=false;status('Brann is listening. Speak naturally.');}if(e.type==='session.closed'){manualStop=true;stop();}if(e.type==='error')status('Voice error: '+(e.error?.message||e.error?.code||'unknown'));}catch{}};
 connection.onconnectionstatechange=()=>{if(connection===pc&&['failed','disconnected'].includes(connection.connectionState)){manualStop=true;stop('Voice disconnected. Press Talk / retry.');}};
 await connection.setLocalDescription(await connection.createOffer());if(connection.iceGatheringState!=='complete')await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Microphone connection timed out.')),10000);connection.addEventListener('icegatheringstatechange',()=>{if(connection.iceGatheringState==='complete'){clearTimeout(timer);resolve();}});});
 if(attempt!==generation)return;const answer=await api('/api/forge/session',{sdp:connection.localDescription.sdp,voice:$('voice').value,model:'gpt-5.6-terra'});if(attempt!==generation){api(`/api/forge/session/${encodeURIComponent(answer.session.id)}/close`,{}).catch(()=>{});return;}
-session=answer.session.id;await connection.setRemoteDescription({type:'answer',sdp:answer.transport.sdp});heartbeat=setInterval(()=>api(`/api/forge/session/${encodeURIComponent(session)}/heartbeat`,{}).catch(()=>stop('Voice connection ended. Retry when ready.')),5000);timeout=setTimeout(()=>{manualStop=true;stop('Three-minute conversation ended. Press Talk to continue.');},175000);status('Connecting to Brann…');
+session=answer.session.id;aligned=answer.session.aligned===true;await connection.setRemoteDescription({type:'answer',sdp:answer.transport.sdp});heartbeat=setInterval(()=>api(`/api/forge/session/${encodeURIComponent(session)}/heartbeat`,{}).catch(()=>stop('Voice connection ended. Retry when ready.')),5000);timeout=setTimeout(()=>{manualStop=true;stop('Three-minute conversation ended. Press Talk to continue.');},175000);status('Connecting to Brann…');
 }catch(e){if(attempt===generation){const retryable=managedAudio&&(e.status===429||e.status>=500);manualStop=!retryable;stop(retryable?'Brann is getting ready; retrying shortly.':e.message+' Point at Brann and press trigger to retry.');retryAt=retryable?Date.now()+11000:0;}}finally{if(attempt===generation)busy=false;}}
 function renderInventions(items){
 const signature=JSON.stringify(items);if(signature===itemSignature)return;itemSignature=signature;

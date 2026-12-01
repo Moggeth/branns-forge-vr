@@ -88,6 +88,9 @@ var held_pose=preload("res://held_pose_runtime.gd").new()
 var aim_nodes={}
 var speech_level=0.0
 var speech_target=0.0
+var speech_track: Dictionary = {}
+var speech_revision := -1
+var speech_mouth: Array = []
 var speech_seen=-10.0
 var speech_busy=false
 var speech_next=0.0
@@ -1877,7 +1880,8 @@ func _button(action: String):
 			_notice("Connecting to Brann…" if state.get("voiceClient",{}).get("connected",false) else "Audio helper is not connected. Relaunch using Start Brann VR.",8)
 		"voice":
 			var current = state.get("voice", {}).get("voice", "vesper")
-			var next = VOICES[(VOICES.find(current) + 1) % VOICES.size()]
+			var choices = state.get("voices",VOICES)
+			var next = choices[(choices.find(current) + 1) % choices.size()]
 			await _request("/api/vr/voice", {"enabled":true,"voice":next})
 			_notice("Voice: " + next.capitalize() + ". Applies to the next conversation.")
 			_poll()
@@ -1969,17 +1973,32 @@ func _speech_tick(delta):
 		add_child(presence)
 		presence.setup(self)
 	if not diagnostic_offline and not smoke and visiting and elapsed>=speech_next and not speech_busy:
-		speech_next=elapsed+0.1
+		speech_next=elapsed+0.032
 		_poll_speech()
 	var target=speech_target if visiting and elapsed-speech_seen<0.8 else 0.0
-	speech_level=lerpf(speech_level,target,clampf(delta*18,0,1))
+	speech_mouth = []
+	if visiting and not speech_track.is_empty():
+		var frames: Array = speech_track.get("frames",[])
+		var position := maxf(0.0,(Time.get_unix_time_from_system()*1000.0 - float(speech_track.get("startMs",0))) * 0.2)
+		if position<frames.size():
+			var index := floori(position)
+			var a: Array = frames[index]
+			var b: Array = frames[mini(index+1,frames.size()-1)]
+			for channel in 5:
+				speech_mouth.append(lerpf(a[channel],b[channel],position-index))
+		else:
+			speech_mouth=[0.0,0.0,0.0,0.0,0.0]
+	speech_level=lerpf(speech_level,target,clampf(delta*18,0,1)) if speech_mouth.is_empty() else target
 	presence.tick(delta)
 
 func _poll_speech():
 	speech_busy=true
-	var response=await _request("/api/vr/speech")
+	var response=await _request("/api/vr/speech?after="+str(speech_revision))
+	speech_revision=int(response.get("revision",-1))
 	speech_target=clampf(float(response.get("level",0)),0,1) if response.get("active",false) else 0.0
 	speech_seen=elapsed
+	if not speech_track.is_empty() and not response.get("active",false): speech_level=0.0
+	speech_track=response.get("track",{})
 	speech_busy=false
 
 func _request(path: String, body = null) -> Dictionary:

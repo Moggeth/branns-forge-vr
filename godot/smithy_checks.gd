@@ -170,6 +170,19 @@ func _check_brann_character() -> void:
 	game.speech_target = 0.0
 	game._speech_tick(0.35)
 	check(brann.pose == &"Listen" and brann.face_value(&"MouthOpen") < 0.02, "Speech ending returns to closed-mouth listening")
+	var saved_track: Dictionary = game.speech_track
+	game.speech_target = 0.7
+	var frames: Array = []
+	for i in 30: frames.append([0.0,-0.8,0.9,0.75,0.98])
+	game.speech_track={"startMs":Time.get_unix_time_from_system()*1000.0-10.0,"frames":frames}
+	game._speech_tick(0.016)
+	check(brann.face_value(&"MouthOpen")<0.02 and brann.face_value(&"LipPress")>0.92, "Timed bilabial contact shuts the jaw and compresses the lips")
+	check(brann.face_value(&"MouthRound")>0.75 and brann.face_value(&"MouthTeeth")>0.85 and brann.face_value(&"TongueTip")>0.7, "The playback clock drives the round lips, exposed teeth and tongue independently")
+	game.speech_track.startMs-=1000.0
+	game._speech_tick(0.016)
+	check(brann.face_value(&"LipPress")<0.01 and brann.face_value(&"MouthRound")<0.01,"Expired audio frames release the face")
+	game.speech_track = saved_track
+	game.speech_mouth = []
 	game.camera.global_transform = previous_camera
 	game.visiting = previous_voice[0]
 	game.speech_target = previous_voice[1]
