@@ -22,7 +22,8 @@ man = {'bytes': len(raw), 'triangles': tris, 'hammer_triangles': hammer_tris, 's
        'meshes': [m['name'] for m in J['meshes']], 'nodes_nonjoint': [n['name'] for i, n in enumerate(J['nodes']) if i not in J['skins'][0]['joints']]}
 need = ['Head','EyeL','EyeR','UpperArmL','UpperArmR','ForearmL','ForearmR','HandL','HandR','Jaw','HammerSocket','HammerFace']
 man['missing_bones'] = [b for b in need if b not in joints and b not in man['nodes_nonjoint']]
-man['missing_morphs'] = [k for k in ['BlinkL','BlinkR','MouthOpen','MouthWide','MouthRound','BrowLift'] if k not in morphs]
+man['missing_morphs'] = [k for k in ['BlinkL','BlinkR','MouthOpen','MouthWide','MouthRound',
+                                      'MouthTeeth','TongueTip','LipPress','BrowLift'] if k not in morphs]
 # re-import and measure
 bpy.ops.wm.read_factory_settings(use_empty=True); scn = bpy.context.scene; scn.render.fps = 25
 bpy.ops.import_scene.gltf(filepath=GLB)

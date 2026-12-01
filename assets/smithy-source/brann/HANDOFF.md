@@ -17,11 +17,15 @@ The builder writes `brann.glb` and the packed `brann.blend` under the repository
 
 - Godot uses +Y up and +Z toward visitors, with the origin between planted boots. The player collision volume stays in the game scene.
 - `Idle`, `Listen` and `Talk` are loops. `Greet`, `Inspect` and `Present` are one-shots. `Forge` uses baked arm and wrist IK. The one-second clip is sampled against Godot’s forge clock at 25 fps. At frame 18, `HammerFace` marks the contact at (-0.43, 1.29, 1.10) relative to Brann.
-- `BlinkL`, `BlinkR`, `MouthOpen`, `MouthWide`, `MouthRound` and `BrowLift` are game-driven shape keys. The clips leave them unkeyed. Godot layers head and eye aim over the animated bone poses.
+- Nine independent facial shape keys carry eyelids, brow and speech. The mouth uses `MouthOpen`, `MouthWide`, `MouthRound`, `MouthTeeth`, `TongueTip` and `LipPress`. F/V exposes the upper incisors above the lower lip. L lifts a visible tongue inside the open mouth. M/B/P presses both lips together. The Talk clip animates the upper body and head, leaving the jaw and speech controls to the voice timeline.
 - `PresenceIndicator` is the clasp’s gem. The game overrides its albedo and emission for conversation status. Keep it on the chest, with a single material and an overall width under 0.12 m.
 
 ## Texture export check
 
 Set the Blender generated image’s color space before filling its pixels. Changing an existing image to Non-Color after the write resets the buffer. The first pass produced black normal textures and zero roughness, which caused white and black patches in the studio render. Check the packed bitmaps after an export. The tangent-space RGB normals should be centered around (128, 128, 255). The green roughness channel should be nonzero and vary across each cloth or leather map.
 
-The rig is intentionally stylized. A single curl control per hand drives the fingers, and the existing voice amplitude shapes speech without phoneme data. The current native review uses desktop rendering and the game’s offline voice envelope.
+## Checking the mouth and station
+
+The mouth opening is cut through the body mesh. A deforming band of skin joins the cut edge to the lip rim, with matching smooth normals around the seam. Behind it are two short dental arches, the tongue and a closed, dark lining. An early export left the head skin behind an open jaw, where it broke up the cavity into flesh-coloured triangles.
+
+Run `blender -b --factory-startup --python-exit-code 1 -P ../smithy/verify_station.py` from this folder after installing the models. It samples 299 rays each across the open and rounded apertures, measures all six mouth deformations, checks the physical hammer and workpiece surfaces in both billet shapes, and clips every triangle of the arch against the playable rear doorway.

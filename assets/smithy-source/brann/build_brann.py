@@ -123,8 +123,7 @@ cap(body, (-0.058,-0.088,1.708), (0.058,-0.088,1.708), 0.022)  # brow ridge
 cap(body, (0,-0.098,1.695), (0,-0.122,1.655), 0.015)       # nose bridge
 ball(body, (0,-0.121,1.651), 0.021)                        # nose ball
 for k in (1,-1): ball(body, (0.016*k,-0.113,1.648), 0.013)  # nostril wings
-ell(body, (0,-0.112,1.618), (0.026,0.016,0.007), neg=True, s=4)   # mouth slot
-body = bake_mb(body, 'BrannBody')
+body = bake_mb(body, 'BrannBody')   # cut the skin after baking, so the lips fit the final head
 decimate(body, 17000)
 for v in body.data.vertices:
     if v.co.z < 0.0: v.co.z = 0.0
@@ -135,6 +134,35 @@ bvh_body = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
 def front(x, z, y0=-1.0):
     hit = bvh_body.ray_cast(V((x,y0,z)), V((0,1,0)))
     return hit[0] if hit[0] else V((x,-0.1,z))
+# ---------------------------------------------------------------- MOUTH OPENING: retain the original surface for lip placement.
+MZ = 1.615
+def SK(x, z): return front(x, z).y
+SK0 = SK(0, MZ)
+# MOUTH PERFORATION (replaces the old dent): the static body skin around the mouth is cut out. BrannFace rebuilds it as a
+# keyed skin patch from the hole boundary to the back of the lip tube, and the dark lining runs from the inner lip rim
+# into the cavity. No static skin is left behind the aperture, and nothing is clamped per key.
+PA_X, PA_Z, PA_C = 0.036, 0.017, MZ - 0.002
+def pa_r(x, z): return (x/PA_X)**2 + ((z-PA_C)/PA_Z)**2
+bmp = bmesh.new(); bmp.from_mesh(body.data)
+def _inpatch(v): return pa_r(v.co.x, v.co.z) < 1 and v.co.y < -0.06 and v.co.y < SK(v.co.x, v.co.z) + 0.004
+kill = [f for f in bmp.faces if any(_inpatch(v) for v in f.verts)]
+bmesh.ops.delete(bmp, geom=kill, context='FACES')
+bmesh.ops.delete(bmp, geom=[v for v in bmp.verts if not v.link_faces], context='VERTS')
+adj = {}
+for e in bmp.edges:
+    if e.is_boundary and e.verts[0].co.y < -0.06 and pa_r(e.verts[0].co.x, e.verts[0].co.z) < 3:
+        for v in e.verts: adj.setdefault(v, []).append(e.other_vert(v))
+cur = max(adj, key=lambda v: v.co.x); loop = [cur]; prev = None
+while True:
+    nx = [w for w in adj[cur] if w is not prev and (w is loop[0] or w not in loop)]
+    if not nx or nx[0] is loop[0]: break
+    prev, cur = cur, nx[0]; loop.append(cur)
+def pa_a(co): return math.atan2((co.z-PA_C)/PA_Z, co.x/PA_X)
+HOLE = [v.co.copy() for v in loop]
+if (pa_a(HOLE[1]) - pa_a(HOLE[0])) % (2*math.pi) > math.pi: HOLE.reverse()      # counter-clockwise like the lip ring
+print('MOUTH_HOLE boundary', len(adj), 'loop', len(HOLE), 'faces cut', len(kill))
+bmp.to_mesh(body.data); bmp.free()
+print('MOUTH_SKIN', round(SK0,4), 'corner', round(SK(0.024, MZ),4), 'chin', round(SK(0, MZ-0.02),4))
 
 # ---------------------------------------------------------------- materials
 sys.path.insert(0, HERE); import textures_brann as TX   # embedded procedural bitmaps
@@ -164,8 +192,9 @@ M = {
  'band': tmat('GoggleBandLeather', TX.leather(256, (0.12,0.08,0.055), 71)), 'hair': tmat('AmberRedHair', TX.hair(256, (0.50,0.15,0.045), 81)),
  'brow': mat('DarkAuburnBrow', (0.06,0.016,0.007), 0.72),
  'sclera': mat('Sclera', (0.70,0.66,0.61), 0.35), 'iris': mat('IrisBlueGrey', (0.12,0.22,0.30), 0.3),
- 'pupil': mat('Pupil', (0.01,0.01,0.012), 0.2), 'mouth': mat('MouthInterior', (0.10,0.02,0.02), 0.6),
- 'teeth': mat('Teeth', (0.62,0.58,0.50), 0.4), 'lips': mat('Lips', (0.42,0.18,0.13), 0.6),
+ 'pupil': mat('Pupil', (0.01,0.01,0.012), 0.2), 'mouth': mat('MouthInterior', (0.05,0.012,0.012), 0.7),
+ 'teeth': mat('Teeth', (0.66,0.61,0.52), 0.35), 'lips': mat('Lips', (0.40,0.15,0.11), 0.5),
+ 'tongue': mat('Tongue', (0.46,0.12,0.11), 0.45),
  'button': mat('HornButton', (0.16,0.12,0.08), 0.45), 'gem': mat('PresenceGem', (0.25,0.75,0.85), 0.2, 0.0, (0.1,0.4,0.5)),
 }
 def cyl_uv(o, us=2.0, vs=1.5):
@@ -360,8 +389,7 @@ for k in (1,-1):
     cap(hb, (0.094*k,-0.02,1.705), (0.093*k,-0.028,1.665), 0.012); cap(hb, (0.093*k,-0.028,1.665), (0.092*k,-0.035,1.62), 0.017)  # tapered sideburns
     cap(hb, (0.09*k,-0.035,1.62), (0.065*k,-0.085,1.565), 0.024)                  # jaw beard
     cap(hb, (0.065*k,-0.085,1.565), (0.0,-0.112,1.545), 0.03)
-    cap(hb, (0.006*k,-0.13,1.645), (0.036*k,-0.124,1.634), 0.0125)              # moustache
-    cap(hb, (0.036*k,-0.124,1.634), (0.062*k,-0.104,1.60), 0.012)
+    # moustache now lives in BrannFace (deforms with the mouth shape keys)
 ell(hb, (0,-0.105,1.505), (0.072,0.05,0.06))                                     # beard mass
 for k, sgn in ((1,1),(-1,-1)):
     s = 'L' if k > 0 else 'R'; a = V(B['Braid'+s+'1'][0]); b = V(B['Braid'+s+'2'][1])
@@ -437,21 +465,140 @@ for s in 'LR':
         q = [fb.verts.new(sph(c, R*0.99, a0, math.radians(-48))), fb.verts.new(sph(c, R*0.99, a1, math.radians(-48))),
              fb.verts.new(sph(c, R*0.99, a1, math.radians(-30))), fb.verts.new(sph(c, R*0.99, a0, math.radians(-30)))]
         fb.faces.new(q).material_index = 0
-mp = front(0, 1.618); MC = V((0, mp.y - 0.003, 1.618))
-lips = []
-for f in torus(fb, MC, (0,-1,0), 0.021, 0.0062, seg=28, rs=8, sx=1.0, sy=0.30):
-    f.material_index = 1
-    for v in f.verts: lips.append(v)
-lips = set(lips)
-for v in lips: v.co.z += 0.0075*((v.co.x - MC.x)/0.021)**2 - 0.0015; v.co.y -= 0.002   # upturned corners: a smile
-inner = []
-r = bmesh.ops.create_uvsphere(fb, u_segments=16, v_segments=10, radius=1.0)
-for v in r['verts']: v.co = MC + V((v.co.x*0.021, 0.012 + max(v.co.y,-0.2)*0.014, v.co.z*0.013)); inner.append(v)
-for f in {f for v in r['verts'] for f in v.link_faces}: f.material_index = 2
-inner = set(inner); teethU, teethL = set(), set()
-for z, st in ((0.0035, teethU), (-0.0045, teethL)):
-    fs = box(fb, MC + V((0, 0.003, z)), (0.026, 0.005, 0.0045))
-    for f in fs: f.material_index = 3; st.update(f.verts)
+# ---- MOUTH: parametric lip tube (40 loops x 10 sections), open-front mouth bag, arch teeth, tongue, moustache.
+# Every mouth part is regenerated from a parameter set per shape key, so keys are sculpt-consistent and additive.
+MC = V((0, SK0, MZ))
+REST = dict(W=0.0235, gu=0, gl=0, tk=1, fwd=0, smile=0.0018, yb=0, ylow=0, zlow=0, depth=1, jaw=0, ut=0, tip=0,
+            msx=1, mdz=0, mdy=0, bagx=1)
+def PRM(**k): d = dict(REST); d.update(k); return d
+def sstep(e0, e1, x): t = max(0.0, min(1.0, (x-e0)/(e1-e0))); return t*t*(3-2*t)
+def lip_pt(a, b, p):
+    c, s = math.cos(a), math.sin(a); ss = abs(s); w = sstep(-0.25, 0.25, s)
+    tu = 0.0036*(1-0.6*c*c) + 0.0013; tl = 0.0046*(1-0.65*c*c) + 0.0013     # fuller lower lip, thin corners
+    t = (tu*w + tl*(1-w))*p['tk']*0.86; x = p['W']*c
+    zc = t*s + (p['gu']*ss**0.7 if s >= 0 else -p['gl']*ss**0.7 + p['zlow']*ss) + p['smile']*c*c
+    if s > 0: zc -= 0.0006*math.exp(-(x/0.003)**2)*ss                         # cupid's bow notch
+    n = V((0.3*c, 0, s)); n = n.normalized() if n.length > 1e-6 else V((1, 0, 0))
+    zw = MZ + zc
+    yc = SK(x, zw) - 0.0016 - (0.0035 + p['fwd'])*(1-c*c) + p['yb']
+    if s < 0: yc += (0.0010 + p['ylow'])*ss                                  # lower lip sits just behind upper
+    return V((x, yc, zw)) + n*(t*math.cos(b)) + V((0, -t*math.sin(b)*p['depth'], 0))
+# Mouth lining: rings that start on the inner-back side of the lip tube (b = 1.2 pi), bulge out behind the lips around
+# the teeth and close at a back point that follows the aperture centre. Rest-modelled depth keeps every ring behind
+# the rest skin; that offset is stored and reused unchanged by all keys.
+LB_IN, LB_SK = 1.2*math.pi, 1.8*math.pi
+LE = (0.0, 0.0035, 0.0075, 0.0090, 0.0085, 0.0060, 0.0030)
+LD = (0.0, 0.0030, 0.0060, 0.0090, 0.0130, 0.0160, 0.0180)
+LW = (0.0, 0.0, 0.0, 0.10, 0.30, 0.55, 0.80)
+def lining_back(p):
+    zu = lip_pt(math.pi/2, math.pi, p).z; zl = lip_pt(-math.pi/2, math.pi, p).z
+    return V((0, SK0 + 0.021, (zu + zl)/2 - 0.002))
+def lining_pt(a, k, p, extra=0.0):
+    c, s = math.cos(a), math.sin(a); L0 = lip_pt(a, LB_IN, p)
+    n = V((0.45*c*p['bagx'], 0, s*(1.35 if s < 0 else 1.0)))
+    q = L0 + n*LE[k] + V((0, LD[k] + extra, 0))
+    return q.lerp(lining_back(p), LW[k])
+LEX = {}
+for i in range(40):
+    a = 2*math.pi*i/40
+    for k in range(1, len(LE)):
+        q = lining_pt(a, k, REST); LEX[(i, k)] = max(0.0, SK(q.x, q.z) + 0.0025 - q.y)
+TGC, TGS = V((0, SK0 + 0.0095, MZ - 0.0045)), V((0.0115, 0.0045, 0.0028))
+def tongue_pt(l, p):
+    tw = max(0.0, min(1.0, (-l.y + 0.1)/1.1))**1.5
+    x = l.x*TGS.x*(1 - 0.25*tw*p['tip']); z = TGC.z + l.z*TGS.z - p['jaw'] + 0.0085*tw*p['tip']
+    y = TGC.y + l.y*TGS.y - 0.0015*tw*p['tip']
+    return V((x, y, z))                                                    # no clamp: the lining encloses it
+# Skin patch: rings from each body-hole vertex (fixed, u=0) to the outer-back side of the lip tube (u=1). Rest
+# positions sit on the true skin surface; keys add the lip attach motion with a smooth falloff toward the hole edge.
+PU = (0.0, 0.25, 0.5, 0.7, 0.85, 0.95, 1.0)
+def skin_rest(h, u):
+    A = lip_pt(pa_a(h), LB_SK, REST)
+    if u == 0: return h.copy()
+    q = h.lerp(A, u); y = SK(q.x, q.z)
+    return V((q.x, y + sstep(0.6, 1.0, u)*(A.y - SK(A.x, A.z)), q.z))
+def skin_pt(d, p):
+    h, u, rest = d; a = pa_a(h)
+    return rest + (lip_pt(a, LB_SK, p) - lip_pt(a, LB_SK, REST))*sstep(0.0, 1.0, u)
+ROLE = {}   # bmesh vert -> (kind, data)
+NA, NT = 40, 10; ring = []
+for i in range(NA):
+    a = 2*math.pi*i/NA; row = []
+    for j in range(NT):
+        b = 2*math.pi*j/NT; v = fb.verts.new(lip_pt(a, b, REST)); ROLE[v] = ('lip', (a, b)); row.append(v)
+    ring.append(row)
+lipf = [fb.faces.new((ring[i][j], ring[(i+1)%NA][j], ring[(i+1)%NA][(j+1)%NT], ring[i][(j+1)%NT])) for i in range(NA) for j in range(NT)]
+for f in lipf: f.material_index = 1
+bmesh.ops.recalc_face_normals(fb, faces=lipf)
+def orient(faces, want):      # consistent winding for a generated sheet, then flip as a whole toward `want`
+    s = sum((f.normal.dot(want(f.calc_center_median())) for f in faces), 0.0)
+    if s < 0: bmesh.ops.reverse_faces(fb, faces=faces)
+# lining (material 2)
+lin = [[None]*40 for _ in LE]
+for i in range(40):
+    a = 2*math.pi*i/40
+    for k in range(len(LE)):
+        if k == 0: v = fb.verts.new(lip_pt(a, LB_IN, REST)); ROLE[v] = ('ln', (a, 0, 0.0))
+        else: v = fb.verts.new(lining_pt(a, k, REST, LEX[(i, k)])); ROLE[v] = ('ln', (a, k, LEX[(i, k)]))
+        lin[k][i] = v
+vb = fb.verts.new(lining_back(REST)); ROLE[vb] = ('lb', None)
+linf = [fb.faces.new((lin[k][i], lin[k][(i+1)%40], lin[k+1][(i+1)%40], lin[k+1][i])) for k in range(len(LE)-1) for i in range(40)]
+linf += [fb.faces.new((lin[-1][i], lin[-1][(i+1)%40], vb)) for i in range(40)]
+for f in linf: f.material_index = 2; f.normal_update()
+orient(linf, lambda c: V((0, -1, 0)))                                          # faces look out through the aperture
+# skin patch (material 0), outer ring shares exact positions with the body hole
+NH = len(HOLE); sk = []
+for k, u in enumerate(PU):
+    row = []
+    for h in HOLE:
+        rest = skin_rest(h, u); v = fb.verts.new(rest); ROLE[v] = ('sk', (h, u, rest)); row.append(v)
+    sk.append(row)
+skf = [fb.faces.new((sk[k][i], sk[k][(i+1)%NH], sk[k+1][(i+1)%NH], sk[k+1][i])) for k in range(len(PU)-1) for i in range(NH)]
+for f in skf: f.material_index = 0; f.normal_update()
+orient(skf, lambda c: V((0, -1, 0)))
+r = bmesh.ops.create_uvsphere(fb, u_segments=14, v_segments=8, radius=1.0)
+for v in r['verts']:
+    l = v.co.copy(); l.z = l.z*0.8 + 0.2*abs(l.z)*(1 if l.z > 0 else -0.3)       # flatter underside
+    v.co = tongue_pt(l, REST); ROLE[v] = ('tg', l)
+for f in {f for v in r['verts'] for f in v.link_faces}: f.material_index = 5
+def tooth_row(n, x0, dx, w, y0, top, bots, kind):
+    for i in range(n):
+        x = x0 + dx*i; bot = bots[i]; q = Quaternion((0, 0, 1), math.atan(44*x))
+        fs = box(fb, (x, y0 + 22*x*x, MZ + (top+bot)/2), (w, 0.002, top-bot), q)
+        for f in fs: f.material_index = 3
+        for v in {v for f in fs for v in f.verts}: ROLE[v] = (kind, v.co.copy())
+tooth_row(6, -0.0125, 0.005, 0.0044, SK0 + 0.0030, 0.0055, (-0.0001, -0.0004, -0.0009, -0.0009, -0.0004, -0.0001), 'tU')
+tooth_row(6, -0.0105, 0.0042, 0.0038, SK0 + 0.0045, -0.0012, (-0.0052,)*6, 'tL')
+mm = mball('MoustacheMB', 0.0035)
+for k in (1, -1):
+    cap(mm, (0.004*k, -0.131, 1.648), (0.036*k, -0.125, 1.638), 0.0115)
+    cap(mm, (0.036*k, -0.125, 1.638), (0.063*k, -0.104, 1.604), 0.0105)
+must = bake_mb(mm, 'Moustache'); decimate(must, 1600)
+for v in must.data.vertices:
+    v.co += v.normal*0.0018*math.sin(v.co.x*230 + v.co.z*18 + 2*math.sin(v.co.z*60))   # strand grooves (beard pattern)
+before = set(fb.verts); fb.from_mesh(must.data); bpy.data.objects.remove(must)
+for v in fb.verts:
+    if v not in before: ROLE[v] = ('mu', v.co.copy())
+for f in fb.faces:
+    if all(ROLE.get(v, ('',))[0] == 'mu' for v in f.verts): f.material_index = 6
+def gen(kind, d, p):
+    if kind == 'lip': return lip_pt(d[0], d[1], p)
+    if kind == 'ln': return lip_pt(d[0], LB_IN, p) if d[1] == 0 else lining_pt(d[0], d[1], p, d[2])
+    if kind == 'lb': return lining_back(p)
+    if kind == 'sk': return skin_pt(d, p)
+    if kind == 'tg': return tongue_pt(d, p)
+    if kind == 'tU': return d + V((0, p['ut'], 0))
+    if kind == 'tL': return d + V((0, 0, -p['jaw']))
+    if kind == 'mu': return V((d.x*p['msx'], d.y + p['mdy']*max(0.0, 1-abs(d.x)/0.07), d.z + p['mdz']))
+def jaw_w(kind, d):
+    if kind in ('tL', 'tg'): return 1.0
+    if kind == 'lip': return sstep(0.05, -0.45, math.sin(d[0]))
+    if kind == 'ln': return sstep(0.05, -0.45, math.sin(d[0]))*(1 - LW[d[1]])
+    if kind == 'lb': return 0.5
+    if kind == 'sk':
+        h, u, rest = d; bj = (1.0 if h.z < 1.61 else 0.5 if h.z < 1.638 else 0.0) if h.y < -0.04 else 0.0
+        return bj + (sstep(0.05, -0.45, math.sin(pa_a(h))) - bj)*sstep(0.0, 1.0, u)   # body weight at the seam
+    return 0.0
 brow = {}
 NB, NR = 14, 8
 for k in (1,-1):
@@ -469,18 +616,29 @@ for k in (1,-1):
     for rg in (rings[0], rings[-1][::-1]): fb.faces.new(rg[::-1] if rg is rings[0] else rg).material_index = 4
 fme = bpy.data.meshes.new('FaceRig');
 fb.verts.index_update(); idx = {v: v.index for v in fb.verts}
-lid_i = {idx[v]: d for v, d in lid_info.items()}; lips_i = {idx[v] for v in lips}; inner_i = {idx[v] for v in inner}
-tU = {idx[v] for v in teethU}; tL = {idx[v] for v in teethL}; brow_i = {idx[v]: d for v, d in brow.items()}
+lid_i = {idx[v]: d for v, d in lid_info.items()}; role_i = {idx[v]: r for v, r in ROLE.items() if v.is_valid}
+brow_i = {idx[v]: d for v, d in brow.items()}
 fb.to_mesh(fme); fb.free()
 face = bpy.data.objects.new('BrannFace', fme); COL.objects.link(face); fme.shade_smooth()
-add_mats(face, ['skin','lips','mouth','teeth','brow']); cyl_uv(face)
-def face_w(p, i=None): return [(1,'Head')]
-for v in fme.vertices:
-    pass
+add_mats(face, ['skin','lips','mouth','teeth','brow','tongue','hair']); cyl_uv(face)
+# The deforming perioral skin and static head meet along the cut boundary.
+# Carry the head's smooth normal across their shared edge to avoid a visible
+# crescent under the mouth when it catches the sidelight.
+skin_normals = {tuple(v.co): v.normal.copy() for v in body.data.vertices if v.co.z > 1.56}
+patch_normals = [V((0, 0, 0)) for _ in fme.vertices]
+for index, (kind, data) in role_i.items():
+    if kind == 'sk':
+        boundary, inward, _ = data
+        if inward < 0.5:
+            original_normal = skin_normals[tuple(boundary)]
+            weight = (1.0 - 2 * inward) ** 2
+            patch_normals[index] = fme.vertices[index].normal.lerp(original_normal, weight).normalized()
+fme.normals_split_custom_set_from_vertices(patch_normals)
 vgH = face.vertex_groups.new(name='Head'); vgJ = face.vertex_groups.new(name='Jaw')
 for v in fme.vertices:
-    low = (v.index in tL) or ((v.index in lips_i or v.index in inner_i) and v.co.z < MC.z - 0.0005)
-    (vgJ if low else vgH).add([v.index], 1.0, 'REPLACE')
+    w = jaw_w(*role_i[v.index]) if v.index in role_i else 0.0
+    if w < 1: vgH.add([v.index], 1-w, 'REPLACE')
+    if w > 0: vgJ.add([v.index], w, 'REPLACE')
 face.shape_key_add(name='Basis', from_mix=False)
 def key(name, fn):
     sk = face.shape_key_add(name=name, from_mix=False)
@@ -493,17 +651,17 @@ for s in 'LR':
         _, c, R, a, t = lid_i[i]; e = LID_CLOSED + (LID_TOP-LID_CLOSED)*t
         return sph(c, R, a, e)                       # lid slides over the eye sphere surface
     key('Blink'+s, blink)
-def mouth(dz_low, sx, sz, fwd, i, co):
-    if not (i in lips_i or i in inner_i or i in tL or i in tU): return None
-    rel = co - MC; low = rel.z < -0.0005 or i in tL
-    out = V((rel.x*sx, rel.y - fwd*(1-abs(rel.x)/0.03), rel.z*sz))
-    if low: out.z -= dz_low
-    elif i in lips_i or i in inner_i: out.z += dz_low*0.25
-    if i in inner_i: out.y += 0.002
-    return MC + out
-key('MouthOpen', lambda i, co: mouth(0.019, 1.0, 1.0, 0.0, i, co))
-key('MouthWide', lambda i, co: mouth(0.003, 1.32, 0.8, -0.002, i, co))
-key('MouthRound', lambda i, co: mouth(0.008, 0.66, 1.6, 0.006, i, co))
+# Mouth controls (all additive, 0..1). See HANDOFF.md for viseme recipes.
+MKEYS = {
+ 'MouthOpen':  PRM(gl=0.012, gu=0.0012, W=0.0215, tk=0.92, jaw=0.010, mdz=0.0008, bagx=0.95),            # jaw drop, round-ish aperture
+ 'MouthWide':  PRM(W=0.029, gl=0.0016, gu=0.0010, tk=0.84, smile=0.0030, jaw=0.0016, msx=1.07, mdz=0.0012, bagx=1.2),  # S/E/ee spread
+ 'MouthRound': PRM(W=0.0125, gu=0.0035, gl=0.0055, tk=1.12, fwd=0.0045, smile=0.0, jaw=0.0055, msx=0.92, mdy=-0.0015, bagx=0.6), # O/U/W pucker
+ 'LipPress':   PRM(tk=0.70, depth=0.8, yb=0.0012, W=0.0245, smile=0.0012, mdz=-0.0008),       # M/B/P closed press
+ 'MouthTeeth': PRM(gu=0.0045, zlow=0.0012, ylow=0.0042, ut=-0.0012, mdz=0.0018),             # F/V: incisors on lower lip
+ 'TongueTip':  PRM(tip=1),                                                                    # L/T/D/N/TH tip lift
+}
+for name, p in MKEYS.items():
+    key(name, lambda i, co, p=p: gen(*role_i[i], p) if i in role_i else None)
 def browlift(i, co):
     if i not in brow_i: return None
     k, j = brow_i[i]; return co + V((0, -0.001, 0.0065 + 0.0015*j))
@@ -614,7 +772,7 @@ def talk(t):
     g = S(TAU*2*t); g2 = S(TAU*3*t+1)
     return merge(BASE, secondary(t, 1.2), {
         'Spine': [(X, 2), (Z, 3*S(TAU*t))], 'Chest': [(Z, 2.5*g), (X, 1.5*g2)],
-        'Head': [(X, 4*g2), (Z, -5*S(TAU*t)), (Y, 3*g)], 'Jaw': [(X, -3 - 3*max(0, S(TAU*6*t)))],
+        'Head': [(X, 4*g2), (Z, -5*S(TAU*t)), (Y, 3*g)],
         'ShoulderL': [(Z, -4 - 3*g)], 'UpperArmL': [(X, -28 - 12*g), (Y, -10 + 6*g2)], 'ForearmL': [(X, -55 - 20*g2)],
         'HandL': [(Z, 20*g), (Y, 15*g2)], 'FingersL': [(X, -10 - 10*g)],
         'UpperArmR': [(X, -8 - 3*g2), (Y, -4)], 'ForearmR': [(X, -32 - 4*g)]})
