@@ -2371,3 +2371,10 @@ Lossless texture delivery (2026-10-15): see docs/LOSSLESS-DOWNLOADS-20261015.md 
 ## Native returning ring fixture
 
 The fixture models both desktop release modes. Dropping the ring leaves it on the ground. Throwing starts flight and claims recall input. A missing release mode previously exercised only the drop path, then indexed an empty held-hand entry until the service test timed out. In a linked worktree, point `GODOT_PATH` at the installed Godot 4.7.2 console executable and run `node --test service/returning-projectile-test.cjs` from the repository root. The Godot result reports 43 checks.
+
+
+## Brann's hammer grip
+
+Check the visible hand and the swing separately from the billet contact marker. The former grip reached the billet within 0.006 mm but bent the wrist 87 degrees and left one entire finger lane clear of the handle. The Blender character verifier checks the skinned fingers around the leather. The Godot smithy fixture samples the wrist and socket through all seven imported clips. See the [character guide and in-game clip](BRANN-CHARACTER.md).
+
+When reusing a verified native import cache in a fresh worktree, also copy missing source-adjacent `.import` sidecars from the matching installation. Copying only `.godot/imported` left six present zone-art files unresolved. A changed character GLB can be imported in a disposable Godot project at the same resource path using its original sidecar. Verify both source and scene MD5s before installing its compiled cache. For close tracking shots, put the camera outside the working arm. Following the hand from the aisle can put the camera inside the anvil midway through inspection.

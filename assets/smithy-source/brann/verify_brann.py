@@ -1,6 +1,6 @@
 # Reads output/brann.glb (raw JSON + Blender re-import), prints manifest, measures forge contact, renders evidence.
 # Build the asset first, then use the same BRANN_BUILD_DIR with this verifier.
-import bpy, json, struct, os, math
+import bpy, json, struct, os, math, sys
 from mathutils import Vector as V
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
@@ -39,6 +39,11 @@ f0, f1 = fa.frame_range; fc = f0 + 0.72*(f1-f0); scn.frame_set(int(fc), subframe
 hf = arm.matrix_world @ arm.pose.bones['HammerFace'].head
 man['forge_frames'] = [f0, f1]; man['contact_godot'] = [round(hf.x,4), round(hf.z,4), round(-hf.y,4)]
 man['contact_err_m'] = round((V(man['contact_godot']) - V((-0.43,1.29,1.10))).length, 4)
+sys.path.insert(0, HERE)
+from verify_grip import grip_coverage
+man['seated_grip_sectors_of_24'] = grip_coverage(scn, arm)
+if min(man['seated_grip_sectors_of_24']) < 12:
+    raise ValueError('The visible hand must cradle the leather in all four finger lanes: ' + str(man['seated_grip_sectors_of_24']))
 mn = min((arm.matrix_world @ v.co).z for o in scn.objects if o.type=='MESH' and o.parent is not None for v in o.data.vertices)
 man['min_z'] = round(mn, 4)
 print('MANIFEST', json.dumps(man, indent=1)); json.dump(man, open(os.path.join(OUT, 'manifest.json'), 'w'), indent=1)
