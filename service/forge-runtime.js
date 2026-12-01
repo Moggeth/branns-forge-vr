@@ -38,11 +38,25 @@ function validateActions(value, state) {
 function evaluateAbility(source, state) {
   if (!engine) throw Error('Ability engine is still warming up.');
   if (typeof source !== 'string' || source.length > 32000) throw Error('Ability source exceeds 32 KB.');
-  const deadline = Date.now() + 30;
-  // No host objects, imports, filesystem, network or timers are exposed to QuickJS.
-  const result = engine.evalCode(`"use strict";\n${source}\nJSON.stringify(forgeAbility(${JSON.stringify(state)}));`, {
-    memoryLimitBytes: 4 * 1024 * 1024, maxStackSizeBytes: 256 * 1024, shouldInterrupt: () => Date.now() > deadline,
-  });
+  const code = `"use strict";\n${source}\nJSON.stringify(forgeAbility(${JSON.stringify(state)}));`;
+  // Each cast gets a fresh isolated heap. Building it and serializing the
+  // host's target list are setup costs outside the script's execution budget.
+  const vm = engine.newContext();
+  let result;
+  try {
+    vm.runtime.setMemoryLimit(4 * 1024 * 1024);
+    vm.runtime.setMaxStackSize(256 * 1024);
+    const deadline = performance.now() + 30;
+    vm.runtime.setInterruptHandler(() => performance.now() > deadline);
+    const value = vm.unwrapResult(vm.evalCode(code, 'ability.js'));
+    try {
+      if (vm.typeof(value) === 'string') result = vm.getString(value);
+    } finally {
+      value.dispose();
+    }
+  } finally {
+    vm.dispose();
+  }
   if (typeof result !== 'string' || result.length > 16000) throw Error('Invalid ability result.');
   return validateActions(JSON.parse(result), state);
 }
