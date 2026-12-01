@@ -7,6 +7,7 @@ const ZoneArt = preload("res://authored_zone_kit.gd")
 static func place(parent: Node3D, asset: String, at := Vector3.ZERO, size := Vector3.ONE) -> Node3D:
 	var scene := load(KIT + asset + ".glb") as PackedScene
 	var model := scene.instantiate() as Node3D
+	preload("res://timber_finish.gd").dress_model(model)
 	model.position = at
 	model.scale = size
 	parent.add_child(model)
@@ -32,6 +33,7 @@ static func repeat_model(parent: Node3D, asset: String, poses: Array[Transform3D
 	if poses.is_empty(): return
 	var scene := load(KIT + asset + ".glb") as PackedScene
 	var model := scene.instantiate() as Node3D
+	preload("res://timber_finish.gd").dress_model(model)
 	var parts: Array = []
 	ZoneArt.collect_mesh_parts(model, Transform3D.IDENTITY, parts)
 	if model is MeshInstance3D: parts.append({"mesh":model.mesh, "pose":model.transform, "material":model.material_override})

@@ -43,7 +43,7 @@ func _check() -> void:
 	var module := Construction.new()
 	game.add_child(module)
 	module.setup(builder)
-	for texture_path in [Presentation.TEX_PLANK, Presentation.TEX_DARK, Presentation.TEX_END, Presentation.TEX_BARK]:
+	for texture_path in [Presentation.Timber.COLOR, Presentation.Timber.NORMAL, Presentation.Timber.ROUGHNESS, Presentation.TEX_END, Presentation.TEX_BARK]:
 		if not ResourceLoader.exists(texture_path) or load(texture_path) is not Texture2D:
 			failures.append("authored timber texture unavailable in Godot: " + texture_path)
 	var a := Vector3(-5, 0, 0)
@@ -144,7 +144,7 @@ func _check_visual(parent: Node3D, failures: Array[String]) -> void:
 		triangles += vertices.size() / 3
 		for face in range(0, vertices.size(), 3):
 			var geometric := (vertices[face + 1] - vertices[face]).cross(vertices[face + 2] - vertices[face]).normalized()
-			if geometric.dot(normals[face]) < 0.9:
+			if geometric.dot(normals[face]) > -0.9:
 				failures.append("timber face winding disagrees with its normal")
 				return
 	if triangles < 50 or triangles > 12000: failures.append("unexpected visual triangle budget: %d" % triangles)

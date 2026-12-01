@@ -54,6 +54,7 @@ func _ready() -> void:
 	if view_id.is_empty(): view_id = zone_id
 	var packed := load(standard if pocket_frame.is_empty() else pocket_frame) as PackedScene
 	var frame := packed.instantiate() as Node3D
+	preload("res://timber_finish.gd").dress_model(frame)
 	add_child(frame)
 	var veil := frame.find_child("Veil", true, false) as MeshInstance3D
 	if not pocket_frame.is_empty():

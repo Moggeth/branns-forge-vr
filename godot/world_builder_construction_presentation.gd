@@ -2,11 +2,9 @@ extends RefCounted
 ## Visual-only timber presentation for bridge / ramp / stairs / boardwalk.
 ## Six merged surfaces (one MeshInstance3D) = 6 draw calls. No bodies, colliders or metadata.
 
-const TEX_PLANK := "res://assets/worldbuilder/stockpile_tex_wood_plank.png"
-const TEX_DARK := "res://assets/worldbuilder/stockpile_tex_wood_dark.png"
+const Timber = preload("res://timber_finish.gd")
 const TEX_END := "res://assets/worldbuilder/stockpile_tex_endgrain.png"
 const TEX_BARK := "res://assets/worldbuilder/stockpile_tex_bark.png"
-const TEX_TIMBER := "res://assets/forge_materials/timber.png"
 
 enum S { PLANK, DARK, END, BRASS, ROPE, GLOW }
 const PLANK_T := 0.08
@@ -38,7 +36,7 @@ class Mesher extends RefCounted:
 				var col := end_color if is_end else color
 				var ua := t1
 				var va := t2
-				if not is_end and t2 == grain:
+				if not is_end and t1 == grain:
 					ua = t2
 					va = t1
 				var nrm := Vector3.ZERO
@@ -51,11 +49,10 @@ class Mesher extends RefCounted:
 					p[t1] = (uv.x * 2.0 - 1.0) * h[t1]
 					p[t2] = (uv.y * 2.0 - 1.0) * h[t2]
 					var tc := Vector2(p[ua] + h[ua], p[va] + h[va])
-					tc = Vector2(tc.x / 1.4, tc.y / 0.7) + uvo
-					if is_end:
-						tc = Vector2(tc.x * 1.4 / 0.5, tc.y * 0.7 / 0.5)
+					tc = tc / (Vector2(0.5, 0.5) if is_end else Vector2(0.55, 1.4)) + uvo
 					pts.append([xf * p, tc])
-				var order: Array = [0, 1, 2, 0, 2, 3] if sgn > 0.0 else [0, 2, 1, 0, 3, 2]
+				# Godot presents clockwise faces. Keep outward lighting normals.
+				var order: Array = [0, 2, 1, 0, 3, 2] if sgn > 0.0 else [0, 1, 2, 0, 2, 3]
 				for k in order:
 					st.set_color(col)
 					st.set_normal(wn)
@@ -90,13 +87,9 @@ static func _mat(kind: int) -> StandardMaterial3D:
 	m.vertex_color_use_as_albedo = true
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	match kind:
-		S.PLANK:
-			m.albedo_texture = _tex(TEX_PLANK)
-			m.roughness = 0.86
-		S.DARK:
-			m.albedo_texture = _tex(TEX_DARK)
-			if m.albedo_texture == null: m.albedo_texture = _tex(TEX_TIMBER)
-			m.roughness = 0.92
+		S.PLANK, S.DARK:
+			Timber.apply(m)
+			if kind == S.DARK: m.albedo_color = Color("b59a80")
 		S.END:
 			m.albedo_texture = _tex(TEX_END)
 			m.roughness = 0.95
@@ -160,7 +153,9 @@ static func render(record: Dictionary, parent: Node3D, landscape: Node) -> void:
 	for i in 6:
 		if m.counts[i] == 0:
 			continue
-		(m.sts[i] as SurfaceTool).commit(mesh)
+		var surface := m.sts[i] as SurfaceTool
+		if i in [S.PLANK, S.DARK]: surface.generate_tangents()
+		surface.commit(mesh)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, mats[i])
 	var mi := MeshInstance3D.new()
 	mi.name = "TimberVisual"
