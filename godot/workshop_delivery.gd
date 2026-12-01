@@ -9,7 +9,12 @@ var revealing=false
 var delivered={}
 var queue=[]
 var billet:Node3D
-var fragments=[]
+var workpiece_mesh: MeshInstance3D
+var draw_shape := -1
+var hot_steel: StandardMaterial3D
+var resting_emission := 1.0
+var strike_light := OmniLight3D.new()
+var afterglow: Tween
 var progress_panel:MeshInstance3D
 var progress_label:Label3D
 var progress_fill:MeshInstance3D
@@ -29,10 +34,28 @@ func setup(owner_game):
 	parent.add_child(billet)
 	billet.position=CONTACT-Vector3.UP*0.035
 	var glow=WorkshopScene.material("df9c55",0.35,0.45,0.6)
-	preload("res://smithy_art.gd").place(billet, "fixtures/coal_billet")
-	for i in range(6):
-		var part=WorkshopScene.box(billet,Vector3((i-2.5)*0.09,0.025,-0.15),Vector3(0.065,0.025,0.07),glow)
-		fragments.append(part)
+	var workpiece: Node3D = preload("res://smithy_art.gd").place(billet, "fixtures/workpiece")
+	var pieces := workpiece.find_children("*", "MeshInstance3D", true, false)
+	if workpiece is MeshInstance3D: pieces.append(workpiece)
+	for node: MeshInstance3D in pieces:
+		var index := node.find_blend_shape_by_name(&"Drawn")
+		if index >= 0:
+			workpiece_mesh = node
+			draw_shape = index
+			var material := node.get_active_material(0) as StandardMaterial3D
+			if material != null and material.emission_enabled:
+				hot_steel = material.duplicate() as StandardMaterial3D
+				node.set_surface_override_material(0, hot_steel)
+				resting_emission = hot_steel.emission_energy_multiplier
+			break
+	strike_light.name = "AnvilAfterglow"
+	strike_light.position = Vector3.UP * 0.07
+	strike_light.light_color = Color("ffac5a")
+	strike_light.light_energy = 0.0
+	strike_light.omni_range = 1.05
+	strike_light.shadow_enabled = false
+	strike_light.hide()
+	billet.add_child(strike_light)
 	billet.visible=false
 	progress_panel=WorkshopScene.box(parent,Vector3(-1.55,1.82,-2.87),Vector3(1.42,0.57,0.035),WorkshopScene.material("263b38"))
 	progress_label=WorkshopScene.label(parent,"",Vector3(-1.55,1.87,-2.83),21)
@@ -69,15 +92,12 @@ func _process(delta):
 	var estimate=active_job.get("estimatedProgress")
 	var progress=clampf(float(estimate),0,1) if estimate!=null else 0.15+0.25*(sin(game.elapsed*0.8)+1.0)
 	if finishing: progress=0.98
-	var elapsed_build=float(active_job.get("elapsedSeconds",0))
-	var shape_progress=progress if estimate!=null or finishing else 0.75*elapsed_build/(elapsed_build+120.0)
+	if working and workpiece_mesh != null:
+		var seconds := maxf(0.0, float(active_job.get("elapsedSeconds",0)))
+		var drawn: float = progress if estimate != null or finishing else 0.75 * seconds / (seconds + 120.0)
+		workpiece_mesh.set_blend_shape_value(draw_shape, drawn)
 	progress_fill.scale.x=maxf(0.04,progress)
 	progress_fill.position.x=-1.55-(1.0-progress)*0.525
-	for i in range(fragments.size()):
-		var part=fragments[i]
-		part.visible=working and shape_progress>float(i)/8.0
-		part.position.y=0.022+(1.0-shape_progress)*0.10+sin(game.elapsed*2.0+i)*0.008
-		part.rotation.y=(1.0-shape_progress)*sin(game.elapsed+i)*0.5
 	var message="A new creation!" if revealing else ("Finishing touches…" if finishing else progress_text(active_job))
 	if progress_label.text!=message: progress_label.text=message
 	if working:
@@ -125,9 +145,18 @@ func strike():
 	# Coprime step visits all eight timbres without immediate repetition.
 	play_sound(impacts[(strike_count*3)%impacts.size()],point,-18.0)
 	if billet.is_visible_in_tree():
+		if afterglow: afterglow.kill()
+		strike_light.show()
+		strike_light.light_energy = 0.72
+		afterglow = strike_light.create_tween().set_parallel(true)
+		afterglow.tween_property(strike_light, "light_energy", 0.0, 0.085).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		if hot_steel != null:
+			hot_steel.emission_energy_multiplier = resting_emission * 1.65
+			afterglow.tween_property(hot_steel, "emission_energy_multiplier", resting_emission, 0.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		afterglow.chain().tween_callback(strike_light.hide)
 		game.impact_feedback.emit_contact({"target":billet, "point":point, "normal":Vector3.UP,
 			"energy":7.0, "relative_velocity":Vector3(0,-4,1.2), "tool_material":"steel",
-			"material":"metal", "play_sound":false, "leave_mark":false})
+			"material":"metal", "hot_workpiece":true, "play_sound":false, "leave_mark":false})
 	if strike_count==1: print("FORGE_STRIKE contact_error_m=",point.distance_to(billet.get_parent_node_3d().to_global(CONTACT))," sound_variants=",impacts.size())
 
 func flourish(point:Vector3,count:int,color:Color,life:float):

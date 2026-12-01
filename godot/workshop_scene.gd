@@ -141,14 +141,6 @@ static func build(root: Node3D) -> Dictionary:
 	if brann.rune != null: brann.set_meta("presence_rune", brann.rune)
 	brann.set_meta("presence_label", label(brann,"",Vector3(0,0.96,0.43),16))
 	collision(brann,Vector3(0,0.9,0),Vector3(0.95,1.8,0.65),"flesh")
-	var smith_name := label(brann,"Brann Copperpot",Vector3(0,2.10,0),23)
-	smith_name.pixel_size = 0.0038
-	smith_name.visibility_range_begin = 2.5
-	smith_name.visibility_range_end = 7.5
-	var question: Label3D = label(brann,"Reward ready",Vector3(0,2.25,0),18,Color("ffce79"))
-	question.pixel_size = 0.0034
-	question.visibility_range_end = 8.5
-	question.visible = false
 	var rack: Node3D = Node3D.new()
 	rack.position = preload("res://smithy_layout.gd").STARTER_BENCH + Vector3.UP
 	rack.name = "FinishedWeaponRack"
@@ -166,10 +158,14 @@ static func build(root: Node3D) -> Dictionary:
 	# Put talk, voice and commissions beside the smith. Previously the donation
 	# table covered the entire board and disabled its buttons by world X.
 	board.name = "CommissionLedger"
-	board.position = Vector3(1.9,1.83,-5.38)
+	board.position = Vector3(-5.10,1.59,-2.82)
+	board.rotation.y = deg_to_rad(52.0)
 	root.add_child(board)
 	SmithyArt.place(board, "fixtures/furniture_plaque", Vector3(0,0,0.025), Vector3(2.12,2.32,1.25))
 	label(board,"BRANN’S LEDGER",Vector3(0,0.91,0.10),31).pixel_size = 0.0032
+	var question := label(board,"Reward ready",Vector3(0,0.69,0.10),18,Color("ffce79"))
+	question.pixel_size = 0.0034
+	question.visible = false
 	var bounty_label := label(board,"",Vector3(0,0.42,0.10),23)
 	bounty_label.pixel_size = 0.00285
 	var status_label := label(board,"",Vector3(0,-0.10,0.10),18)
@@ -184,7 +180,7 @@ static func build(root: Node3D) -> Dictionary:
 		board.add_child(button)
 		button.position = Vector3(-0.47+(i%2)*0.94,-0.55-floorf(float(i)/2)*0.30,0.12)
 		button.set_meta("action",actions[i])
-		button.set_meta("hint_position",board.global_position + Vector3(0,1.25,0.22))
+		button.set_meta("hint_position",board.to_global(Vector3(0,1.25,0.22)))
 		button.set_meta("kind","button")
 		button.set_meta("surface_material","wood")
 		button_face(button,Vector3(0.88,0.23,0.10))

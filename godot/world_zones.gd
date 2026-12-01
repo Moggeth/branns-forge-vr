@@ -519,6 +519,8 @@ static func forge(p: Node3D) -> void:
 	working_floor.material_override = floor_finish
 	var smithy = preload("res://smithy_art.gd")
 	smithy.place(p, "grounds/main_hall")
+	smithy.place(p, "smithy/forge_reredos", Vector3(0,0,-7.32)).name = "ForgeReredos"
+	for x in [-2.15, 2.15]: body(p, Vector3(x,1.4,-7.26), Vector3(1.18,2.8,0.32), "solid", "stone")
 	smithy.place(p, "fixtures/armory_lamp", Vector3(1.9,4.0,-4.72))
 	glow_light(p, Vector3(1.9,3.4,-4.72),"ffbe78",0.42,2.5)
 	for x in [-8.3,-4.6,4.6,8.3]:
@@ -531,7 +533,9 @@ static func forge(p: Node3D) -> void:
 	var gate=Node3D.new(); p.add_child(gate); gate.name="FoundryGate"; gate.add_to_group("foundry_gate")
 	smithy.place(gate, "fixtures/foundry_door", Vector3(0,0,-7.6))
 	body(gate,Vector3(0,1.4,-7.6),Vector3(2.9,2.8,0.2),"solid","wood")
-	label(gate,"THE HEARTH BEYOND\nAwakens with the Everburning Forge",Vector3(0,3.16,-7.35),17)
+	var foundry_lock := label(gate,"Requires the Everburning Forge",Vector3(0,1.90,-7.465),17)
+	foundry_lock.pixel_size = 0.0028
+	foundry_lock.visibility_range_end = 3.2
 	var smoke=preload("res://forge_atmosphere.gd").new()
 	p.add_child(smoke)
 	smoke.name="ForgeSmoke"

@@ -98,6 +98,8 @@ func emit_contact(event: Dictionary) -> bool:
 		for key in recent.keys():
 			if now - float(recent[key].time) > 1.0: recent.erase(key)
 	var energy: float = maxf(float(event.get("energy", 1.0)), 0.02)
+	var hot: bool = material == "metal" and event.get("hot_workpiece", false)
+	var profile := "hot_iron" if hot else material
 	var strength := clampf(sqrt(energy) / 2.7, 0.35, 2.0)
 	var tangent: Vector3 = normal.cross(Vector3.FORWARD if absf(normal.z) < 0.85 else Vector3.RIGHT).normalized()
 	var bitangent := normal.cross(tangent).normalized()
@@ -110,7 +112,7 @@ func emit_contact(event: Dictionary) -> bool:
 	var fan_axis := (normal * 0.85 + along_surface * 0.75).normalized()
 	var tool: String = str(event.get("tool", ""))
 	for pool in pools.values():
-		if str(pool.material) != material: continue
+		if str(pool.material) != profile: continue
 		var spec: Dictionary = pool.spec
 		if str(spec.get("gate", "")) == "metal_tool" and not _metal_tool(event): continue
 		if str(spec.kind) == "spark" and (str(event.get("strike_region", "")).contains("shaft") or str(event.get("strike_region", "")) == "handle" or tool.contains("bone")): continue
@@ -120,6 +122,10 @@ func emit_contact(event: Dictionary) -> bool:
 				dropped += 1
 				break
 			var direction: Vector3 = (fan_axis * rng.randf_range(0.7, 1.15) + tangent * rng.randf_range(-0.45, 0.45) + bitangent * rng.randf_range(-0.45, 0.45)).normalized()
+			if hot:
+				# Oxide scale leaves the anvil in a low sheaf around the moving face.
+				var across := (tangent if i % 2 == 0 else -tangent) * rng.randf_range(0.24, 1.15)
+				direction = (normal * rng.randf_range(0.21, 0.65) + along_surface * 1.6 + across).normalized()
 			var lifetime := float(spec.get("life", 0.55)) * rng.randf_range(0.85, 1.15)
 			var velocity := direction * float(spec.get("speed", 2.0)) * rng.randf_range(0.65, 1.15) * strength
 			var orientation := Basis.from_euler(Vector3(rng.randf(), rng.randf(), rng.randf()) * TAU)
@@ -204,6 +210,7 @@ func tick(delta: float) -> void:
 			var fade := clampf((float(p.life) - float(p.age)) / maxf(float(p.life) * 0.35, 0.01), 0.0, 1.0)
 			var scale: float = p.scale * (1.0 + float(p.age) * 1.2 if kind == "dust" else fade)
 			var color: Color = p.color
+			if spec.has("cool_to"): color = color.lerp(spec.cool_to, float(p.age) / float(p.life))
 			color.a = fade * (minf(p.age / 0.06, 1.0) if kind == "dust" else 1.0)
 			pool.multi.set_instance_transform(write, Transform3D(p.basis.scaled(Vector3.ONE * scale), p.position))
 			pool.multi.set_instance_color(write, color)

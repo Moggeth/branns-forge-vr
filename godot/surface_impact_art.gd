@@ -96,6 +96,10 @@ static func profiles() -> Dictionary:
 			_layer("bone flakes", "chip", "bone_flake", "bone_mat", 3, 0.066, 2.2, 0.75, Color(0.9, 0.86, 0.74)),
 			_layer("bone chalk", "dust", "quad", "dust_chalk", 4, 0.32, 1.0, 1.0, Color(0.96, 0.94, 0.88)),
 		],
+		"hot_iron": [
+			_layer("incandescent scale", "spark", "streak", "spark_glint", 11, 0.066, 2.65, 0.34, Color("fff1b7"), {"cool_to":Color("cc5425")}),
+			_layer("forge scale", "chip", "stone_flake", "stone_chip", 3, 0.029, 1.6, 0.41, Color("58372e")),
+		],
 		"metal": [
 			_layer("steel shavings", "chip", "shaving", "metal_shaving", 3, 0.095, 3.4, 0.7, Color(0.82, 0.84, 0.88)),
 			_layer("strike sparks", "spark", "streak", "spark", 5, 0.10, 6.0, 0.3, Color(1.0, 0.76, 0.36), {"gate": "metal_tool"}),
