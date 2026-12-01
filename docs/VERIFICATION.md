@@ -2360,3 +2360,7 @@ Lossless texture delivery (2026-10-15): see docs/LOSSLESS-DOWNLOADS-20261015.md 
 ## Native smithy and armory
 
 [Native routes, collection, gate checks and in-game captures](NATIVE-SMITHY.md) cover the Adventure starting area.
+
+## Native returning ring fixture
+
+The fixture models both desktop release modes. Dropping the ring leaves it on the ground. Throwing starts flight and claims recall input. A missing release mode previously exercised only the drop path, then indexed an empty held-hand entry until the service test timed out. In a linked worktree, point `GODOT_PATH` at the installed Godot 4.7.2 console executable and run `node --test service/returning-projectile-test.cjs` from the repository root. The Godot result reports 43 checks.
