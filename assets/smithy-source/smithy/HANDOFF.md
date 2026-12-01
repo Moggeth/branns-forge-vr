@@ -10,7 +10,11 @@ A single deterministic builder (seeded) writes every `.glb`, the `textures/*.png
 
 After rebuilding the main hall or modular bays, run `python align_timber.py PATH/TO/main_hall.glb PATH/TO/hall_bay.glb` on the exports before installing them. This writes metre-scaled UVs along the length of individual plain timber members. The same oak texture follows the long axes of posts, horizontal plates and diagonal braces. End caps and carved panels keep their original mapping. A version tag makes the finishing pass safe to repeat.
 
-Run `blender -b --factory-startup --python-exit-code 1 -P build_forge_reredos.py` for the Foundry doorway surround. Outputs under `logs/forge-reredos/` include the textured GLB and two studio views. The fitted asset sits at (0, 0, −7.32) with its front toward +Z. Its bronze flues, caged coals and seven-part stone and metal assembly frame the playable doorway. The clear opening is 3.04 m wide by 2.84 m high. The game keeps the arch in place when the Foundry doors open.
+Run `blender -b --factory-startup --python-exit-code 1 -P build_forge_reredos.py` for the Foundry doorway surround. Outputs under `logs/forge-reredos/` include the textured GLB and two studio views. The fitted asset sits at (0, 0, −7.32) with its front toward +Z. Its bronze flues, caged coals and anvil crest frame the playable doorway. The clear opening is 3.04 m wide by 2.84 m high. The game keeps the arch in place when the Foundry doors open.
+
+Run `blender -b --factory-startup --python-exit-code 1 -P build_smith_tools.py` for Brann’s cross-peen and hot workpiece. The builder writes both GLBs, geometric measurements and a contact sheet in `logs/smith-tools/`. Brann and the starter tool use the same hammer. Its polished face is centred at (−0.2285, 0.48, 0) in Godot metres. The billet's `Drawn` key lengthens and thins the tip while its worked patch stays at (0, 0.035, 0). Rebuild the [packed character](../brann/HANDOFF.md) after installing a new hammer.
+
+For packed metal and roughness maps, set the Blender image to Non-Color **before** writing generated pixels. An early tool export reset all four hammer roughness maps to black when the colour space changed after the write. Inspect the embedded green roughness channel and polished highlights in the re-imported GLB.
 
 ## Axes / origin (all assets)
 - Godot: Y up, **+Z faces the viewer/player**, origin on the floor (y=0) at the footprint centre. `sign.glb` is the one exception: it is centred on its own origin.
