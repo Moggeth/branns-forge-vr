@@ -1,5 +1,6 @@
 class_name WorldZones
 extends RefCounted
+const ZoneAir = preload("res://zone_craft/zone_air.gd")
 const Smithy = preload("res://smithy_layout.gd")
 const TreeAdapter = preload("res://tree_adapter.gd")
 const LandmarkKit = preload("res://landmark_kit.gd")
@@ -406,6 +407,7 @@ static func build(root: Node3D) -> Dictionary:
 		var extent: float = 160.0 if spec[0]=="orchard_highlands" else (28.0 if spec[0] in ["gloamfen","starfall_ridge","cloudbreak_keep"] else (22.0 if spec[0] == "sky_garden" else 15.0))
 		data.zones[spec[0]] = {"name":spec[1],"center":center,"spawn":center+Vector3(0,0,8),"bounds":Rect2(Vector2(center.x-extent,center.z-extent),Vector2.ONE*extent*2.0),"tier":spec[3],"root":p}
 		data.zones[spec[0]]["environment"] = {"ambient_color":"c5d7df","ambient_energy":0.38,"sun_color":"ffe6bd","sun_energy":1.05,"sky_top":"438dd5","sky_horizon":"82b8e2","fog_color":"adc5d8","fog_density":0.001}
+		data.zones[spec[0]].environment.merge(ZoneAir.palette(spec[0]), true)
 		# Orchard ground/collision is compiled from the shared heightfield at runtime.
 		if spec[0] == "forge_yard":
 			var bounds := Smithy.YARD_BOUNDS
@@ -485,6 +487,7 @@ static func build(root: Node3D) -> Dictionary:
 						if grapple.get_meta("zone", "") != id: continue
 						for piece in grapple.get_children():
 							if piece is VisualInstance3D: piece.visible = false
+		ZoneAir.install(z.root, id)
 		GroundKit.populate(z.root,id,minf(z.bounds.size.x, z.bounds.size.y)*0.5)
 		if id == "orchard_highlands": OrchardDressing.populate(z.root)
 		# These masses are one or two batched surfaces inside their own container.

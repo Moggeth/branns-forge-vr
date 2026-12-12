@@ -1,7 +1,6 @@
 extends Node
 ## Local scene life: bounded animations, physical props and touchable discoveries.
 var game
-var moving=[]
 var touchables=[]
 var cups=[]
 var clock=0.0
@@ -35,9 +34,6 @@ func setup(owner_game):
 				for i in range(12):
 					var v=Vector3(1+sin(i*2.4)*3.6,0.065,-3+cos(i*2.4)*3.2)
 					WorldZones.cyl(p,v,0.24+(i%3)*0.06,0.018,"749b55","disc")
-				for i in range(8):
-					var streak=WorldZones.box(p,Vector3(2.2+(i%4)*0.42,1+i%3,-11.85),Vector3(0.06,0.8,0.025),"d1efeb",0.3)
-					moving.append({"type":"water","node":streak,"base":streak.position,"phase":i*0.7})
 				for i in range(7):
 					var v=Vector3(-6+i*0.26,0,3+sin(i)*0.3)
 					WorldZones.line(p,v,v+Vector3(0.12,0.7,0),0.025,"648b63")
@@ -68,20 +64,11 @@ func setup(owner_game):
 						var torus=TorusMesh.new(); torus.inner_radius=0.10; torus.outer_radius=0.16; torus.rings=8; torus.ring_segments=4
 						var link=MeshInstance3D.new(); link.mesh=torus; link.material_override=WorldZones.mat("494450")
 						p.add_child(link); link.position=Vector3(side*5.8,1.9+i*0.3,-10.5); link.rotation.x=PI/2; link.rotation.y=(i%2)*PI/2
-					for i in range(5):
-						var mote=WorldZones.rock(p,Vector3(side*6,0,0),Vector3.ONE*0.055,"ffd583")
-						mote.material_override=WorldZones.mat("ffd583",1.0)
-						moving.append({"type":"ember","node":mote,"base":mote.position,"phase":i*0.6})
-		# Only static visual meshes enter this existing batching path; interactive
-		# roots retain their own colliders and animated meshes stay unbatched.
-		for entry in moving:
-			if entry.node.get_parent()==p:
-				var holder=Node3D.new(); p.add_child(holder); entry.node.reparent(holder)
 		WorldZones.batch_decorations(p)
 	notes.chime=make_note(440.0); notes.mushroom=make_note(130.0)
 	for i in range(4):
 		var player=AudioStreamPlayer3D.new(); game.add_child(player); player.max_distance=12; audio.append(player)
-	print("ZONE_DETAILS ready cups=",cups.size()," discoveries=",touchables.size()," animated=",moving.size())
+	print("ZONE_DETAILS ready cups=",cups.size()," discoveries=",touchables.size())
 
 func banner(p,v,color,symbol):
 	WorldZones.line(p,v+Vector3(-0.65,1,0),v+Vector3(0.65,1,0),0.08,"7d603e")
@@ -165,11 +152,6 @@ func held_action(hand)->bool:
 
 func _process(delta):
 	clock+=delta
-	for entry in moving:
-		if not entry.node.is_visible_in_tree(): continue
-		var t=fposmod(clock+entry.phase,3.0)/3.0
-		entry.node.position=Vector3(entry.base.x,0.3+(1-t)*5.4,entry.base.z) if entry.type=="water" else entry.base+Vector3.UP*t*1.6
-		if entry.type=="ember": entry.node.scale=Vector3.ONE*0.055*sin(PI*t)
 	for entry in cups:
 		if entry.node.get_parent()!=entry.parent: entry.caught=true
 		if not entry.caught and entry.node.is_visible_in_tree():
