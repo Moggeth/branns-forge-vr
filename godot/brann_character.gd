@@ -194,7 +194,12 @@ func tick(delta: float, looking_at: Vector3, engaged: bool, responding: bool, sp
 		# Let the greeting carry into the first words, then settle as he turns back to work.
 		var incline := 0.16 if pose == &"Greet" else (0.10 if pose in [&"Present", &"Talk"] else 0.052)
 		_head_tilt = lerpf(_head_tilt, (.045 * _accent - incline) * _welcome * (1.0 - _glance), face_blend)
-		_aim(head_bone, gaze_yaw * 0.82, gaze_pitch * 0.76 + .048*_accent, _head_tilt)
+		# His beard needs room over the shoulder when he turns to someone
+		# beside the counter. Limit the actual pose after smoothing.
+		var head_yaw := gaze_yaw * .82
+		var head_pitch := clampf(gaze_pitch * .76 + .048*_accent, -.19, .19)
+		var room := 1.0 - smoothstep(.17, .43, absf(head_yaw))
+		_aim(head_bone, head_yaw, head_pitch, _head_tilt * room)
 		# A shared point instead of parallel eye rotations. Account for each
 		# eye's offset, the torso animation and the current head orientation.
 		var sight := Basis(Vector3.UP, _eye_focus.x) * Basis(Vector3.RIGHT, _eye_focus.y)

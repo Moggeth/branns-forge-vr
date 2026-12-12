@@ -46,7 +46,8 @@ const GLASS := {"mode": 1, "albedo_color": Color(0.02, 0.2, 0.11), "depth_color"
 # glTF material name -> [shader, preset, overrides]
 static func _preset(n: String) -> Array:
 	match n:
-		"Skin", "FaceSkin", "SmithHandSkin": return [ORGANIC, SKIN, {}]
+		"Skin", "SmithHandSkin": return [ORGANIC, SKIN, {}]
+		"FaceSkin": return [ORGANIC, SKIN, {"portrait_uv": true}]
 		"Lips": return [ORGANIC, WET, {"value_scale": 0.4, "scatter_strength": 0.10}]
 		"MouthInterior", "Tongue": return [ORGANIC, WET, {"rim_strength": 0.0, "value_scale": 0.75}]
 		"Teeth": return [ORGANIC, WET, {"value_scale": 0.56, "saturation": 0.95, "spec_strength": 0.18, "scatter_color": Color(1, 0.75, 0.6)}]

@@ -8,6 +8,7 @@ render_mode blend_mix, depth_draw_opaque, cull_back;
 
 // 0 skin, 1 hair/strands, 2 cloth, 3 leather, 4 eye, 5 wet (lips/teeth/mouth)
 uniform int mode = 0;
+uniform bool portrait_uv = false;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_albedo_tex = false;
@@ -60,6 +61,13 @@ float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
 void fragment() {
 	vec4 a = has_albedo_tex ? texture(albedo_tex, UV) : vec4(1.0);
+	// The jaw/neck join lands at V=.765 to .806 in the exported
+	// portrait, above the painted fade. Blend the sides into the
+	// mean linear albedo sampled along the matching body UV edge.
+	if (portrait_uv) {
+		float neck = smoothstep(.665, .762, UV.y) * smoothstep(.09, .19, abs(UV.x - .5));
+		a.rgb = mix(a.rgb, vec3(.239, .079, .039), neck);
+	}
 	vec3 c = a.rgb * albedo_color.rgb;
 	float l = lum(c);
 	// cavity: darker-than-local texels pushed down and warmed (pores, weave, grain)
