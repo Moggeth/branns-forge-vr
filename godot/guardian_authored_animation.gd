@@ -2,6 +2,7 @@ extends Node
 ## Visual adapter for the three skinned guardian GLBs. Gameplay, shield physics,
 ## collision and death debris remain owned by the existing guardian/actor systems.
 
+const Acting = preload("res://enemy_motion/creature_acting.gd")
 var asset_dir := "res://guardians/rigged"
 const PART_MESH_NAMES := {"head": "Head", "arm_l": "LeftArm", "arm_r": "RightArm", "leg_l": "LeftLeg", "leg_r": "RightLeg"}
 var game
@@ -116,6 +117,13 @@ func tick(delta: float) -> void:
 		else:
 			_seek(entry, "idle", fposmod(float(game.elapsed) * 0.5 + float(id % 17) / 17.0, 1.0))
 		_apply_personality(entry, moving and not phase in ["windup", "strike", "recovery"], gait, phase)
+		# Facial beats use the local time within the current clip segment.
+		var beat := progress
+		match phase:
+			"windup": beat = progress / 0.65
+			"strike": beat = (progress - 0.65) / 0.15
+			"recovery": beat = (progress - 0.8) / 0.2
+		Acting.guardian(entry, game.elapsed, gait, moving, phase, clampf(beat, 0.0, 1.0))
 		feet.apply(entry, delta, moving and not phase in ["windup", "strike", "recovery"], gait)
 		_sync_shield(entry)
 		var handoff = game.get("skeleton_pose_handoff")

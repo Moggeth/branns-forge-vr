@@ -42,6 +42,23 @@ func _check() -> void:
 			if detail.reason != "" or detail.key != source_key or detail.species != "apple": failures.append("preview source identity/species")
 			if ents.awaken(at) != "": failures.append("awaken rejected real apple tree")
 			else:
+				var art: Node3D = source.get_node("EntPresentation")
+				if art.basis.z.dot(Vector3.BACK) < 0.99: failures.append("Ent faces away from pursuit")
+				art.react({"phase": "hostile"})
+				art.update_motion(0.0, 1.0)
+				var arm: Node3D = art._arms[1]
+				source.set_meta("combat_phase", "windup")
+				source.set_meta("combat_progress", 0.65)
+				art.update_motion(0.0, 0.0)
+				var coil := arm.basis
+				source.set_meta("combat_phase", "strike")
+				source.set_meta("combat_progress", 0.725)
+				art.update_motion(0.0, 0.0)
+				var contact := arm.basis
+				if contact.get_rotation_quaternion().angle_to(coil.get_rotation_quaternion()) < 0.5: failures.append("Ent branch sweep missing")
+				art.update_motion(0.0, 0.0)
+				if not arm.basis.is_equal_approx(contact): failures.append("Ent pose drift")
+				source.set_meta("combat_phase", "idle")
 				if ents.active.get(source_key) != source or source.get_instance_id() != before_id or source.get_meta("trunk_mesh", null) != before_trunk: failures.append("source mesh/entity replaced")
 				if int(builder.data.ents.size()) != 1 or absf(float(builder.data.mana) - 17.0) > 0.01: failures.append("one record and one mana debit")
 				if ents.awaken(at) == "": failures.append("repeat awakening charged or duplicated")

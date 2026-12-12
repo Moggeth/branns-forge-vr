@@ -8,6 +8,7 @@ extends Node3D
 ## Rig units are trunk-base radii. Bark/seam/mote materials and trunk-independent limb meshes are
 ## shared statics; only the eye material is per-instance.
 
+const Acting = preload("res://enemy_motion/creature_acting.gd")
 const EYE_CLOSED := 0.08
 const LID_TRAVEL := 0.30
 const LIP := 0.03   # minimum height of face relief above the (polygonal) trunk surface
@@ -192,6 +193,11 @@ func _tick(delta: float) -> void:
 		_feet[i].position.y = _foot_y - 0.16 * (1.0 - awake)
 		_feet[i].basis = Basis(Vector3.UP, _foot_yaw[i] + 0.25 * fstride * s2) * Basis.from_euler(Vector3(0.0, 0.0, lift * 0.5 - 0.3 * (1.0 - awake)))
 		_toes[i].basis = Basis.from_euler(Vector3(0.0, 0.0, lift * 0.6 + 0.08 * sin(_t * 0.8 + i)))
+	var phase: String = _tree.get_meta("combat_phase", "idle")
+	var action := -1.0
+	if not (_calm or _fallen) and phase in ["windup", "strike", "recovery"]:
+		action = float(_tree.get_meta("combat_progress", 0.0))
+	Acting.ent(_rig, _t, awake, _host_blend, _calm_blend, move, _step_phase, action, _arms, _forearms, _face)
 	_step_phase += delta * _speed * 4.0
 	if _canopy != null and is_instance_valid(_canopy):
 		var sw: float = (sin(_t * 0.9) * 0.012 + sin(_step_phase) * 0.018 * move + _recoil * sin(_t * 30.0) * 0.03) * awake
@@ -223,7 +229,6 @@ func _build() -> void:
 	var xf: Transform3D
 	_n = 8
 	if tn != null and tn.mesh != null:
-		# Gameplay rotates the artist's +Z front toward the enemy's -Z front.
 		# Sample the actual trunk in presentation-local space so that rotation
 		# does not mirror its lean and detach the fitted face from the tree.
 		xf = transform.affine_inverse() * tn.transform
