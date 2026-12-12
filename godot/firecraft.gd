@@ -52,12 +52,7 @@ func _prop(kind,pos):
 	n.set_meta("fire_kind",kind); n.set_meta("kind","fire_supply"); n.set_meta("zone",game.adventure.zone)
 	n.set_meta("state","fresh"); n.set_meta("born",game.elapsed); n.set_meta("previous",pos)
 	if kind=="box":
-		WorldZones.box(n,Vector3.ZERO,Vector3(0.16,0.055,0.22),"aa5835")
-		WorldZones.box(n,Vector3(0,0.03,0),Vector3(0.13,0.004,0.17),"efc57f")
-		WorldZones.box(n,Vector3(0,0.035,0),Vector3(0.026,0.004,0.08),"b95728")
-		for x in [-0.082,0.082]:
-			WorldZones.box(n,Vector3(x,0,0),Vector3(0.008,0.038,0.18),"3e3438")
-			for z in range(8): WorldZones.box(n,Vector3(x*1.02,0,-0.075+z*0.021),Vector3(0.008,0.039,0.003),"b28661")
+		preload("res://zone_craft/landmark.gd").goods(n)
 		tray=Node3D.new(); n.add_child(tray)
 		WorldZones.box(tray,Vector3(0,-0.02,0),Vector3(0.145,0.012,0.2),"cfa96a")
 		WorldZones.box(tray,Vector3(0,0,0.105),Vector3(0.15,0.055,0.012),"d6ac74")

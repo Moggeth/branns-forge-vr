@@ -1,6 +1,7 @@
 extends Node3D
 ## Bounded precipitation around the viewer. Physics/terrain remain owned by the
 ## planet; this module only reads biome and the existing weather mode.
+const WeatherArt = preload("res://zone_craft/weather_art.gd")
 const RAIN_COUNT := 240
 const SNOW_COUNT := 120
 
@@ -27,15 +28,7 @@ func setup(source_game, source_planet) -> void:
 	rain_process.scale_min = 0.7
 	rain_process.scale_max = 1.1
 	rain_process.color = Color(0.74, 0.85, 1.0, 0.65)
-	var streak := BoxMesh.new()
-	streak.size = Vector3(0.012, 0.22, 0.012)
-	var rain_mat := StandardMaterial3D.new()
-	rain_mat.albedo_color = Color(0.69, 0.81, 1.0, 0.54)
-	rain_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rain_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rain_mat.no_depth_test = false
-	streak.material = rain_mat
-	rain = _emitter("PlanetRain", RAIN_COUNT, 1.0, rain_process, streak)
+	rain = _emitter("PlanetRain", RAIN_COUNT, 1.0, rain_process, WeatherArt.rain())
 	snow_process = ParticleProcessMaterial.new()
 	snow_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	snow_process.emission_box_extents = Vector3(8, 0.7, 8)
@@ -47,16 +40,7 @@ func setup(source_game, source_planet) -> void:
 	snow_process.scale_min = 0.6
 	snow_process.scale_max = 1.2
 	snow_process.color = Color(0.95, 0.97, 1.0, 0.8)
-	var flake := SphereMesh.new()
-	flake.radius = 0.025
-	flake.height = 0.05
-	flake.radial_segments = 6
-	flake.rings = 3
-	var snow_mat := StandardMaterial3D.new()
-	snow_mat.albedo_color = Color(0.91, 0.95, 1.0)
-	snow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	flake.material = snow_mat
-	snow = _emitter("PlanetSnow", SNOW_COUNT, 5.0, snow_process, flake)
+	snow = _emitter("PlanetSnow", SNOW_COUNT, 5.0, snow_process, WeatherArt.snow())
 
 func _emitter(label: String, count: int, lifetime: float, process: ParticleProcessMaterial, mesh: Mesh) -> GPUParticles3D:
 	var node := GPUParticles3D.new()
