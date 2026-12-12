@@ -24,8 +24,12 @@ static func dress_mesh(mesh: Mesh) -> void:
 		match mat.resource_name:
 			"Timber_Oak", "Timber_Pine", "M_Oak_Worn":
 				apply(mat)
-				if mat.resource_name == "Timber_Pine": mat.albedo_color *= Color("fff0da")
-			"K_darkwood", "K_oak", "K_floorplank", "mat_wood", "Timber":
+				# Separate structural heartwood, sapwood and oiled furniture.
+				match mat.resource_name:
+					"Timber_Oak": mat.albedo_color *= Color("dec0a3")
+					"Timber_Pine": mat.albedo_color *= Color("ffebcc")
+					"M_Oak_Worn": mat.albedo_color *= Color("ebc6a8")
+			"K_darkwood", "K_oak", "K_floorplank", "mat_wood", "Timber", "M_Oak":
 				apply(mat, false)
 			_:
 				continue
