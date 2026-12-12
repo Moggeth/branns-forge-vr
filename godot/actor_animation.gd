@@ -1,5 +1,6 @@
 extends Node
 ## Rigid puppet rigs reuse the actual authored meshes. Gameplay owns the root.
+const Feet = preload("res://enemy_motion/creature_feet.gd")
 const Quarry = preload("res://enemy_motion/quarry_motion.gd")
 const Rat = preload("res://enemy_motion/dormouse.gd")
 const Warden = preload("res://enemy_motion/warden.gd")
@@ -154,7 +155,9 @@ func tick(delta):
 		if actor.get_meta("lab",false): continue
 		var difference=actor.global_position-rig.last
 		rig.last=actor.global_position
-		if not actor.is_visible_in_tree(): continue
+		if not actor.is_visible_in_tree():
+			rig.erase("contacts")
+			continue
 		var travelled=Vector2(difference.x,difference.z).length()
 		if game.adventure.zone=="orchard_planet":
 			var local_up:Vector3=game.local_up_at(actor.global_position) if game.has_method("local_up_at") else actor.global_basis.y.normalized()
@@ -169,7 +172,8 @@ func tick(delta):
 			rig.state=state
 			if debug_states: print("ACTOR_STATE ",rig.type," ",state)
 		var profile=PROFILES.get(rig.type,PROFILES.skeleton)
-		var gait=fposmod(rig.distance/(profile.stride*game.tuning.value("enemy.stride")),1.0)
+		var stride: float = profile.stride * maxf(0.1,game.tuning.value("enemy.stride"))
+		var gait=fposmod(rig.distance/stride,1.0)
 		var recoil=maxf(0,1-(game.elapsed-rig.hit_at)/0.3)*game.tuning.value("enemy.recoil")
 		var attacking: bool = state in ["windup", "strike", "recovery"]
 		if rig.player == null:
@@ -183,6 +187,8 @@ func tick(delta):
 			rig.move = move_toward(rig.move, float(moving), delta * 8.0)
 			var clock: float = game.elapsed + (actor.get_instance_id() % 31) * 0.17
 			sample_creature(rig, clock, gait, rig.move, action, recoil)
+			var planet = game.get("orchard_planet") if actor.get_meta("zone","") == "orchard_planet" else null
+			Feet.apply(rig,delta,moving,gait,stride,planet)
 			continue
 		if attacking: pose(actor,"attack",progress)
 		else: pose(actor,state,gait if moving else fposmod(game.elapsed*0.2+float(actor.get_instance_id()%17)/17,1))
@@ -203,6 +209,7 @@ func restore(actor):
 		home.piece=replacement
 	rig.pieces=rig.homes.map(func(h):return h.piece)
 	rig.last=actor.global_position
+	rig.erase("contacts")
 	rig.distance=0
 	rig.move=0.0
 	rig.turn=0.0

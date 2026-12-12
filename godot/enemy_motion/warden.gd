@@ -525,17 +525,7 @@ static func pose(j: Dictionary, t: float, gait: float, move: float, action: floa
 		var hip_rest: Vector3 = Vector3(s * 0.45, -0.12, 0)
 		var hip_w: Vector3 = Vector3(0, 1.44, 0) + bpos + bbas * hip_rest
 		var d: Vector3 = bbas.inverse() * (target - hip_w)
-		var rz: float = atan2(d.x, -d.y)
-		var dp: Vector3 = d.rotated(Vector3(0, 0, 1), -rz)
-		var dist: float = clampf(dp.length(), 0.3, L1 + L2 - 0.004)
-		var basea: float = atan2(dp.z, -dp.y)
-		var alpha: float = acos(clampf((L1 * L1 + dist * dist - L2 * L2) / (2.0 * L1 * dist), -1.0, 1.0))
-		var bend: float = PI - acos(clampf((L1 * L1 + L2 * L2 - dist * dist) / (2.0 * L1 * L2), -1.0, 1.0))
-		var tb: Basis = Basis(Vector3(0, 0, 1), rz) * Basis(Vector3(1, 0, 0), -(basea + alpha))
-		var kb: Basis = Basis(Vector3(1, 0, 0), bend)
-		_set_joint(j, "hip" + sd, Vector3.ZERO, tb)
-		_set_joint(j, "knee" + sd, Vector3.ZERO, kb)
-		_set_joint(j, "foot" + sd, Vector3.ZERO, (bbas * tb * kb).inverse() * Basis(Vector3(1, 0, 0), tr.x))
+		solve_leg(j,sd,d,bbas.inverse() * Basis(Vector3.RIGHT,tr.x))
 	var heat: float = clampf(0.3 + 0.25 * pres + 0.45 * exh + 0.9 * acc + 0.8 * flash + 0.3 * wu, 0.0, 2.0)
 	for key in j:
 		var n: Node3D = j[key] as Node3D
@@ -545,3 +535,17 @@ static func pose(j: Dictionary, t: float, gait: float, move: float, action: floa
 			var gi: GeometryInstance3D = c as GeometryInstance3D
 			if gi != null:
 				gi.set_instance_shader_parameter("heat", heat)
+
+
+static func solve_leg(j: Dictionary, sd: String, d: Vector3, facing: Basis):
+	var rz: float = atan2(d.x, -d.y)
+	var dp: Vector3 = d.rotated(Vector3(0, 0, 1), -rz)
+	var dist: float = clampf(dp.length(), 0.3, L1 + L2 - 0.004)
+	var basea: float = atan2(dp.z, -dp.y)
+	var alpha: float = acos(clampf((L1 * L1 + dist * dist - L2 * L2) / (2.0 * L1 * dist), -1.0, 1.0))
+	var bend: float = PI - acos(clampf((L1 * L1 + L2 * L2 - dist * dist) / (2.0 * L1 * L2), -1.0, 1.0))
+	var tb: Basis = Basis(Vector3(0, 0, 1), rz) * Basis(Vector3(1, 0, 0), -(basea + alpha))
+	var kb: Basis = Basis(Vector3(1, 0, 0), bend)
+	_set_joint(j, "hip" + sd, Vector3.ZERO, tb)
+	_set_joint(j, "knee" + sd, Vector3.ZERO, kb)
+	_set_joint(j, "foot" + sd, Vector3.ZERO, (tb * kb).inverse() * facing)
