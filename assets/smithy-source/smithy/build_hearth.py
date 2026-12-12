@@ -47,7 +47,7 @@ bark = tex_bark(); endg = tex_endgrain(); char = tex_char()
 forged = tex_metal('T_Iron_Forged', (0.085, 0.08, 0.085), (0.12, 0.06, 0.03), hammer=1.0, patina=(0.20, 0.10, 0.05))
 burn = tex_metal('T_Steel_Burnished', (0.70, 0.56, 0.42), (0.12, 0.06, 0.0), hammer=0.25)
 pol = tex_metal('T_Steel_Polished', (0.74, 0.74, 0.76), (0.05, 0.05, 0.06))
-IRONF = mat('M_Iron_Forged', forged[0], 0.48, 0.9, forged[1], 1.0)
+IRONF = mat('M_Iron_Forged', forged[0], 0.48, 0.9, forged[1], 0.24)
 BURN = mat('M_Steel_Burnished', burn[0], 0.26, 1.0, burn[1], 0.5)
 POL = mat('M_Steel_Polished', pol[0], 0.16, 1.0, pol[1], 0.25)
 BARK = mat('M_Bark_Oak', bark[0], 0.92, 0, bark[1], 1.2)
@@ -296,7 +296,8 @@ for i in range(46):
 for x, h, rr, z in ((-0.22, 0.22, 0.06, 0.38), (-0.11, 0.33, 0.08, 0.43), (0.0, 0.40, 0.09, 0.40), (0.1, 0.31, 0.08, 0.36),
                     (0.21, 0.24, 0.06, 0.43), (-0.04, 0.26, 0.06, 0.32), (0.06, 0.2, 0.05, 0.48)):
     for b, tw in ((-1, 0.2), (1, -0.16)):
-        cyl(A, rr * 0.8, h, (x + b * 0.018, 0.99 + h / 2, z), FIRE, r2=0.003, segs=8, rot=(0.06, 0, tw + R.uniform(-0.08, 0.08)), group=G, tile=h, uvoff=(0.5, 0.5))
+        cyl(A, rr * 0.8, h, (x + b * 0.018, 0.99 + h / 2, z), FIRE, r2=0.003, segs=8,
+            rot=(0.06, 0, tw + R.uniform(-0.08, 0.08)), group=G, tile=h, uvoff=(0.5, 0.5), axial_cuts=8)
 box(A, (0.68, 0.40, 0.01), (0, 1.17, 0.225), FIRE, group=G, tile=0.42, uvoff=(0.5, 0.5))
 A.build()
 fire = bpy.data.objects['Furnace_Fire']; piv = g2b((0, 0.95, 0.40))           # pivot at coal bed for script scaling

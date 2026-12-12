@@ -207,9 +207,14 @@ def box(A, size, pos, m, rot=(0, 0, 0), bev=0.012, seg=2, group=None, tile=1.0, 
 
 AX = {'y': (0, 0, 0), 'x': (0, 0, -math.pi / 2), 'z': (math.pi / 2, 0, 0)}
 def cyl(A, r, h, pos, m, axis='y', r2=None, segs=16, rot=(0, 0, 0), bev=0.0, seg=1, group=None, tile=1.0,
-        uvoff=None, sx=1.0, sz=1.0, spin=0.0):
+        uvoff=None, sx=1.0, sz=1.0, spin=0.0, axial_cuts=0):
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=segs, radius1=r, radius2=r if r2 is None else r2, depth=h)
+    if axial_cuts:
+        # The furnace shader bends each column over its height. Add samples
+        # along the sides without splitting either cap into a dense grid.
+        edges = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) > 0.5 * h]
+        bmesh.ops.subdivide_edges(bm, edges=edges, cuts=axial_cuts, use_grid_fill=True)
     cs, sn = math.cos(spin), math.sin(spin)
     for v in bm.verts:
         x, y = v.co.x * cs - v.co.y * sn, v.co.x * sn + v.co.y * cs
