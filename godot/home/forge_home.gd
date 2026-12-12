@@ -17,6 +17,33 @@ static func dress(yard: Node3D) -> void:
 	yard.add_child(life)
 	preload("res://home/home_light.gd").dress(yard)
 
+## Shared sign for the four shorter trips. Actions stay with the destinations.
+static func trail_button(yard: Node3D, row: int, action: String, caption: String) -> void:
+	var stand := yard.get_node_or_null("GardenTrails") as Node3D
+	if stand == null:
+		stand = Node3D.new()
+		stand.name = "GardenTrails"
+		stand.position = Vector3(-7.42,0,4.18)
+		stand.rotation.y = PI / 2
+		yard.add_child(stand)
+		Art.place(stand,"home/easel",Vector3.ZERO,Vector3(1.07,1.15,1.0))
+		Art.place(stand,"fixtures/furniture_plaque",Vector3(0,1.40,0.06),Vector3(1.9,1.72,0.9))
+		WorldZones.body(stand,Vector3(0,1.12,-0.04),Vector3(1.91,2.20,0.16),"solid","wood")
+		var note := WorldZones.label(stand,"Little Wing   ·   J to cycle   ·   H to perch   ·   R to pulse",Vector3(0,2.12,0.084),15)
+		note.pixel_size = 0.0025
+		note.visibility_range_end = 3.8
+	var button := Node3D.new()
+	stand.add_child(button)
+	button.name = "Trail%d" % row
+	button.position = Vector3(0,1.84-0.36*row,0.14)
+	button.set_meta("kind","button")
+	button.set_meta("action",action)
+	WorkshopScene.button_face(button,Vector3(1.71,0.26,0.075))
+	WorldZones.body(button,Vector3.ZERO,Vector3(1.71,0.29,0.10))
+	var label := WorldZones.label(button,caption,Vector3(0,0,0.064),23)
+	label.pixel_size = 0.0033
+	label.visibility_range_end = 6.2
+
 ## Keep the pins on the beams. UV2 from Blender contains each free edge's
 ## wind weight and the pennants' phase. Share one material per textile.
 static func _textiles(yard: Node3D) -> void:
@@ -76,6 +103,12 @@ static func _garden(yard: Node3D) -> void:
 			flowers.append(Transform3D(Basis(Vector3.UP,side*PI/2),point))
 	for i in 10:
 		flowers.append(Transform3D(Basis(Vector3.UP,-PI/2),Vector3(14.8+i*1.94,0,13.81)))
+	# Ground the mill in a continuous fringe of sedges outside the walkable yard.
+	for i in 15:
+		var point := Vector3(-13.4+1.37*i,0.03,16.52+0.19*sin(i*2.4))
+		flowers.append(Transform3D(Basis(Vector3.UP,PI/2+0.31*sin(i)).scaled(Vector3.ONE*1.17),point))
+	for at in [Vector3(-13,0,18),Vector3(1.8,0,21.3),Vector3(4.7,0,19.6),Vector3(8.4,0,17.9)]:
+		trees.append(Transform3D(Basis(Vector3.UP,at.x).scaled(Vector3.ONE*1.18),at))
 	Art.repeat_model(yard,"home/bower",beds)
 	Art.repeat_model(yard,"home/verge",flowers)
 	Art.repeat_model(yard,"home/orchard_tree",trees)

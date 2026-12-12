@@ -13,6 +13,7 @@ var next_status=0.0
 var current_folio := 0
 var folios := {}
 var bays := {}
+var end_walls := {}
 var ledger: Label3D
 var page_buttons: Array[Node3D] = []
 
@@ -44,6 +45,8 @@ func build_directory() -> void:
 	directory.rotation.y = -PI / 2
 	var backing := Art.place(directory, "fixtures/furniture_plaque", Vector3(0,1.52,0), Vector3(1.82,0.94,1.0))
 	backing.name = "LedgerBoard"
+	Art.place(directory, "home/easel", Vector3(0,0,-0.06))
+	WorkshopScene.collision(directory, Vector3(0,0.51,-0.12), Vector3(1.58,1.0,0.21), "wood")
 	WorkshopScene.collision(directory, backing.position, Vector3(1.82, 0.94, 0.16), "wood")
 	var title := WorkshopScene.label(directory, "THE ARMORY", Vector3(0,1.80,0.10), 35)
 	title.pixel_size = 0.0039
@@ -60,7 +63,25 @@ func build_directory() -> void:
 		caption.pixel_size = 0.0026
 		WorkshopScene.collision(button, Vector3.ZERO, Vector3(0.76,0.20,0.08))
 		page_buttons.append(button)
-	WorkshopScene.label(game.scene.rack, "ARMORY  →", Vector3(0,0.35,0.43),19).pixel_size = 0.0032
+	var direction := WorkshopScene.label(game.scene.rack, "ARMORY  →", Vector3(0,0.35,0.43),19)
+	direction.pixel_size = 0.0032
+	direction.visibility_range_end = 3.2
+
+## The rose window and its collider follow the last bay of each aisle,
+## including when old saves restore stands out of order.
+func _extend_aisle(middle: Vector3) -> void:
+	var row := roundi(middle.z)
+	if not end_walls.has(row):
+		var wall := Node3D.new()
+		wall.name = "GalleryWindow%d" % row
+		root.add_child(wall)
+		wall.rotation.y = -PI / 2
+		Art.place(wall, "home/apse")
+		WorkshopScene.collision(wall,Vector3(0,1.8,0),Vector3(5.36,3.65,0.30),"wood")
+		end_walls[row] = wall
+	var window: Node3D = end_walls[row]
+	var end := middle + Vector3.RIGHT * (Layout.BAY_SIZE * 0.5 + 0.16)
+	if end.x > window.position.x: window.position = end
 
 func ensure_bay(index: int) -> void:
 	if bays.has(index): return
@@ -69,6 +90,7 @@ func ensure_bay(index: int) -> void:
 	root.add_child(bay)
 	bay.position = Layout.bay_center(index)
 	bays[index] = bay
+	_extend_aisle(bay.position)
 	Art.place(bay, "smithy/hall_bay")
 	WorkshopScene.light(bay, Vector3(0,3.28,0), Color("ffbd78"), 0.62, 3.5)
 	# Corner posts flank the cross-aisles. The case and its collision are shared by every folio.

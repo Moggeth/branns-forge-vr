@@ -183,6 +183,7 @@ static func build(root: Node3D) -> Dictionary:
 	board.position = Vector3(-5.10,1.59,-2.82)
 	board.rotation.y = deg_to_rad(52.0)
 	root.add_child(board)
+	SmithyArt.place(board, "home/easel", Vector3(0,-1.59,-0.05), Vector3(1.18,1.30,1))
 	SmithyArt.place(board, "fixtures/furniture_plaque", Vector3(0,0,0.025), Vector3(2.12,2.32,1.25))
 	label(board,"BRANN’S LEDGER",Vector3(0,0.91,0.10),31).pixel_size = 0.0032
 	var question := label(board,"Reward ready",Vector3(0,0.69,0.10),18,Color("ffce79"))
@@ -210,6 +211,7 @@ static func build(root: Node3D) -> Dictionary:
 		collision(button,Vector3.ZERO,Vector3(0.88,0.23,0.11))
 		buttons.append(button)
 	# Physical commissioning controls are accessible by a controller ray in VR.
+	SmithyArt.place(root, "home/easel", Vector3(-6.9,0,-4.61), Vector3(1.94,1.57,1))
 	SmithyArt.place(root, "fixtures/furniture_plaque", Vector3(-6.9,1.9,-4.51), Vector3(3.4,2.7,1.7))
 	label(root,"TOOLS · POINT + TRIGGER",Vector3(-6.9,3.0,-4.39),27)
 	var tool_ids := ["apprentice_hammer","woodland_axe","quarry_pick","bomb_glove","grappling_hook","spore_lantern","crystal_resonator","ember_gauntlet"]

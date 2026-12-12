@@ -15,11 +15,6 @@ func setup(owner_game):
 	for id in game.adventure.ZONES:
 		var p=Node3D.new(); p.name="ArtDirectionDetails"; game.scene.zones[id].root.add_child(p)
 		match id:
-			"forge_yard":
-				banner(p,Vector3(-6,3,-0.1),"344d5d","⚒")
-				WorldZones.line(p,Vector3(-7.7,3.6,0),Vector3(-6.4,3.6,0),0.12,"785233")
-				WorldZones.box(p,Vector3(-7,3.05,0),Vector3(1.15,0.65,0.12),"b99161")
-				WorldZones.label(p,"⚒",Vector3(-7,3.08,0.075),50,"343e41")
 			"sandstone_quarry": cart(p,Vector3(-5,0,6),"e6bc58")
 			"enchanted_kitchen":
 				for i in range(6):

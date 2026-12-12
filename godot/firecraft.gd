@@ -30,12 +30,13 @@ func setup(g):
 	stand=Node3D.new(); game.adventure.zone_groups.forge_yard.add_child(stand); stand.position=Vector3(4.9,0,-1.25)
 	preload("res://smithy_art.gd").place(stand, "smithy/bench", Vector3.ZERO, Vector3(0.85,0.97,0.83))
 	WorldZones.body(stand,Vector3(0,0.86,0),Vector3(1.7,0.12,0.7))
-	WorldZones.box(stand,Vector3(0,1.49,-0.035),Vector3(1.82,0.6,0.05),"34443c")
-	WorldZones.label(stand,"EMBERDEW",Vector3(0,1.64,0),21)
+	preload("res://smithy_art.gd").place(stand,"home/easel",Vector3(0,0,-0.34),Vector3(0.77,0.92,0.6))
+	preload("res://smithy_art.gd").place(stand,"fixtures/furniture_plaque",Vector3(0,1.49,-0.30),Vector3(1.38,0.57,0.6))
+	WorldZones.label(stand,"EMBERDEW",Vector3(0,1.64,-0.27),21).visibility_range_end=4.4
 	var instructions="Strike match · light wick\nThrow vial · fire defeats ghosts"
 	if fluid!=null: instructions="Light wick · throw vial\nUnlit spills catch fire"
-	WorldZones.label(stand,instructions,Vector3(0,1.36,0),12)
-	WorldZones.label(stand,"Free refills · matchbox at left hip",Vector3(0,0.66,0.37),11)
+	WorldZones.label(stand,instructions,Vector3(0,1.39,-0.27),12).visibility_range_end=2.8
+	WorldZones.label(stand,"Free refills · matchbox at left hip",Vector3(0,0.73,0.37),11).visibility_range_end=2.4
 	dock=Node3D.new(); game.grips.belt.add_child(dock); dock.position=Vector3(-0.32,0,0.1)
 	WorldZones.box(dock,Vector3.ZERO,Vector3(0.16,0.08,0.22),"885a35")
 	box=_prop("box",stand.global_position+Vector3(-0.48,1,0))
