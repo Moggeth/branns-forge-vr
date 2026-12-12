@@ -76,43 +76,54 @@ def taper(n, w0, w1, p=1.0, root=0.6):
 def bez(a, b, c, t): return a*(1-t)**2 + b*2*t*(1-t) + c*t*t
 
 # ------------------------------------------------------------------ scalp hair
-def _scalp_lock(bm, path, layer, w0, w1, lift=0.0, n=14, ridges=3, on_vert=None):
+def _scalp_lock(bm, path, layer, w0, w1, lift=0.0, n=14, ridges=3, on_vert=None, flick=0.0, fat=1.0):
+    """Scalp lock: rides `lift` above the skull (swept crown volume) and, with `flick`, curls its tip
+    outward away from the head so the silhouette breaks into big tousled curved locks."""
     pts, nrm = [], []
     for i in range(n):
         t = i/(n-1); az, el = path(t); p, nn = scalp(az, el)
-        off = 0.0016 + layer*0.0026 + lift*math.sin(math.pi*min(1.0, t*1.3))   # swept volume over the crown
+        off = 0.0022 + layer*0.0042 + lift*math.sin(math.pi*min(1.0, t*1.15)) + flick*max(0.0, (t - 0.55)/0.45)**2
         pts.append(p + nn*off); nrm.append(nn)
-    thk = [0.0016 + 0.0024*(1-t)*min(1, t*8 + 0.3) for t in (i/(n-1) for i in range(n))]
-    return lock(bm, pts, nrm, taper(n, w0, w1), thk, ridges=ridges, on_vert=on_vert, M=8, v0=layer*0.37 + w0*40)
+    thk = [fat*(0.0026 + 0.0052*(1-t)*min(1, t*6 + 0.35)) for t in (i/(n-1) for i in range(n))]
+    return lock(bm, pts, nrm, taper(n, w0, w1, p=1.4), thk, ridges=ridges, ridge=0.42, on_vert=on_vert, M=10, v0=layer*0.37 + w0*40)
 
 def hair_bm(rng):
     bm = bmesh.new()
-    # crown: three overlapping layers combed back from a shaped hairline, fanning slightly at the back
-    for layer in range(3):
-        cnt = 13 - layer*2
+    # crown: four overlapping layers swept up and back from the hairline into a full, tousled pompadour;
+    # outer layers ride higher and flick their tips out so the head silhouette reads as big curved locks.
+    for layer in range(4):
+        cnt = 12 - layer*2
         for i in range(cnt):
-            s = -1 + 2*(i + 0.5*(layer % 2))/cnt; az0 = s*62
-            el0 = 47 + 9*abs(s)**1.5 - layer*1.5 + rng.uniform(-1.5, 1.5)            # widow's-peak hairline, receded temples
-            span = 150 - 25*abs(s) + rng.uniform(-8, 8)
-            def path(t, az0=az0, el0=el0, span=span, s=s):
-                # great-circle-ish sweep over the top: elevation climbs past the pole then descends behind
-                ang = el0 + span*t; az = az0*(1 + 0.6*t)
-                return (180 - az, 180 - ang) if ang > 90 else (az, ang)   # past the pole: same x side, behind
-            _scalp_lock(bm, path, layer, 0.0125 - layer*0.0012, 0.0035, lift=0.006*(2-layer)*(1-abs(s)*0.5))
-    # temples: locks swept back and down over the ears from the temple point
+            s = -1 + 2*(i + 0.5*(layer % 2))/cnt; az0 = s*64 + rng.uniform(-5, 5)
+            el0 = 44 + 10*abs(s)**1.5 - layer*2.0 + rng.uniform(-2, 2)
+            span = 135 - 30*abs(s) + rng.uniform(-12, 10)
+            ph = rng.uniform(0, 6.28); sway = rng.uniform(6, 14)
+            def path(t, az0=az0, el0=el0, span=span, ph=ph, sway=sway):
+                ang = el0 + span*t; az = az0*(1 + 0.75*t) + sway*math.sin(ph + 3.2*t)*t   # tousled S-sway
+                return (180 - az, 180 - ang) if ang > 90 else (az, ang)
+            lift = (0.010 + 0.016*(1 - abs(s)*0.45))*(0.55 + 0.15*layer)
+            _scalp_lock(bm, path, layer, 0.019 - layer*0.0018, 0.004, lift=lift,
+                        flick=0.010 + 0.012*abs(s) + rng.uniform(0, 0.006), fat=1.0 + 0.15*layer, n=16)
+    # front quiff: a few large locks rising off the forehead and rolling back (concept: swept, lifted fringe)
+    for i in range(5):
+        s = -1 + 2*i/4; az0 = s*34 + rng.uniform(-4, 4)
+        path = lambda t, az0=az0: (az0*(1 + 0.9*t), 46 + 70*t)
+        _scalp_lock(bm, path, 3, 0.017, 0.005, lift=0.030 - 0.006*abs(s), flick=0.012, fat=1.5, n=14)
     for k in (1, -1):
-        for j in range(5):
-            el0 = 38 - j*6; az0 = 66 + j*3
-            path = lambda t, el0=el0, az0=az0: (k*(az0 + 85*t), el0 - 14*t*t - 4*t)
-            _scalp_lock(bm, path, j % 2, 0.011, 0.004, lift=0.002, n=12)
-        # back/nape: locks fall down the occiput
-        for j in range(5):
-            az0 = 110 + j*15
-            path = lambda t, az0=az0: (k*(az0 + 6*t), 70 - 92*t)
-            _scalp_lock(bm, path, j % 2, 0.014, 0.005, n=12)
-        # sideburn: rooted at the temple, flowing down the cheek into the beard line
-        path = lambda t: (k*(80 - 8*t), 28 - 48*t)
-        _scalp_lock(bm, path, 0, 0.011, 0.008, n=10)
+        # temples: big locks swept back over the ears, tips flicking out and up
+        for j in range(6):
+            el0 = 40 - j*6; az0 = 62 + j*4
+            path = lambda t, el0=el0, az0=az0: (k*(az0 + 80*t), el0 - 12*t*t - 6*t + 10*max(0, t-0.7))
+            _scalp_lock(bm, path, j % 3, 0.016, 0.005, lift=0.007, n=14, flick=0.022 + 0.006*(j % 2), fat=1.3)
+        # back/nape: heavy locks falling down the occiput, curling out at the ends
+        for j in range(6):
+            az0 = 105 + j*13
+            path = lambda t, az0=az0: (k*(az0 + 8*t), 72 - 95*t)
+            _scalp_lock(bm, path, j % 3, 0.019, 0.006, lift=0.008, n=14, flick=0.018, fat=1.3)
+        # sideburns: three soft overlapping locks from the temple down the cheek into the beard
+        for j in range(3):
+            path = lambda t, j=j: (k*(78 - 7*t - 5*j), 30 - 50*t - 2*j)
+            _scalp_lock(bm, path, j, 0.016 - 0.002*j, 0.011, lift=0.003, n=12, fat=1.2)
     return bm
 
 # ------------------------------------------------------------------ beard + plaits
@@ -120,48 +131,82 @@ def plait_axis(k):
     B = G['B']; s = 'L' if k > 0 else 'R'
     surface,normal=beard_surface(0.56*k,0.94)
     a=surface-normal*0.005; b = V(B['Braid'+s+'2'][1]) + V((0.0, -0.016, 0.0))
-    full = (b - a).length; L = full - (0.045 if k > 0 else 0.035)
+    b = b + V((0.003*k, -0.055, 0.0))            # plaits hang forward and apart, clear of the bib
+    a = a + V((0.000*k, -0.015, 0.0))
+    full = (b - a).length; L = full - (0.010 if k > 0 else 0.007)
     return a, (b - a).normalized(), L
+
+def _ring(bm, c, ax, r, l, seg=24, mat=1):
+    """Broad polished bronze binding: barrel-shaped sleeve with a raised decorative bead at its waist."""
+    ax = ax.normalized(); s = ax.orthogonal().normalized(); u = ax.cross(s); rows = []
+    prof = [(0.0, 0.92), (0.12, 1.0), (0.38, 1.04), (0.45, 1.13), (0.55, 1.13), (0.62, 1.04), (0.88, 1.0), (1.0, 0.92)]
+    for f, rr in prof:
+        rows.append([bm.verts.new(c + ax*(l*(f - 0.5)) + (s*math.cos(2*math.pi*i/seg) + u*math.sin(2*math.pi*i/seg))*r*rr) for i in range(seg)])
+    fs = []
+    for A, Bv in zip(rows, rows[1:]):
+        fs += [bm.faces.new((A[i], A[(i+1) % seg], Bv[(i+1) % seg], Bv[i])) for i in range(seg)]
+    uvl = bm.loops.layers.uv.verify()
+    for f in fs:
+        f.material_index = mat; f.smooth = True
+        for lp in f.loops: lp[uvl].uv = (0.5, 0.5)
+    return fs
 
 def beard_bm(bm, rng, bands):
     for k in (1,-1):
         a, ax, L = plait_axis(k)
-        # Fine swept locks follow the same full jaw surface as the undercoat.
-        # Shorter overlapping groups turn into the plaits, leaving the lips free.
-        for i in range(22):
-            u = k*(0.02+0.96*i/21)
-            lo = rng.uniform(0.0,0.09)
-            hi = rng.uniform(0.73,1.0)
+        # Chunky rolling locks over the full jaw surface: fewer, fatter forms that read from 2 m,
+        # each S-swaying and gathering toward its plait; lips stay free (surface starts below the mouth).
+        for i in range(15):
+            u = k*(0.03+0.94*i/14)
+            lo = rng.uniform(0.0,0.08)
+            hi = rng.uniform(0.80,1.0)
             phase = rng.uniform(0,math.tau)
             pts, normals, widths, depths = [], [], [], []
-            for step in range(12):
-                f=step/11
+            for step in range(14):
+                f=step/13
                 t=lo+(hi-lo)*f
-                drift=u+0.040*math.sin(math.pi*t)*math.sin(phase+3*t)
+                drift=u*(1-0.35*t*t)+0.055*math.sin(math.pi*t)*math.sin(phase+3.5*t)
                 p,n=beard_surface(drift,t)
-                fullness=math.sin(math.pi*f)**0.65
-                pts.append(p+n*(0.0004+0.0008*fullness))
+                fullness=math.sin(math.pi*f)**0.55
+                pts.append(p+n*(0.0012+0.0030*fullness))
                 normals.append(n)
-                widths.append(0.0005+0.0043*fullness)
-                depths.append(0.0004+0.0018*fullness)
-            lock(bm,pts,normals,widths,depths,M=8,ridges=2,ridge=0.18,v0=phase)
-        # 3-strand plait, shortened, with a bound tapered end
-        r0 = 0.0145; ns = 26; side = V((1, 0, 0)); fwd = ax.cross(side).normalized()
+                widths.append(0.0012+0.0085*fullness)
+                depths.append(0.0010+0.0052*fullness)
+            lock(bm,pts,normals,widths,depths,M=10,ridges=3,ridge=0.40,v0=phase)
+        # broad cheek curls: rolling C-curl locks on the cheek mass, sweeping down and curling forward
+        for c in range(4):
+            u0 = k*(0.62 + 0.09*c); t0 = 0.10 + 0.16*c; rad = 0.20 + 0.03*c
+            pts, normals, widths, depths = [], [], [], []
+            for step in range(16):
+                f = step/15; th = math.pi*0.15 + f*math.pi*1.45
+                uu = u0 - k*rad*0.55*(1 - math.cos(th))*0.6; tt = min(0.98, t0 + rad*0.9*f + 0.05*math.sin(th))
+                p, n = beard_surface(uu, tt)
+                roll = math.sin(math.pi*f)
+                pts.append(p + n*(0.004 + 0.007*roll)); normals.append(n)
+                widths.append(0.002 + 0.008*roll**0.6); depths.append(0.0015 + 0.0055*roll**0.6)
+            lock(bm, pts, normals, widths, depths, M=10, ridges=3, ridge=0.38, v0=c*0.3)
+        # thick 3-strand woven plait in FRONT of the beard, bound by two broad bronze rings
+        r0 = .024; ns = 34; side = V((1, 0, 0)); fwd = ax.cross(side).normalized()
+        if fwd.y > 0: fwd = -fwd
         for st in range(3):
             pts, nrm = [], []
             for j in range(ns):
-                t = j/ns*0.80; ph = 2*math.pi*(t*L/0.024) + st*2*math.pi/3; r = r0*(1 - 0.35*t)
-                c = a + ax*(t*L); off = side*math.sin(ph)*r*0.55 + fwd*math.sin(2*ph)*r*0.22
-                pts.append(c + off); nrm.append((off + fwd*0.002).normalized() if off.length > 1e-6 else fwd)
-            lock(bm, pts, nrm, [r*0.52*(1 - 0.3*j/ns) for j in range(ns)], [r*0.42*(1 - 0.3*j/ns) for j in range(ns)], ridges=2, ridge=0.25, M=10)
-        # binding + tuft: copper band at 80 %, tapering tufts below it
-        cb = a + ax*(0.80*L); rb = r0*(1 - 0.35*0.8)*0.78
-        bands.append((cb, ax, rb)); bands.append((a + ax*(0.42*L), ax, r0*(1 - 0.35*0.42)*0.82))
-        for tf in range(5):
-            ang = tf*2*math.pi/5; d = side*math.cos(ang) + fwd*math.sin(ang)
-            q0 = cb - ax*0.004 + d*rb*0.35; q2 = a + ax*L + d*0.0035
-            pts = [bez(q0, cb + ax*0.008 + d*rb*0.55, q2, j/7) for j in range(8)]
-            lock(bm, pts, [d]*8, taper(8, 0.0042, 0.0012, root=1.0), [0.0018*(1 - 0.6*j/7) for j in range(8)], ridges=2, v0=tf*0.2)
+                t = j/(ns-1)*0.80; ph = 2*math.pi*(t*L/0.087) + st*2*math.pi/3; r = r0*(1 - 0.30*t)
+                cc = a + ax*(t*L); off = side*math.sin(ph)*r*0.58 + fwd*math.sin(2*ph)*r*0.30
+                pts.append(cc + off + fwd*0.003); nrm.append((off + fwd*0.004).normalized() if off.length > 1e-6 else fwd)
+            lock(bm, pts, nrm, [r0*.61*(1 - 0.25*j/ns) for j in range(ns)], [r0*.54*(1 - 0.25*j/ns) for j in range(ns)], ridges=3, ridge=0.32, M=12, v0=st*0.33)
+        # bindings: broad decorated bronze sleeves (mid + end); builder adds a rolled rim at each lip
+        for tb, ln in ((.59,.024),(.80,.014)):
+            cb = a + ax*(tb*L) + fwd*0.003; rb = r0*(1 - 0.30*tb)*1.32
+            _ring(bm, cb, ax, rb, ln)
+            bands.append((cb - ax*ln*0.5, ax, rb*0.95)); bands.append((cb + ax*ln*0.5, ax, rb*0.95))
+        # tapered flared tuft below the end ring
+        cb = a + ax*(0.80*L + 0.010) + fwd*0.003; rb = r0*0.76*0.8
+        for tf in range(7):
+            ang = tf*2*math.pi/7 + rng.uniform(-0.2, 0.2); d = side*math.cos(ang) + fwd*math.sin(ang)
+            q0 = cb - ax*0.004 + d*rb*0.45; q2 = a + ax*(L + 0.012) + d*0.004
+            pts = [bez(q0, cb + ax*0.012 + d*rb*0.95, q2, j/9) for j in range(10)]
+            lock(bm, pts, [d]*10, taper(10, 0.0058, 0.0010, root=1.0), [0.0030*(1 - 0.7*j/9) for j in range(10)], ridges=2, v0=tf*0.2)
     # centre lock mass between the plaits (tapered, shorter than the plaits)
     for i, x in enumerate((-0.012, 0.0, 0.012)):
         p0, n0 = facept(x, 1.575); tgt = V((x*0.6, -0.128, 1.468 + 0.006*abs(i-1)))
@@ -175,11 +220,11 @@ def beard_surface(u,t):
     """Exterior of the paired, full chin fans before the braids are tied."""
     a=min(1,abs(u)); k=1 if u>=0 else -1
     root_x=0.085*u
-    root_z=1.591+0.065*a**1.65
+    root_z=1.595+0.065*a**1.65
     root,_=facept(root_x,root_z)
     # A rounded fork gathers towards the two ties while the sides sweep
     # back to the jaw. This also gives the beard volume from a profile view.
-    tip=V((0.061*u,-0.133+0.067*a**2,1.454+0.083*a**2.2+0.029*math.exp(-(a/0.20)**2)))
+    tip=V((0.061*u,-0.133+0.067*a**2,1.481+.056*a**2.2+.034*math.exp(-(a/0.20)**2)))
     mid=V((0.113*u,-0.178+0.111*a**2,(root_z+tip.z)/2+0.003))
     pos=bez(root,mid,tip,t)
     n=V((u*0.92,-(1-0.64*a*a),-0.14*t)).normalized()
@@ -251,20 +296,24 @@ def moustache(fb, ROLE, mat):
     made = []
     def rec(v, t): ROLE[v] = ('mu', None); made.append(v)
     for k in (1, -1):
-        for layer in range(3):
+        # Huge sculpted sweep: full body over the upper lip (bottom edge kept >= MZ+0.008 across the central
+        # 34 mm so the open, smiling mouth stays bright), dipping past the corners then rolling UP into curls.
+        for layer in range(4):
             pts=[]; norms=[]; widths=[]; thickness=[]
-            for j in range(18):
-                t=j/17
-                x=k*(0.0012+0.051*t)
-                z=G['MZ']+0.0125+0.0029*math.sin(math.pi*t)-0.021*t*t+0.0017*layer*(1-t)
-                y=G['SK'](x,z)
-                n=V((0.4*k*t,-1,0.08)).normalized()
-                fullness=(math.sin(math.pi*t)**0.65)
-                pts.append(V((x,y,z))+n*(0.0018+0.0027*fullness+0.0003*layer))
+            for j in range(24):
+                t=j/23
+                x=k*(.001+.068*t+.0035*layer*t*t)
+                curl=max(0.0,(t-0.62)/0.38)
+                z=G['MZ']+.015+.003*math.sin(math.pi*t)-.008*min(1,t/.59)**1.9+.025*curl**1.65-.0011*layer
+                if t > 0.86: x -= k*0.020*((t-0.86)/0.14)**2           # tip rolls inward: upswept curl
+                y=G['SK'](max(-0.06,min(0.06,x)),min(z,G['MZ']+0.03))
+                n=V((0.55*k*t,-1,0.12)).normalized()
+                fullness=(math.sin(math.pi*min(1,t*1.05))**0.5)
+                pts.append(V((x,y,z))+n*(.004+.010*fullness+.0017*layer+.034*t*t))
                 norms.append(n)
-                widths.append(0.0007+(0.0055-0.001*layer)*fullness)
-                thickness.append(0.0006+0.0024*fullness)
-            lock(fb,pts,norms,widths,thickness,ridges=2,ridge=0.18,M=8,on_vert=rec,mat=mat)
+                widths.append(0.0012+(.0104-.0012*layer)*fullness)
+                thickness.append(0.0010+0.0050*fullness)
+            lock(fb,pts,norms,widths,thickness,ridges=3,ridge=0.35,M=10,on_vert=rec,mat=mat)
     for v in made: ROLE[v] = ('mu', v.co.copy())
     return made
 
@@ -272,19 +321,19 @@ def moustache(fb, ROLE, mat):
 def brows(fb, brow, mat, rng):
     for k in (1, -1):
         asym = 1.0 if k > 0 else 0.8
-        def zline(t): return 1.7075 + 0.0105*asym*math.sin(math.pi*min(1, t*1.2)) - 0.006*t - (0 if k > 0 else 0.0012)
-        # A single structured brow with an arched body and a feathered tip.
-        # Its few relief locks share the same expressive shape key as the skin.
-        specs=[(0.0,1.0,0.0,0.001,0,0.0044)]
-        for i in range(7):
-            specs.append((0.02+i*0.11,0.20+i*0.12,-0.0008,0.002,0,0.0012))
-        for t0, t1, dz, rise, _, w0 in specs:
-            n = 8; pts, nrm, ts = [], [], []
+        # Low on the brow ridge, gently angled (not an arch), heavy at the inner head and tapering out
+        # to a curled, flicked tail. asym keeps the concept's slightly cocked expression.
+        def zline(t): return 1.7040 + 0.0090*asym*math.sin(math.pi*min(1, t*1.05)) - 0.006*t + 0.002*max(0, t-0.85)/0.15 - (0 if k > 0 else 0.0010)
+        specs=[(0.0,1.0,0.0,0.0,0,.009,.0040)]
+        for i in range(9):
+            specs.append((0.01+i*0.09,0.22+i*0.10,0.0016*math.sin(i*1.7),0.0035,0,0.0034 - 0.0002*i,0.0020))
+        for t0, t1, dz, rise, _, w0, th in specs:
+            n = 10; pts, nrm, ts = [], [], []
             for j in range(n):
                 u = j/(n-1); t = t0 + (min(t1, 1.0) - t0)*u
-                x = 0.019 + 0.053*t; z = zline(t) + dz + rise*u*(1 - t)
-                p, nn = facept(k*x, z); pts.append(p + nn*0.0011); nrm.append(nn); ts.append(t)
-            lock(fb, pts, nrm, taper(n, w0, 0.00035, root=0.18), [0.0007 + 0.0005*(1 - j/(n-1)) for j in range(n)],
+                x = 0.016 + 0.058*t; z = zline(t) + dz + rise*u*u*(0.4 + t)
+                p, nn = facept(k*x, z); pts.append(p + nn*(0.0018 + 0.0012*(1 - t))); nrm.append(nn); ts.append(t)
+            lock(fb, pts, nrm, taper(n, w0, 0.0006, p=1.3, root=0.45), [th*(1.0 - 0.6*j/(n-1)) for j in range(n)],
                  ridges=2, ridge=0.5, M=8, on_vert=lambda v, u, ts=ts, n=n: brow.__setitem__(v, (k, ts[min(n-1, int(u*(n-1)+0.5))]*4)), mat=mat)
 
 # ------------------------------------------------------------------ goggles (into the gear bmesh)
@@ -303,12 +352,18 @@ def goggles(gear, tag, torus, box, cyl, hbvh):
         return best if best else (p, n)
     cups = []; lugs = []
     for k in (1, -1):
-        sp, sn = facept(0.041*k, 1.748)
-        ax = (sn + V((0.12*k, 0, 0.42))).normalized()           # pushed up on the forehead, lenses look forward-up
-        base = sp + sn*0.0015; cups.append((base, ax))
-        R = 0.0225
-        fs, _, _ = _tube(gear, base, ax, R*0.92, R, 0.019); tag(fs, 'copper')            # brass cup wall
-        tag(torus(gear, base + ax*0.019, ax, R - 0.0005, 0.0034, seg=28, rs=8), 'copper')  # rolled front rim
+        sp, sn = facept(0.038*k, 1.754)
+        ax = (sn + V((-.16*k, -.55, .08))).normalized()           # pushed up on the forehead/hair, lenses look forward-up
+        hh = outer(sp, sn)                                       # sit on top of the swept fringe, not in it
+        base = (hh[0] if hh[0] is not None else sp) + sn*0.002; cups.append((base, ax))
+        R = 0.0275                                               # big, round, characterful cups
+        fs, _, _ = _tube(gear, base, ax, R*0.90, R, 0.022); tag(fs, 'copper')            # bronze cup wall
+        tag(torus(gear, base + ax*0.022, ax, R - 0.0002, 0.0048, seg=32, rs=10), 'copper') # fat rolled front rim
+        tag(torus(gear, base + ax*0.0085, ax, R + 0.0008, 0.0022, seg=32, rs=6), 'copper') # mid bead
+        for i in range(12):                                                                 # knurled rivets around rim
+            a0 = 2*math.pi*i/12; s0 = ax.orthogonal().normalized(); u0 = ax.cross(s0)
+            q = base + ax*0.015 + (s0*math.cos(a0) + u0*math.sin(a0))*(R + 0.0012)
+            tag(cyl(gear, q, (q - base - ax*0.015).normalized(), 0.0019, 0.0016, 8), 'copper')
         fs, _, _ = _tube(gear, base + ax*0.019, -ax, R - 0.003, R - 0.004, 0.0065); tag(fs, 'copper')   # recess wall
         tag(torus(gear, base + ax*0.0128, ax, R - 0.0045, 0.0013, seg=28, rs=6), 'copper')  # lens retaining ring
         tag(cyl(gear, base + ax*0.0118, ax, R - 0.004, 0.0016, 28), 'glass')              # recessed lens
@@ -321,10 +376,10 @@ def goggles(gear, tag, torus, box, cyl, hbvh):
     # bridge: arched brass bar between the two rims, resting on the glabella skin
     (b1, a1), (b2, a2) = cups; ps = []
     for j in range(9):
-        t = j/8; p0 = b1.lerp(b2, t); x = p0.x; sp, sn = facept(x, p0.z - 0.004 + 0.003*math.sin(math.pi*t))
-        ps.append(sp + sn*0.003)
+        t = j/8; p0 = b1.lerp(b2,.33+.34*t); x = p0.x; sp, sn = facept(x, p0.z - 0.004 + 0.003*math.sin(math.pi*t))
+        ps.append(p0 + a1.lerp(a2,t)*.016 + V((0,0,.005*math.sin(math.pi*t))))
     for j in range(8):
-        tag(box(gear, (ps[j] + ps[j+1])/2, ((ps[j+1]-ps[j]).length + 0.001, 0.0035, 0.0045)), 'copper')
+        tag(box(gear, (ps[j] + ps[j+1])/2, ((ps[j+1]-ps[j]).length + 0.001, 0.0075, .0075)), 'copper')
     # head strap: leather ribbon lying on the hair from lug to lug around the back, with stitch rows
     pts, nrm = [], []
     for j in range(41):
@@ -367,11 +422,15 @@ def hair_maps(n=512, seed=81):
     strand = rng.random(n); grey = (strand > 0.94).astype(float)            # sparse grey strands
     copper = np.clip((rng.random(n) - 0.55)*2.5, 0, 1)
     tone = rng.random(n)
-    base = np.array((0.355, 0.151, 0.064))
-    col = base[None, None, :]*(0.62 + 0.75*h[..., None])
-    col = col + copper[None, :, None]*np.array((0.13, 0.045, 0.012))*(0.5 + 0.5*h[..., None])
+    grey = grey*0.0                                                           # concept: no grey, pure ginger
+    # warm saturated amber/copper; deep russet in the clump valleys, bright amber highlights on ridges,
+    # plus broad painterly light/dark bands so locks read individually from a distance
+    base = np.array((.30,.088,.033))                                      # deep saturated ginger (sRGB-washed otherwise)
+    broad = 0.5 + 0.5*np.sin(2*np.pi*3*u + rng.uniform(0, 6.28))[None, :]
+    col = base[None, None, :]*(.65 + .50*h[..., None])*(0.78 + 0.35*broad[..., None])
+    col = col + copper[None, :, None]*np.array((.145,.082,.019))*(0.4 + 0.6*h[..., None])
+    col = col + (h[..., None]**3)*np.array((0.16, 0.08, 0.015))                # amber sheen on ridges
     col = col*(0.85 + 0.3*tone[None, :, None])
-    col = col*(1 - 0.55*grey[None, :, None]) + grey[None, :, None]*np.array((0.30, 0.27, 0.24))*0.55*(0.7 + 0.3*h[..., None])
     rough = 0.70 + 0.12*(1 - h) + 0.06*grey[None, :]
     TX = G['TX']
     return np.clip(col, 0, 1), np.clip(rough, 0.45, 0.85), TX.normal_from(h, 3.0)

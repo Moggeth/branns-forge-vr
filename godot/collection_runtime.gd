@@ -161,6 +161,11 @@ func ensure_home(id:String,title:String)->Dictionary:
 	var instructions=str(preload("res://item_interactions.gd").CONTROLS.get(id,"Grip: take · Trigger: activate invention"))
 	var hint=WorkshopScene.label(stand,instructions,Vector3(0,0.30,face_z+0.01),14)
 	hint.pixel_size=0.002; hint.width=620; hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	# Keep the identifying title readable along the aisle. Instructions and
+	# return prompts belong to the stand within reach of the visitor.
+	for detail: Label3D in [status,caption,hint]:
+		detail.visibility_range_end=2.25
+		detail.visibility_range_end_margin=0.18
 	var home={"stand":stand,"item":null,"status":status,"id":id,"page":page,"slot":index,"hint":hint,"recall":button}
 	homes[id]=home
 	Layout.set_label_ranges(stand)

@@ -173,72 +173,122 @@ def build_object(name, mb, mats, box_scale, box_offset_pos_y=(0, 0), sharp_deg=4
 
 # ---------------------------------------------------------------- textures
 def hammer_textures():
+    """Deterministic hammer textures (fixed seeds). Head uses a lofted UV: u = around section
+    (0 = +Y cheek, .25 = top, .5 = -Y, .75 = bottom; corners/chamfers at .125+.25k), v = along X
+    from the poll face (x=-0.2135, v=0) to the peen tip (x=0.125, v=1)."""
     T = {}
-    # forged iron cheeks/body: 512, 1 uv = 0.5 m
-    n1 = tnoise(512, 512, 1.1, 11); n2 = tnoise(512, 512, 0.6, 12)
-    base = np.stack([0.20 + 0.10 * n1, 0.20 + 0.095 * n1, 0.21 + 0.09 * n1], 2)
-    scale = (n2 > 0.62)[..., None]
-    base = np.where(scale, base * 0.62 + np.array([0.02, 0.02, 0.03]), base)
-    base[..., 0] += 0.03 * np.clip(n1 - 0.7, 0, 1)  # faint warm oxide
-    rough = 0.52 + 0.22 * n2; met = np.full_like(rough, 0.88)
-    # restrained maker mark: stamped ring + anvil chevron + three pips (no text). Cheek +Y centre -> uv (0.37,0.17)
-    yy, xx = np.mgrid[0:512, 0:512].astype(float)
-    cy, cx = 0.17 * 512, 0.37 * 512
-    dy, dx = yy - cy, xx - cx; r = np.hypot(dx, dy)
-    ring = np.abs(r - 7.5) < 1.0
-    chevron = (np.abs(np.abs(dx) * 0.8 - (dy + 2)) < 0.9) & (np.abs(dx) < 4.5) & (dy < 3)
-    pips = np.zeros_like(r, bool)
-    for px in (-3, 0, 3):
-        pips |= np.hypot(dx - px, dy + 4.5) < 0.9
-    mark = ring | chevron | pips
-    base[mark] *= 0.45; rough[mark] = 0.85
-    T['iron'] = (mk_img('T_Iron_BC', base), mk_img('T_Iron_ORM', orm(rough, met), True))
-    # polished crowned striking face: 256, 1 uv = 0.125 m
-    n3 = tnoise(256, 256, 0.9, 21); n4 = tnoise(256, 256, 0.15, 22)
-    pit = (n4 > 0.86).astype(float)
-    swirl = tnoise(256, 256, 1.6, 23, aniso=(1.0, 6.0))  # directional polish
-    lum = 0.70 + 0.08 * swirl - 0.30 * pit
-    base = np.stack([lum, lum * 0.985, lum * 0.97], 2)
-    rough = 0.13 + 0.06 * n3 + 0.40 * pit
-    T['face'] = (mk_img('T_Face_BC', base), mk_img('T_Face_ORM', orm(rough, np.full_like(rough, 1.0)), True))
-    # ash shaft: 128 x 512, u around, v = z*1.8
-    g = tnoise(512, 128, 1.3, 31, aniso=(0.04, 1.0))
+    # ---- forged steel head: 512 (around) x 1024 (along)
+    H, W = 1024, 512
+    vv, uu = np.mgrid[0:H, 0:W].astype(float)
+    vv = (vv + 0.5) / H; uu = (uu + 0.5) / W
+    x = HEAD_X0 + vv * HEAD_LEN
+    n1 = tnoise(H, W, 1.1, 11); n2 = tnoise(H, W, 0.75, 12)
+    grain = tnoise(H, W, 1.4, 13, aniso=(1.0, 0.22))          # forging flow along the head
+    pitn = tnoise(H, W, 0.15, 14); pitc = tnoise(H, W, 1.2, 15)
+    dc = np.abs(((uu - 0.125) % 0.25) - 0.125)                  # 0 on a chamfer, .125 mid-flat
+    edge = np.exp(-(dc / 0.020) ** 2)
+    endw = np.clip((0.035 - vv) / 0.035, 0, 1) ** 1.5            # poll-face rim rubbed bright
+    peenw = np.clip((vv - 0.86) / 0.12, 0, 1) ** 1.3             # peen working edge polished
+    polish = np.clip(edge * (0.45 + 0.75 * n1) + 0.8 * endw + 0.9 * peenw, 0, 1)
+    scale = np.clip((n2 - 0.50) * 5.0 + 0.6 * (1 - edge) - 2.0 * polish, 0, 1)   # mill scale on flats
+    pits = ((pitn > 0.80) & (pitc > 0.45)).astype(float) * (1 - 0.7 * polish)
+    mid = np.stack([0.30, 0.30, 0.315], 0)[None, None] * (0.80 + 0.35 * grain)[..., None]
+    mill = np.array([0.075, 0.080, 0.095])[None, None] + 0.05 * n1[..., None]
+    bright = np.array([0.66, 0.655, 0.65])[None, None] * (0.92 + 0.12 * grain)[..., None]
+    base = mid * (1 - scale[..., None]) + mill * scale[..., None]
+    base = base * (1 - polish[..., None]) + bright * polish[..., None]
+    # faint temper colours where the ends were hardened in the fire (straw -> bronze, very subtle)
+    temper = np.exp(-((vv - 0.05) / 0.025) ** 2) + np.exp(-((vv - 0.83) / 0.03) ** 2)
+    base *= 1 + temper[..., None] * np.array([0.10, 0.0, -0.16]) * (1 - polish[..., None])
+    rust = np.array([0.22, 0.11, 0.06])
+    base = base * (1 - 0.75 * pits[..., None]) + rust * 0.4 * pits[..., None]
+    rough = 0.46 + 0.10 * grain + 0.24 * scale - 0.30 * polish + 0.35 * pits
+    met = 1.0 - 0.28 * scale - 0.45 * pits
+    # copper inlay: twin fine bands round the poll neck
+    cu = np.array([0.82, 0.43, 0.25]) * (0.88 + 0.2 * n1[..., None])
+    inl = (np.abs(x + 0.0600) < 0.0008) | (np.abs(x + 0.0565) < 0.00045)
+    # maker's mark on +Y cheek at x=0: copper-inlaid ring, stamped anvil with three sparks
+    du = ((uu + 0.5) % 1.0) - 0.5
+    zz = du / 3.29; xx = x                                         # ~metres on the cheek flat
+    r = np.hypot(xx, zz)
+    inl |= np.abs(r - 0.0088) < 0.0010
+    anvil = ((np.abs(zz - 0.0018) < 0.0011) & (xx > -0.0058) & (xx < 0.0050 - 0.6 * np.abs(zz - 0.0018)))
+    anvil |= (np.abs(xx) < 0.0016) & (zz > -0.0032) & (zz < 0.0010)
+    anvil |= (np.abs(zz + 0.0040) < 0.0009) & (np.abs(xx) < 0.0040)
+    for px in (-0.0026, 0.0, 0.0026):
+        anvil |= np.hypot(xx - px, zz - 0.0058) < 0.0007
+    base = np.where(inl[..., None], cu, base); rough = np.where(inl, 0.26 + 0.1 * n1, rough); met = np.where(inl, 1.0, met)
+    base = np.where(anvil[..., None], base * 0.32, base); rough = np.where(anvil, 0.80, rough); met = np.where(anvil, 0.7, met)
+    T['iron'] = (mk_img('T_Iron_BC', base), mk_img('T_Iron_ORM', orm(np.clip(rough, 0.05, 1), np.clip(met, 0, 1)), True))
+    # ---- polished crowned striking face: 256, box uv 1 uv = 0.125 m, face centre at uv (0, 0.84)
+    R = 256
+    fv, fu = (np.mgrid[0:R, 0:R].astype(float) + 0.5) / R
+    a = ((fu + 0.5) % 1) - 0.5; b = ((fv - 0.84 + 0.5) % 1) - 0.5
+    rr = np.hypot(a, b) / 8.0
+    n3 = tnoise(R, R, 0.9, 21); n4 = tnoise(R, R, 0.15, 22)
+    scr = tnoise(R, R, 1.6, 23, aniso=(1.0, 7.0))
+    circ = 0.5 + 0.5 * np.sin(rr * 2600 + 5 * n3)                  # circular dressing marks
+    pit = ((n4 > 0.87) & (rr > 0.008)).astype(float)
+    lum = 0.74 + 0.04 * circ + 0.04 * scr - 0.34 * pit
+    base = np.stack([lum, lum * 0.988, lum * 0.975], 2)
+    tint = np.exp(-((rr - 0.0300) / 0.0022) ** 2)[..., None] * 0.30
+    base = base * (1 - tint) + np.array([0.76, 0.55, 0.34]) * tint      # faint straw temper ring
+    rough = 0.10 + 0.05 * n3 + 0.03 * circ + 0.45 * pit
+    T['face'] = (mk_img('T_Face_BC', base), mk_img('T_Face_ORM', orm(rough, 1.0 - 0.3 * pit), True))
+    # ---- oiled ash shaft: 128 x 512, u around, v = z*1.8
+    g = tnoise(512, 128, 1.3, 31, aniso=(1.0, 0.04))
     fleck = tnoise(512, 128, 0.3, 32) > 0.9
+    ding = tnoise(512, 128, 0.25, 33) > 0.93
     vv = (np.arange(512)[:, None] + 0.5) / 512
-    grip = np.exp(-((vv - 0.15 * 1.8) / 0.09) ** 2)  # hand-polished, darkened grip zone around z=0.15
-    stripe = 0.5 + 0.5 * np.sin(g * 40.0)
-    base = np.stack([0.64 - 0.08 * stripe, 0.50 - 0.07 * stripe, 0.33 - 0.05 * stripe], 2)
-    base = base * (1 - 0.28 * grip)[..., None]
-    base[fleck] *= 0.85
-    rough = 0.62 - 0.22 * grip + 0.05 * stripe
+    grip = np.exp(-((vv - 0.15 * 1.8) / 0.10) ** 2)
+    scorch = np.clip((vv - 0.78) / 0.12, 0, 1)
+    stripe = 0.5 + 0.5 * np.sin(g * 46.0)
+    ring = (stripe > 0.86).astype(float)
+    base = np.stack([0.62 - 0.07 * stripe, 0.45 - 0.07 * stripe, 0.27 - 0.05 * stripe], 2)
+    base = base * (1 - 0.18 * ring)[..., None]
+    base = base * (1 - 0.32 * grip)[..., None] + np.array([0.06, 0.02, 0.0]) * grip[..., None]
+    base = base * (1 - 0.45 * scorch)[..., None]
+    base[fleck] *= 0.86; base[ding] *= 0.7
+    rough = 0.64 - 0.26 * grip + 0.06 * stripe + 0.1 * ring
     T['ash'] = (mk_img('T_Ash_BC', base), mk_img('T_Ash_ORM', orm(rough, np.zeros_like(rough)), True))
-    # patinated copper collar: u = 2 wraps around, v = band param
-    n5 = tnoise(256, 256, 1.0, 41); n6 = tnoise(256, 256, 0.5, 42)
+    # ---- hammered copper collar: u = 2 wraps around, v = band param
+    n5 = tnoise(256, 256, 1.0, 41); n6 = tnoise(256, 256, 0.5, 42); dim = tnoise(256, 256, 0.45, 43)
     vv, uu = np.mgrid[0:256, 0:256] / 256.0
-    cu = np.stack([0.70 + 0.1 * n5, 0.40 + 0.06 * n5, 0.24 + 0.04 * n5], 2)
-    edge = np.clip(1 - np.minimum(vv, 1 - vv) / 0.18, 0, 1)
-    pat = np.clip((n6 - 0.55) * 4 + edge * 0.8, 0, 1)[..., None] * 0.85
-    verd = np.array([0.30, 0.52, 0.43])
-    base = cu * (1 - pat) + verd * pat
+    cuc = np.stack([0.74 + 0.1 * n5, 0.39 + 0.06 * n5, 0.21 + 0.04 * n5], 2) * (0.86 + 0.24 * dim)[..., None]
+    edge = np.clip(1 - np.minimum(vv, 1 - vv) / 0.16, 0, 1)
+    pat = np.clip((n6 - 0.68) * 4 + edge * 0.45, 0, 1)[..., None] * 0.55
+    base = cuc * (1 - pat) + np.array([0.30, 0.18, 0.12]) * pat     # dark fire-oxide, little verdigris
     stitch = (np.abs(vv - 0.5) < 0.22) & (((uu * 18 + vv * 1.6) % 1.0) < 0.28)
-    base[stitch] *= 0.55
-    rough = 0.38 + 0.4 * pat[..., 0]; rough[stitch] = 0.7
-    met = 0.95 - 0.75 * pat[..., 0]
+    base[stitch] *= 0.5
+    rough = 0.30 + 0.35 * pat[..., 0] - 0.08 * dim; rough[stitch] = 0.7
+    met = 1.0 - 0.6 * pat[..., 0]
     T['cu'] = (mk_img('T_Copper_BC', base), mk_img('T_Copper_ORM', orm(rough, met), True))
+    # ---- oxblood leather wrap: spiral strap, rubbed edges
+    n7 = tnoise(256, 256, 0.9, 61); n8 = tnoise(256, 256, 0.3, 62)
+    s = (vv * 5.0 + uu) % 1.0
+    gap = s < 0.05; lip = np.clip(1 - np.abs(s - 0.12) / 0.08, 0, 1)
+    base = np.stack([0.27 + 0.06 * n7, 0.13 + 0.03 * n7, 0.065 + 0.02 * n7], 2) * (0.85 + 0.2 * n8)[..., None]
+    base = base * (1 + 0.45 * lip)[..., None]; base[gap] *= 0.35
+    rough = 0.58 + 0.12 * n8 - 0.18 * lip; rough[gap] = 0.85
+    T['lea'] = (mk_img('T_Leather_BC', base), mk_img('T_Leather_ORM', orm(rough, np.zeros_like(rough)), True))
     return T
 
 
 # ---------------------------------------------------------------- hammer
+HEAD_X0, HEAD_LEN = -0.2135, 0.3385   # poll face -> peen tip (head lofted UV v-span)
+
+
 def build_hammer():
     T = hammer_textures()
     M = [mk_mat('M_Iron', *T['iron']), mk_mat('M_Face', *T['face']),
-         mk_mat('M_Ash', *T['ash']), mk_mat('M_Copper', *T['cu'])]
-    IRON, FACE, ASH, CU = 0, 1, 2, 3
+         mk_mat('M_Ash', *T['ash']), mk_mat('M_Copper', *T['cu']), mk_mat('M_Leather', *T['lea'])]
+    IRON, FACE, ASH, CU, LEA = 0, 1, 2, 3, 4
+    hv = lambda xs: [(x - HEAD_X0) / HEAD_LEN for x in xs]
     mb = MB(); zc = HEAD_Z
     # poll: heavier, longer side (-X), slight neck toward the eye
     poll = [(-0.2135, 0.0315, 0.0315), (-0.200, 0.0335, 0.0335), (-0.150, 0.0330, 0.0330),
             (-0.075, 0.0300, 0.0310), (-0.045, 0.0315, 0.0330), (-0.030, 0.0345, 0.0355)]
-    loft(mb, [sq_ring(x, 0, zc, hy, hz, 16, 3.2) for x, hy, hz in poll], IRON, cap0=False)
+    loft(mb, [sq_ring(x, 0, zc, hy, hz, 16, 3.2) for x, hy, hz in poll], IRON, 'loft', hv([p[0] for p in poll]), cap0=False)
     # crowned striking face: exact planar centre disc at FACE_X, crown + softened chamfer edge
     rings = []
     for r, dx in ((0.0, 0.0), (0.009, 0.0), (0.016, 0.0006), (0.023, 0.0016), (0.0285, 0.0029), (0.0312, 0.0052), (0.0318, 0.0150)):
@@ -253,13 +303,12 @@ def build_hammer():
             mb.face([ids[i][j], ids[i][j2], ids[i + 1][j2], ids[i + 1][j]], None, FACE)
     # eye block / cheeks
     cheek = [(-0.037, 0.0335, 0.0340), (-0.032, 0.0365, 0.0360), (0.032, 0.0365, 0.0360), (0.037, 0.0330, 0.0345)]
-    loft(mb, [sq_ring(x, 0, zc, hy, hz, 16, 3.0) for x, hy, hz in cheek], IRON)
-    # asymmetric cross-peen (+X): edge runs across Y, worn bright tip
+    loft(mb, [sq_ring(x, 0, zc, hy, hz, 16, 3.0) for x, hy, hz in cheek], IRON, 'loft', hv([c[0] for c in cheek]))
+    # asymmetric cross-peen (+X): edge runs across Y, worn bright tip (polish lives in the head texture)
     peen = [(0.030, 0.0320, 0.0330), (0.060, 0.0300, 0.0240), (0.090, 0.0290, 0.0150),
             (0.112, 0.0285, 0.0075), (0.1215, 0.0270, 0.0040), (0.125, 0.0235, 0.0012)]
-    loft(mb, [sq_ring(x, 0, zc, hy, hz, 16, 3.4) for x, hy, hz in peen], IRON,
-         cap0=False, matfn=lambda i, j: FACE if i >= 3 else IRON)
-    # ash shaft along +Z: oval section, gentle grip swell at z~0.15, waist under head, through the eye
+    loft(mb, [sq_ring(x, 0, zc, hy, hz, 16, 3.4) for x, hy, hz in peen], IRON, 'loft', hv([p[0] for p in peen]), cap0=False)
+    # ash shaft along +Z: oval section, gentle grip swell at z~0.15, waist under head, through the eye (geometry unchanged)
     st = [(-0.004, 1.10), (0.006, 1.16), (0.030, 1.02), (0.090, 1.06), (0.150, 1.08), (0.230, 1.00),
           (0.330, 0.88), (0.400, 0.86), (0.440, 0.98), (0.5145, 0.98), (0.517, 0.92)]
     n = 14
@@ -270,15 +319,20 @@ def build_hammer():
     for (x0, x1, y0, y1, mat) in ((-0.016, 0.016, -wy, wy, ASH), (-0.004, 0.004, -0.004, 0.004, IRON)):
         bx = [[(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)] for z in (wz0, wz1 - (0.0002 if mat == IRON else 0))]
         loft(mb, bx, mat)
-    # patinated copper collar with raised stitched bead rings below the head
-    cz = [(0.398, 0.95), (0.401, 1.06), (0.405, 1.06), (0.407, 1.02), (0.424, 1.02), (0.426, 1.06), (0.430, 1.06), (0.433, 1.00)]
+
     def shaft_s(z):
         zs, ss = zip(*st); return float(np.interp(z, zs, ss))
+    # oxblood leather throat wrap above the hand (z 0.334-0.396, entirely above the 32 cm grip limit)
+    lz = [(0.3340, 1.004), (0.3365, 1.045), (0.3400, 1.058), (0.3900, 1.058), (0.3935, 1.045), (0.3960, 1.004)]
+    lea = [[(0.0165 * shaft_s(z) * f * math.cos(2 * math.pi * k / n), 0.0125 * shaft_s(z) * f * math.sin(2 * math.pi * k / n), z) for k in range(n)] for z, f in lz]
+    loft(mb, lea, LEA, 'loft', [(z - 0.334) / 0.062 for z, _ in lz], 1.0, cap0=False, cap1=False)
+    # hammered copper collar with raised stitched bead rings below the head
+    cz = [(0.398, 0.95), (0.401, 1.06), (0.405, 1.06), (0.407, 1.02), (0.424, 1.02), (0.426, 1.06), (0.430, 1.06), (0.433, 1.00)]
     col = [[(0.0165 * shaft_s(z) * f * math.cos(2 * math.pi * k / n), 0.0125 * shaft_s(z) * f * math.sin(2 * math.pi * k / n), z) for k in range(n)] for z, f in cz]
     loft(mb, col, CU, 'loft', [(z - 0.398) / 0.035 for z, _ in cz], 2.0)
     # clamp safety: nothing may pass the strike plane
     mb.v = [(max(x, FACE_X), y, z) for x, y, z in mb.v]
-    ob = build_object('HammerMesh', mb, M, {IRON: 2.0, FACE: 8.0, ASH: 2.0, CU: 2.0}, (0.37, 0.21), 38)
+    ob = build_object('HammerMesh', mb, M, {IRON: 2.0, FACE: 8.0, ASH: 2.0, CU: 2.0, LEA: 2.0}, (0.37, 0.21), 38)
     root = bpy.data.objects.new('Hammer', None)
     bpy.context.scene.collection.objects.link(root)
     ob.parent = root
@@ -352,10 +406,82 @@ def build_workpiece():
         if x > 0.03:
             k = (x - 0.03) / (X1 - 0.03)
             kv.co = Vector((0.03 + (x - 0.03) * 1.25, y * (1 - 0.12 * k), BOT + (z - BOT) * (1 - 0.22 * k)))
+    # optional morph: Struck (subtle upset around the blow: shoulders spread, rim settles; patch + underside fixed)
+    sk2 = ob.shape_key_add(name='Struck')
+    for v, kv in zip(me.vertices, sk2.data):
+        x, y, z = v.co
+        if abs(x) <= 0.03 and abs(y) <= 0.03 and abs(z - TOP) < 1e-7:
+            continue
+        g = math.exp(-(x / 0.06) ** 2)
+        lift = (z - BOT) / (TOP - BOT)
+        kv.co = Vector((x, y * (1 + 0.05 * g * lift), z - 0.0012 * g * max(lift - 0.6, 0) / 0.4))
     return ob
 
 
 def make_hot_material():
+    """Painterly forge heat: white-gold heart -> orange -> cherry -> dull red, temper-oxide root,
+    glowing fresh hammer facets with dark scale-ridged boundaries, dark flake oxide + normal map."""
+    R = 512
+    v, u = np.mgrid[0:R, 0:R] / R + 0.5 / R
+    x = X0 + v * (X1 - X0)
+    Y = np.zeros_like(u); Z = np.zeros_like(u); NY = np.zeros_like(u); NZ = np.zeros_like(u)
+    for r in range(R):
+        Y[r], Z[r], NY[r], NZ[r] = wp_point(x[r, 0], u[r])
+    dtop, rtop = dish(x, Y, TOP_SEEDS)
+    ds, rs = dish(x, Z, SIDE_SEEDS)
+    top = np.clip(NZ, 0, 1); sidew = np.clip(np.abs(NY), 0, 1)
+    ridge = np.clip(1 - rtop / 0.00035, 0, 1) * (dtop < 0.0009) * top
+    ridge = np.maximum(ridge, np.clip(1 - rs / 0.00035, 0, 1) * (ds < 0.0007) * sidew * 0.8)
+    facet = np.clip(dtop / 0.0012, 0, 1) * top + np.clip(ds / 0.0009, 0, 1) * sidew  # fresh blow marks
+    corner = np.clip(1 - np.maximum(np.abs(NY), np.abs(NZ)) * 1.25 + 0.25, 0, 1) * 1.6
+    nA = tnoise(R, R, 1.0, 51); nB = tnoise(R, R, 0.7, 52); nC = tnoise(R, R, 0.35, 54)
+    flow = tnoise(R, R, 1.3, 55, aniso=(6.0, 1.0))  # drawn-grain streaks along the bar
+    heat = 0.30 + 0.62 * np.exp(-(x / 0.095) ** 2) + 0.16 * np.clip((x - 0.05) / 0.11, 0, 1)
+    heat += 0.08 * (nA - 0.5) + 0.05 * (flow - 0.5) - 0.30 * corner - 0.30 * ridge
+    heat += 0.16 * facet * np.clip(heat, 0, 1)
+    heat -= 0.20 * np.clip(-NZ, 0, 1) + 0.30 * np.clip((-x - 0.07) / 0.09, 0, 1)
+    rr = np.hypot(x, Y)
+    heat = np.maximum(heat, 0.97 * np.exp(-(rr / 0.036) ** 4) * (NZ > 0.5))
+    patch = (rr < 0.028) & (NZ > 0.9)
+    heat = np.clip(heat, 0, 1)
+    # dark oxide: thin flake skin where cooler, on edges/ridges; knocked off on struck facets + patch
+    sk = nB + 0.4 * corner + 0.4 * ridge + 0.35 * np.clip((-x - 0.05) / 0.1, 0, 1) - 0.65 * heat - 0.25 * facet
+    scale = (sk > 0.36) & ~patch
+    flake_edge = scale & ~((sk - 0.04) > 0.36)
+    crack = (np.abs(tnoise(R, R, 1.25, 53) - 0.5) < 0.014) & scale
+    e_heat = np.where(scale, heat * 0.30, heat)
+    e_heat = np.where(crack | flake_edge, np.minimum(heat * 1.05 + 0.12, 1), e_heat)
+    # vivid blackbody ramp, capped at warm gold so bloom never bleaches the bar
+    ramp_t = [0.0, 0.28, 0.45, 0.62, 0.78, 0.90, 1.0]
+    ramp_c = np.array([[0, 0, 0], [0.0, 0.0, 0.0], [0.24, 0.012, 0.0], [0.70, 0.07, 0.005],
+                       [1.0, 0.25, 0.02], [1.0, 0.50, 0.08], [1.0, 0.72, 0.30]])
+    emis = np.stack([np.interp(e_heat, ramp_t, ramp_c[:, k]) for k in range(3)], 2)
+    emis *= (0.92 + 0.16 * nC)[..., None]
+    # base: heat-tinted steel; cool root picks up straw / bronze / peacock temper oxide bands
+    base_hot = np.stack([0.30 + 0.30 * heat, 0.12 + 0.08 * heat, 0.07 + 0.03 * heat], 2)
+    root = np.clip((-x - 0.075) / 0.07, 0, 1)
+    tb = np.clip(root + 0.15 * (nA - 0.5), 0, 1)
+    temper = np.stack([np.interp(tb, [0, .3, .55, .8, 1], c) for c in
+                       ([0.30, 0.55, 0.42, 0.22, 0.20], [0.12, 0.40, 0.22, 0.20, 0.24], [0.07, 0.16, 0.20, 0.38, 0.40])], 2)
+    base_hot = base_hot * (1 - 0.8 * root[..., None]) + temper * 0.8 * root[..., None]
+    base_scale = np.stack([0.075 + 0.05 * nA] * 3, 2) * np.array([0.95, 0.96, 1.10])
+    base = np.where(scale[..., None], base_scale, base_hot)
+    rough = np.where(scale, 0.62 + 0.25 * nB, 0.36 + 0.10 * nA + 0.08 * ridge - 0.08 * facet)
+    met = np.where(scale, 0.55, 0.80)
+    # normal map: scale flakes stand proud, facets dimple, grain streaks
+    hgt = 0.6 * scale + 0.15 * flow - 0.25 * facet + 0.1 * nC
+    gy, gx = np.gradient(hgt)
+    nrm = np.stack([-gx * 6, -gy * 6, np.ones_like(hgt)], 2)
+    nrm /= np.linalg.norm(nrm, axis=2, keepdims=True)
+    m = mk_mat('HotSteel', mk_img('T_HotSteel_BC', base), mk_img('T_HotSteel_ORM', orm(rough, met), True),
+               mk_img('T_HotSteel_E', emis), 2.6)
+    nt = m.node_tree; tn = nt.nodes.new('ShaderNodeTexImage'); tn.image = mk_img('T_HotSteel_N', nrm * 0.5 + 0.5, True)
+    nm = nt.nodes.new('ShaderNodeNormalMap'); nm.inputs['Strength'].default_value = 0.7
+    nt.links.new(tn.outputs['Color'], nm.inputs['Color']); nt.links.new(nm.outputs['Normal'], nt.nodes['Principled BSDF'].inputs['Normal'])
+    return m
+
+
+def make_hot_material_v1():
     R = 256
     v, u = np.mgrid[0:R, 0:R] / R + 0.5 / R
     x = X0 + v * (X1 - X0)
@@ -511,13 +637,15 @@ def render_sheet():
 
 def main():
     os.makedirs(os.path.join(OUT, '_tmp'), exist_ok=True)
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    root, hm = build_hammer()
-    export([root, hm] + list(root.children), os.path.join(OUT, 'hammer.glb'))
+    hp = os.path.join(OUT, 'hammer.glb')
+    if os.environ.get('SMITH_SKIP_HAMMER') != '1' or not os.path.exists(hp):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        root, hm = build_hammer()
+        export([root, hm] + list(root.children), hp)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     wp = build_workpiece()
     export([wp], os.path.join(OUT, 'workpiece.glb'))
-    rep = [validate(os.path.join(OUT, 'hammer.glb'), 'hammer'), validate(os.path.join(OUT, 'workpiece.glb'), 'wp')]
+    rep = [validate(hp, 'hammer'), validate(os.path.join(OUT, 'workpiece.glb'), 'wp')]
     with open(os.path.join(OUT, 'validation.json'), 'w') as fh:
         json.dump(rep, fh, indent=1)
     print('VALIDATION', json.dumps(rep, indent=1))

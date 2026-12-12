@@ -4,6 +4,7 @@ blender -b --factory-startup --python-exit-code 1 --python verify_station.py
 """
 import json
 from pathlib import Path
+import sys
 
 import bpy
 from mathutils import Vector
@@ -72,6 +73,64 @@ def opening_is_clear():
     return len(faces)
 
 
+def closed_gate():
+    """An exterior light leak puts a sky-coloured line through Brann's face."""
+    vertices, faces = world_geometry(load_model("fixtures/foundry_door.glb"))
+    tree = BVHTree.FromPolygons(vertices, faces, all_triangles=True)
+    tested = 0
+    # Include the meeting seam, both jambs and the gap under the lintel.
+    for x in (-1.51, -1.46, -0.8, -0.009, 0.0, 0.009, 0.8, 1.46, 1.51):
+        for z in (0.04, 0.79, 1.25, 1.63, 2.1, 2.78, 2.83, 2.9):
+            hit, _, _, _ = tree.ray_cast(Vector((x, -0.4, z)), Vector((0, 1, 0)), 0.8)
+            assert hit is not None, f"Gap in closed door at {x}, {z}"
+            tested += 1
+    return tested
+
+
+def hall_opening():
+    # The main hall used to leave a solid horizontal timber across Brann's
+    # backdrop even after the moving gate disappeared. Cast through the actual
+    # rear wall, accounting for Blender Y = -Godot Z.
+    vertices, faces = world_geometry(load_model("grounds/main_hall.glb"))
+    tree = BVHTree.FromPolygons(vertices, faces, all_triangles=True)
+    for x in (-1.25, -0.7, 0.0, 0.7, 1.25):
+        for i in range(1, 57):
+            z = i * 0.05
+            hit, _, _, _ = tree.ray_cast(Vector((x, 7.0, z)), Vector((0, 1, 0)), 1.3)
+            assert hit is None, f"Hall blocks open gate at {hit}"
+    # Check that the physical chimney meets the crown of the furnace.
+    flue, _, _, _ = tree.ray_cast(Vector((-3.1, 4.73, 1.84)), Vector((0, 0, 1)), 2.0)
+    assert flue is not None, "Missing masonry above the hearth"
+    vertices, _ = world_geometry(load_model("smithy/furnace.glb"))
+    overlap = max(v.z for v in vertices) - flue.z
+    assert 0 <= overlap <= 0.02, f"Furnace collar misses the hall socket by {overlap} m"
+    return round(1000 * overlap, 3)
+
+
+def working_stack():
+    # CONTACT.x is -0.43 m, anvil.x is -0.35 m. Check the actual supporting
+    # steel rather than trusting its collision box or the model's bounding box.
+    patch = [(x, y) for x in (-0.08, -0.04, 0.0, 0.07, 0.11) for y in (-0.009, 0.0, 0.009)]
+    support = [Vector((x - 0.08, y, 1.22)) for x, y in patch]
+    anvil_error = contact_plane(load_model("smithy/anvil.glb"), support, Vector((0, 0, -1)))
+    bottom = [Vector((x, y, -0.035)) for x, y in patch]
+    workpiece = load_model("fixtures/workpiece.glb")
+    keys = next(obj.data.shape_keys.key_blocks for obj in workpiece if obj.data.shape_keys)
+    seat_error = 0.0
+    strike_error = 0.0
+    top = [Vector((x, y, 0.035)) for x in (-0.008, 0, 0.008) for y in (-0.008, 0, 0.008)]
+    for phase in (0.0, 0.25, 0.5, 0.75, 1.0):
+        keys["Drawn"].value = phase
+        for impact in (0.0, 1.0):
+            keys["Struck"].value = impact
+            seat_error = max(seat_error, contact_plane(workpiece, bottom, Vector((0, 0, 1))))
+            strike_error = max(strike_error, contact_plane(workpiece, top, Vector((0, 0, -1))))
+            vertices, _ = world_geometry(workpiece)
+            assert min(v.z for v in vertices) >= -0.0351, f"Billet enters the anvil at {phase}"
+    return {"anvil_support_error_mm": anvil_error, "billet_underside_error_mm": seat_error,
+            "combined_morph_error_mm": strike_error}
+
+
 def verify_face():
     names = ("MouthOpen", "MouthWide", "MouthRound", "MouthTeeth", "TongueTip", "LipPress")
     furthest = dict.fromkeys(names, 0.0)
@@ -127,11 +186,16 @@ if __name__ == "__main__":
     tip_advance = max(v.x for v in after) - max(v.x for v in before)
     assert tip_advance > 0.01, "Drawn should advance the worked tip"
     drawn_error = contact_plane(workpiece, billet_points, Vector((0, 0, -1)))
-    print("SMITHY_ART_CHECK", json.dumps({
+    report = {
         "poll_patch_error_mm": poll_error,
         "billet_patch_error_mm": billet_error,
         "drawn_patch_error_mm": drawn_error,
         "tip_advance_mm": round(1000 * tip_advance, 2),
         "arch_triangles_clearing_door": opening_is_clear(),
-        "mouth_deformation_mm": verify_face(),
-    }))
+        "closed_door_probes": closed_gate(),
+        "flue_seating_mm": hall_opening(),
+        **working_stack(),
+    }
+    if "--station-only" not in sys.argv:
+        report["mouth_deformation_mm"] = verify_face()
+    print("SMITHY_ART_CHECK", json.dumps(report))

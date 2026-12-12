@@ -2,7 +2,8 @@ extends Node3D
 ## Brann's imported body poses and runtime face use independent animation channels.
 
 const MODEL_PATH := "res://assets/smithy/brann/brann.glb"
-const FACE_CHANNELS: Array[StringName] = [&"BlinkL", &"BlinkR", &"MouthOpen", &"MouthWide", &"MouthRound", &"MouthTeeth", &"TongueTip", &"LipPress", &"BrowLift"]
+const FACE_CHANNELS: Array[StringName] = [&"BlinkL", &"BlinkR", &"MouthOpen", &"MouthWide", &"MouthRound", &"MouthTeeth", &"TongueTip", &"LipPress", &"BrowLift",
+	&"SmileL", &"SmileR", &"QuestionL", &"QuestionR", &"FocusL", &"FocusR", &"CheekL", &"CheekR", &"HingeCorrection", &"HoldTongs"]
 const LOOPING: Array[StringName] = [&"Idle", &"Listen", &"Talk"]
 const STRIKE_PHASE := 0.72
 
@@ -12,6 +13,16 @@ var rune: MeshInstance3D
 var rune_material: StandardMaterial3D
 var clips: Dictionary[StringName, StringName] = {}
 var channels: Dictionary[StringName, Array] = {}
+var _jaw := -1
+var _left_hand := -1
+var _welcome := 0.0
+var _pride := 0.0
+var _attention := 0.0
+var _accent := 0.0
+var _accent_ready := false
+var _word_time := 0.0
+var _glance := 0.0
+var _forearm := -1
 var head_bone := -1
 var eye_bones: Array[int] = []
 var face_bone := -1
@@ -34,6 +45,8 @@ var _was_presenting := false
 var _before_aim: Dictionary[int, Quaternion] = {}
 var _aim_axes: Dictionary[int, Basis] = {}
 var _forge_entry: Array[Transform3D] = []
+var _ready_pose: Array[Transform3D] = []
+var _grip := 0.0
 
 
 func _ready() -> void:
@@ -58,11 +71,14 @@ func _ready() -> void:
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 
 	head_bone = skeleton.find_bone("Head")
+	_jaw = skeleton.find_bone("Jaw")
+	_left_hand = skeleton.find_bone("TongSocket")
+	_forearm = skeleton.find_bone("ForearmL")
 	for name in ["EyeL", "EyeR"]:
 		var index := skeleton.find_bone(name)
 		if index >= 0: eye_bones.append(index)
 	var character_axes := skeleton.global_basis.inverse() * global_basis
-	for bone: int in [head_bone] + eye_bones:
+	for bone: int in [head_bone, _jaw, _forearm] + eye_bones:
 		if bone >= 0:
 			_aim_axes[bone] = skeleton.get_bone_global_rest(bone).basis.inverse() * character_axes
 	face_bone = skeleton.find_bone("HammerFace")
@@ -123,7 +139,9 @@ func tick(delta: float, looking_at: Vector3, engaged: bool, responding: bool, sp
 	delta = maxf(delta, 0.0)
 	_clock += delta
 	var arrived := engaged and not _was_engaged
-	if arrived and not forging: _greeting_lift = 1.0
+	if arrived and not forging:
+		_greeting_lift = 1.0
+		_welcome = 0.0
 	_was_engaged = engaged
 	if not presenting: _was_presenting = false
 
@@ -132,6 +150,8 @@ func tick(delta: float, looking_at: Vector3, engaged: bool, responding: bool, sp
 		_was_presenting = presenting
 		_clear_look()
 		var priority := &"Present" if reveal and clips.has(&"Present") else (&"Greet" if arrived and clips.has(&"Greet") else &"")
+		if responding and engaged and pose in [&"Inspect", &"Greet"] and not reveal:
+			priority = &"Talk"
 		if priority != &"":
 			_change_pose(priority, 0.18)
 		elif not (pose in [&"Greet", &"Inspect", &"Present"] and player.is_playing()):
@@ -142,18 +162,33 @@ func tick(delta: float, looking_at: Vector3, engaged: bool, responding: bool, sp
 				_inspect_at = _clock + 17.0 + 5.0 * sin(_clock)
 				next = &"Inspect"
 			if pose != next or not player.is_playing(): _change_pose(next, 0.22)
-		player.advance(delta)
+		if pose != &"Talk":
+			_accent_ready = true
+			_word_time = 0.0
+		else:
+			_word_time += delta
+			if _accent_ready and _word_time > 0.14 and ((mouth.size()==5 and mouth[0]>0.5) or (mouth.is_empty() and speaking_level>0.62)):
+				_accent = 1.0
+				_accent_ready = false
+		# An emphatic syllable gets a wrist/forearm lift once per reply.
+		# Hold the resting last beat instead of starting another gesture.
+		if pose != &"Talk" or _word_time < player.current_animation_length - delta:
+			player.advance(delta)
+		_aim(_forearm, 0.0, -0.15*_accent)
+		_accent *= exp(-delta*4.8)
 
 		var direction := to_local(looking_at) - Vector3(0,1.62,0)
 		var want_yaw := clampf(atan2(direction.x,direction.z), -0.68, 0.68) if engaged else 0.0
 		var want_pitch := clampf(-atan2(direction.y,Vector2(direction.x,direction.z).length()), -0.25, 0.25) if engaged else 0.0
+		want_yaw = lerpf(want_yaw,-0.37,_glance)
+		want_pitch = lerpf(want_pitch,0.33,_glance)
 		# The eyes acquire a visitor first. The head then carries the sustained turn,
 		# allowing the eyes to settle toward the centre of their sockets.
 		_eye_focus = _eye_focus.lerp(Vector2(want_yaw,want_pitch),1.0-exp(-delta*25.0))
 		var face_blend := 1.0 - exp(-delta * 4.8)
 		gaze_yaw = lerpf(gaze_yaw, want_yaw, face_blend)
 		gaze_pitch = lerpf(gaze_pitch, want_pitch, face_blend)
-		_aim(head_bone, gaze_yaw * 0.82, gaze_pitch * 0.76)
+		_aim(head_bone, gaze_yaw * 0.82, gaze_pitch * 0.76 + .048*_accent)
 		var offset := _eye_focus - Vector2(gaze_yaw*0.82, gaze_pitch*0.76)
 		for eye in eye_bones:
 			_aim(eye, clampf(offset.x,-0.24,0.24), clampf(offset.y,-0.15,0.15))
@@ -195,9 +230,40 @@ func _update_face(delta: float, engaged: bool, speaking_level: float, mouth: Arr
 		brow_target = 0.11 + 0.44*_greeting_lift + 0.23*mouth_open
 	_brow = lerpf(_brow,brow_target,1.0-exp(-delta*(11.0 if brow_target>_brow else 4.4)))
 	_set_face(&"BrowLift", _brow)
+	_welcome = move_toward(_welcome, 1.0 if engaged and not forging else 0.0,delta*2.7)
+	_pride = move_toward(_pride,1.0 if pose==&"Present" else 0.0,delta*3.7)
+	_attention = move_toward(_attention,1.0 if forging or pose==&"Inspect" else 0.0,delta*5.0)
+	var greeting := float(pose==&"Greet")
+	var questioning := float(pose==&"Listen")
+	var joy := clampf(.08 + _welcome*(.29+.65*greeting) + .59*_pride + .19*_accent - _attention,0.0,1.0)
+	# Do not leak a smiling vowel into an M/B/P, fricative or pause.
+	var ease_off := 1.0 - maxf(float(face[4]),maxf(float(face[2]),-float(face[1])))
+	var smile := joy * ease_off * (0.34*mouth_open if pose==&"Talk" else 1.0)
+	_set_face(&"SmileL", smile)
+	_set_face(&"SmileR", smile*(.59+.27*greeting))
+	_set_face(&"QuestionL", _welcome*(.49*questioning+.80*_greeting_lift+.36*_pride))
+	_set_face(&"QuestionR", _welcome*(.24*greeting+.24*_accent))
+	_set_face(&"CheekL", joy*.91)
+	_set_face(&"CheekR", joy*.73)
+	_set_face(&"FocusL", _attention*(1.0-blink_l))
+	_set_face(&"FocusR", _attention*.82*(1.0-blink_r))
+	var hinge := clampf(mouth_open+.28*smile,0.0,1.0)*(1.0-float(face[4]))
+	_set_face(&"HingeCorrection",hinge)
+	if not forging:
+		_aim(_jaw,0.0,.047*hinge)
+		_grip = maxf(0.0,_grip-delta*5.5)
+		_set_face(&"HoldTongs",_grip)
 
 
-func pose_forge(phase: float) -> void:
+func look_to_work(amount: float) -> void:
+	_glance = clampf(amount,0.0,1.0)
+
+
+func tong_grip() -> Vector3:
+	return skeleton.to_global(skeleton.get_bone_global_pose(_left_hand).origin)
+
+
+func pose_forge(phase: float, lift := 1.0) -> void:
 	if skeleton == null or player == null or not clips.has(&"Forge"): return
 	_clear_look()
 	if pose != &"Forge":
@@ -208,7 +274,17 @@ func pose_forge(phase: float) -> void:
 		_change_pose(&"Forge", 0.0)
 	forging = true
 	var animation := player.get_animation(clips[&"Forge"])
+	if _ready_pose.is_empty():
+		player.seek(0.0,true,true)
+		for bone in skeleton.get_bone_count():
+			_ready_pose.append(skeleton.get_bone_pose(bone))
 	player.seek(animation.length * clampf(phase,0.0,1.0), true, true)
+	if phase<STRIKE_PHASE and lift<1.0:
+		var amount := (1.0-lift)*pow(sin(PI*phase/STRIKE_PHASE),2)
+		for bone in skeleton.get_bone_count():
+			skeleton.set_bone_pose(bone,skeleton.get_bone_pose(bone).interpolate_with(_ready_pose[bone],amount))
+	_grip = smoothstep(.0,.19,phase) if not _forge_entry.is_empty() else 1.0
+	_set_face(&"HoldTongs",_grip)
 	# Fade into the first wind-up. All later cycles and the impact use the authored pose.
 	if phase >= 0.22:
 		_forge_entry.clear()
@@ -220,8 +296,13 @@ func pose_forge(phase: float) -> void:
 	skeleton.force_update_all_bone_transforms()
 
 
+func inspect_billet(amount: float) -> void:
+	_aim(head_bone, -.14*amount,.19*amount)
+
+
 func stop_forging() -> void:
 	forging = false
+	_glance = 0.0
 	_forge_entry.clear()
 
 

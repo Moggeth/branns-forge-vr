@@ -42,6 +42,12 @@ def model_groups(objects, graph):
             add("gesture hand",(rest[:,0] > 0.37) & (rest[:,2] < 0.89))
             add("head", (abs(rest[:,0]) < 0.14) & (rest[:,2] > 1.545))
             add("torso", (abs(rest[:,0]) < 0.245) & (rest[:,2] < 1.52))
+            materials = np.array([mesh.materials[t.material_index].name for t in mesh.loop_triangles])
+            add("cuff",np.char.startswith(materials,"CuffLinenCream"))
+            # The turnback and exposed arm share a stitched edge. Exclude the
+            # seam vertices themselves, which touch by construction.
+            add("forearm",(abs(rest[:,0])>.31) & (rest[:,2]<1.16) &
+                (rest[:,2]>.87) & np.char.startswith(materials,"Skin"))
         elif obj.name.startswith("BrannHair"):
             add("beard",rest[:,2] < 1.59)
         elif obj.name.startswith("BrannApron"):
@@ -51,17 +57,18 @@ def model_groups(objects, graph):
         elif obj.name.startswith("BrannGear"):
             add("goggles",rest[:,2] > 1.70)
             materials = np.array([mesh.materials[t.material_index].name for t in mesh.loop_triangles])
-            # Test exposed leather, including both waist edges. The goggle headband
-            # shares the belt material and is above this mask.
-            add("waist belt",(rest[:,2] > 0.97) & (rest[:,2] < 1.03) & np.char.startswith(materials,"GoggleBandLeather"))
+            # Test both exposed edges on the over-apron waist belt.
+            add("waist belt",(rest[:,2] > 0.97) & (rest[:,2] < 1.03) & np.char.startswith(materials,"BeltLeatherWorn"))
             add("apron harness",np.char.startswith(materials,"ApronOiledLeather"))
+            add("fittings",(rest[:,2]<1.50) & (rest[:,1]<-.12))
         elif "hammer" in obj.name.lower():
             add("hammer",all_faces)
     return groups
 
 
 PAIRS = (
-    ("waist belt","body"), ("apron harness","body"), ("apron","body"), ("apron","beard"), ("apron","hammer"),
+    ("cuff","forearm"),
+    ("beard","fittings"), ("beard","torso"), ("waist belt","body"), ("apron harness","body"), ("apron","body"), ("apron","beard"), ("apron","hammer"),
     ("face","gesture hand"), ("head","gesture hand"), ("beard","gesture hand"),
     ("goggles","gesture hand"), ("hammer","face"), ("hammer","head"),
     ("hammer","beard"), ("hammer","torso"), ("hammer","gesture hand"),
@@ -88,6 +95,8 @@ def run(args):
     objects={o for parts in groups.values() for o,_,_ in parts}
     morphs=[o.data.shape_keys.key_blocks for o in objects if o.data.shape_keys and "MouthOpen" in o.data.shape_keys.key_blocks]
     result["tracking_samples"]=0
+    snapshots = {}
+    hands = next(o.data.shape_keys.key_blocks for o in objects if o.data.shape_keys and "HoldTongs" in o.data.shape_keys.key_blocks)
     def inspect(clip,sample):
         cache = {o:positions(o,graph) for o in objects}
         meshes = {}
@@ -110,6 +119,13 @@ def run(args):
                 if name not in trees:
                     trees[name]=BVHTree.FromPolygons(*meshes[name][2:],all_triangles=True)
             overlaps=trees[a].overlap(trees[b])
+            if (a,b)==("cuff","forearm") and overlaps:
+                # The stitched ring splits into coincident vertices at the
+                # material boundary in glTF. Only exempt adjacent triangles.
+                def shared_corner(i,j):
+                    return any(math.dist(meshes[a][2][u],meshes[b][2][v])<.00001
+                               for u in meshes[a][3][i] for v in meshes[b][3][j])
+                overlaps=[(i,j) for i,j in overlaps if not shared_corner(i,j)]
             if overlaps:
                 key=a+" / "+b
                 by_clip=result["intersections"].setdefault(key,{}).setdefault(clip,{"frames":[],"max_pairs":0})
@@ -123,10 +139,17 @@ def run(args):
         arm.animation_data.action = action
         arm.animation_data.action_slot = action.slots[0]
         first,last = map(round,action.frame_range)
-        frames = sorted(set(range(first,last+1,args.stride)) | {last})
+        # Even a coarse preview must cover the split-second elbow fold
+        # before and after impact. The full strike is only 26 frames.
+        stride = 1 if clip=="Forge" else args.stride
+        frames = sorted(set(range(first,last+1,stride)) | {last})
         result["clips"][clip] = len(frames)
         for frame in frames:
             scene.frame_set(frame)
+            hands["HoldTongs"].value = float(clip=="Forge")
+            bpy.context.view_layer.update()
+            if frame in {first,last,frames[len(frames)//2]} or (clip=="Forge" and frame==18):
+                snapshots[clip,frame] = {p.name:p.matrix_basis.copy() for p in arm.pose.bones}
             inspect(clip,frame)
             result["frames"]+=1
             if clip in ("Listen","Talk","Present","Greet") and (frame-first)%12==0:
@@ -147,6 +170,24 @@ def run(args):
                 for keys in morphs:
                     for name in ("MouthOpen","MouthWide","MouthRound","LipPress","BrowLift"): keys[name].value=0
                 bpy.context.view_layer.update()
+    # Sample interpolated bone transforms at the gesture interruptions, work
+    # entry and return to the player. Identical axes to the imported clips.
+    arm.animation_data.action = None
+    result["transitions"]=0
+    def sample(clip,t):
+        frames=sorted(frame for name,frame in snapshots if name==clip)
+        return snapshots[clip,min(frames,key=lambda x:abs(x-t*frames[-1]))]
+    for a,t,b,u in [("Idle",.5,"Greet",0),("Greet",.5,"Talk",0),("Talk",.5,"Listen",0),
+                    ("Listen",.5,"Forge",0),("Forge",1,"Present",0),("Present",.5,"Idle",0)]:
+        old,new=sample(a,t),sample(b,u)
+        for step in range(1,8):
+            mix=step/8
+            for bone in arm.pose.bones:
+                bone.matrix_basis = old[bone.name].lerp(new[bone.name],mix)
+            hands["HoldTongs"].value = float(a=="Forge")*(1-mix)+float(b=="Forge")*mix
+            bpy.context.view_layer.update()
+            inspect(a+" to "+b,step)
+            result["transitions"]+=1
     args.report.write_text(json.dumps(result,indent=2))
     print("CLEARANCE_REPORT",result["frames"],[(k,list(v)) for k,v in result["intersections"].items()],flush=True)
     if result["intersections"] and not args.diagnose:

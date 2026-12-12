@@ -11,6 +11,12 @@ var queue=[]
 var billet:Node3D
 var workpiece_mesh: MeshInstance3D
 var draw_shape := -1
+var struck_shape := -1
+var tongs: Node3D
+var _beat := 0
+var _rest := 0.0
+const PERIODS := [0.83,1.08,0.79]
+const POWER := [0.79,1.18,0.68]
 var hot_steel: StandardMaterial3D
 var resting_emission := 1.0
 var strike_light := OmniLight3D.new()
@@ -42,6 +48,7 @@ func setup(owner_game):
 		if index >= 0:
 			workpiece_mesh = node
 			draw_shape = index
+			struck_shape = node.find_blend_shape_by_name(&"Struck")
 			var material := node.get_active_material(0) as StandardMaterial3D
 			if material != null and material.emission_enabled:
 				hot_steel = material.duplicate() as StandardMaterial3D
@@ -56,6 +63,12 @@ func setup(owner_game):
 	strike_light.shadow_enabled = false
 	strike_light.hide()
 	billet.add_child(strike_light)
+	tongs = preload("res://assets/smithy/brann/tongs.glb").instantiate()
+	billet.add_child(tongs)
+	# The authored prop carries its own fit gauge for studio inspection.
+	# During play the station's hot, deformable billet occupies that space.
+	var gauge := tongs.find_child("billet_hot",true,false) as Node3D
+	if gauge: gauge.hide()
 	billet.visible=false
 	progress_panel=WorkshopScene.box(parent,Vector3(-1.55,1.82,-2.87),Vector3(1.42,0.57,0.035),WorkshopScene.material("263b38"))
 	progress_label=WorkshopScene.label(parent,"",Vector3(-1.55,1.87,-2.83),21)
@@ -74,7 +87,45 @@ func setup(owner_game):
 		audio_players.append(player)
 
 func working_pose(phase: float) -> void:
-	game.scene.brann.pose_forge(phase)
+	# Compress the arc of the setting and finishing taps. Keep the first
+	# and last poses, the full driving stroke and the contact frame shared.
+	game.scene.brann.pose_forge(phase,[.68,1.0,.56][_beat%3])
+	_seat_tongs()
+
+
+func _seat_tongs() -> void:
+	if tongs==null or not billet.visible: return
+	var drawn := workpiece_mesh.get_blend_shape_value(draw_shape) if draw_shape>=0 else 0.0
+	var origin := billet.to_global(Vector3(.159+.035*drawn,-.016-.006*drawn,0))
+	var handle: Vector3 = game.scene.brann.tong_grip()-origin
+	if handle.length()<.01: return
+	var axis := Basis.looking_at(handle,Vector3.UP)
+	axis.z *= handle.length()/.80
+	tongs.global_transform = Transform3D(axis,origin)
+
+
+func begin_work() -> void:
+	strike_clock=0.0
+	_beat=0
+	_rest=0.0
+
+
+func advance_work(delta: float) -> bool:
+	# Let the steel cool after two sets of three. Brann leans in to
+	# inspect the surface before resuming with another setting tap.
+	if _rest>0.0:
+		_rest=maxf(0.0,_rest-delta)
+		working_pose(.06*sin(PI*_rest/1.24))
+		game.scene.brann.inspect_billet(sin(PI*_rest/1.24))
+		_seat_tongs()
+		return false
+	var before := float(strike_clock)
+	strike_clock+=delta/PERIODS[_beat%3]
+	var hit := sample_strike(before,strike_clock)
+	if floori(strike_clock)>_beat:
+		_beat=floori(strike_clock)
+		if _beat%6==0 and not finishing: _rest=1.24
+	return hit
 
 
 func _process(delta):
@@ -101,11 +152,8 @@ func _process(delta):
 	var message="A new creation!" if revealing else ("Finishing touches…" if finishing else progress_text(active_job))
 	if progress_label.text!=message: progress_label.text=message
 	if working:
-		if not was_working: strike_clock=0.0
-		var before=strike_clock/STRIKE_PERIOD
-		strike_clock+=delta
-		var after=strike_clock/STRIKE_PERIOD
-		sample_strike(before, after)
+		if not was_working: begin_work()
+		advance_work(delta)
 	elif was_working:
 		game.scene.brann.stop_forging()
 	was_working=working
@@ -148,15 +196,19 @@ func strike():
 		push_error("Brann's strike marker is missing from the character export.")
 		return
 	# Coprime step visits all eight timbres without immediate repetition.
-	play_sound(impacts[(strike_count*3)%impacts.size()],point,-18.0)
+	var power: float = POWER[_beat%3]
+	play_sound(impacts[(strike_count*3)%impacts.size()],point,-17.0+linear_to_db(power))
 	if billet.is_visible_in_tree():
 		if afterglow: afterglow.kill()
 		strike_light.show()
-		strike_light.light_energy = 0.72
+		strike_light.light_energy = 1.62*power
 		afterglow = strike_light.create_tween().set_parallel(true)
 		afterglow.tween_property(strike_light, "light_energy", 0.0, 0.085).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		if struck_shape>=0:
+			workpiece_mesh.set_blend_shape_value(struck_shape,minf(1.0,power))
+			afterglow.tween_method(func(v: float): workpiece_mesh.set_blend_shape_value(struck_shape,v),minf(1.0,power),0.0,.14)
 		if hot_steel != null:
-			hot_steel.emission_energy_multiplier = resting_emission * 1.65
+			hot_steel.emission_energy_multiplier = resting_emission * (1.0+.95*power)
 			afterglow.tween_property(hot_steel, "emission_energy_multiplier", resting_emission, 0.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		afterglow.chain().tween_callback(strike_light.hide)
 		game.impact_feedback.emit_contact({"target":billet, "point":point, "normal":Vector3.UP,

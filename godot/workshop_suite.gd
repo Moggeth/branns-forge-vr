@@ -69,7 +69,7 @@ func _build_table():
 	preload("res://smithy_art.gd").place(table, "smithy/bench", Vector3(0,-0.95,0), Vector3(2.3,1.06,1.90))
 	WorkshopScene.collision(table,Vector3(0,-0.44,0),Vector3(4.8,1.04,1.7))
 	preload("res://smithy_art.gd").place(table, "fixtures/furniture_plaque", Vector3(0,1.0,-0.78), Vector3(4.6,0.43,0.8))
-	labels.title=ART.text(table,"GROW THE FORGE",Vector3(0,1.1,-0.72),42)
+	labels.title=ART.text(table,"Workshop",Vector3(0,1.1,-0.72),42)
 	labels.status=ART.text(table,"Pouch → buckets → lever",Vector3(0,0.93,-0.72),25)
 	for i in range(4):
 		var x=-1.65+i*1.1
@@ -315,6 +315,8 @@ func _lever_angle(point:Vector3)->float:
 	return clampf(atan2(local.z,local.y),0,1.2)
 
 func tick(delta):
+	if is_instance_valid(table) and labels.has("status"):
+		labels.status.visible = game.camera.global_position.distance_squared_to(table.global_position)<10.24
 	if pouch_carrier!=null:
 		if not is_instance_valid(pouch_carrier):
 			pouch_carrier=null

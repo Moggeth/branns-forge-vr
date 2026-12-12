@@ -1,5 +1,19 @@
 # Brann Copperpot
 
+[Watch the current ten-second Adventure encounter](../assets/smithy-source/brann/review/first-ten-seconds.mp4)
+
+The 12 December portrait uses the original [character sheet](../assets/smithy-source/brann/brann-concept.jpg). Start at the yard entrance and walk toward the anvil. At 2.6 metres the eyes acquire the visitor before the head. The two cheeks, eyebrows, upper lids and mouth corners can respond independently. Starting a reply during the wave sends the free arm into the speaking pose. A stressed syllable triggers a single accent. The five speech controls still come from the playback clock at 200 Hz. The jaw rotates by up to 0.047 radians and a corrective shape takes that displacement back out of the lower arch. A lip press cancels the smile and jaw hinge.
+
+During a commission, a socket in the left hand anchors a fitted grip on the tongs. The jaws follow the right end of the billet as it lengthens. A setting tap, a driving stroke and a finishing tap take 0.83, 1.08 and 0.79 seconds. Each crosses the same baked contact pose at 72 percent. Two sets lead to a short inspection pause on a long job. The contact passes through the existing hot metal feedback pool and drives the Struck shape, afterglow and sound. The workpiece moves through the separate Drawn shape with job progress.
+
+### Reproduce the encounter
+
+Use the installed Adventure Godot with a GPU, `--path godot --xr-mode off --audio-driver Dummy --fixed-fps 30 --script res://brann_portrait_review.gd -- --world-builder-preview --brann-motion --brann-review-output=<absolute folder> --brann-speech-review=<aligned JSON>`. The scene is the real offline workshop fixture. The review camera and action sequence are scripted. Supply an aligned 200 Hz voice track with five values per row. The capture writes 300 numbered frames plus eight inspection angles. Mix the original take and forge recordings against the frame numbers in PORTRAIT_MOTION. The example film adds a quiet ember bed. Use `--brann-seated` for a lower 12-second take with departure, `--brann-proof` for sparse samples and `--brann-no-rim` for a lighting comparison.
+
+For a rig change run the Blender export, verify_brann.py, verify_clearance.py and verify_station.py, then Godot's smithy_checks.gd with the isolated world-builder preview. The clearance report separates authored poses, tracking extremes and interpolated transitions. It exempts only coincident seam triangles at the cuff. Run a headset pass separately to judge stereo comfort.
+
+### Earlier reference captures and tools
+
 Open **Brann’s Forge Launcher → Adventure** on desktop or in VR. Walk up to the anvil in Forge Yard. Brann turns his eyes and head toward the visitor, greets them, and settles into a listening pose. During his reply, the audio playback clock drives the lips, teeth and tongue, eyelids remain independent, and the upper body follows an authored gesture. From farther away, he shifts his weight and occasionally inspects his hammer. A working or finishing commission plays his forge cycle. Brann draws back, brings the hammer down onto the billet, and recoils after contact. The finished item still goes to its assigned stand.
 
 [Current workshop approach](../assets/smithy-source/brann/review/foundry-approach.jpg) · [Hammer contact in the game](../assets/smithy-source/brann/review/hot-strike.jpg)

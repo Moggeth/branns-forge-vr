@@ -1,6 +1,6 @@
 shader_type spatial;
 // Brann's Forge VR - portal veil surface (replacement for reference.gdshader; same uniform interface + theme + destination_view).
-// + optional storm rim lightning (storm_amount, storm_phase); storm_amount = 0 reproduces reference exactly.
+// + optional storm rim lightning (storm_amount, storm_phase) + per-destination rim motifs (themes 0-13, near tier).
 // Mesh contract (node "Veil" in every <zone_id>.glb):
 //   COLOR.r = 0 at the aperture rim, 1 at the centre (smoothstepped ring falloff)
 //   UV      = aperture-space 0..1, Godot top-left orientation (UV.y = 0 at the top of the opening)
@@ -22,9 +22,10 @@ uniform float swell_bulge = 0.16;
 uniform float release : hint_range(0.0, 1.0) = 0.0;     // exit release: 0->1 expanding ring, 1 = finished
 uniform float lod_detail : hint_range(0.0, 1.0) = 1.0;  // 1 near (noise), 0 far (analytic only)
 // --- new ---
-uniform int theme : hint_range(0, 11) = 7;
+uniform int theme : hint_range(0, 13) = 7;
 // 0 pinewood_ruins 1 sandstone_quarry 2 enchanted_kitchen 3 mushroom_glade 4 crystal_hollow 5 sky_garden
 // 6 ember_foundry 7 forge_yard 8 orchard_highlands 9 gloamfen 10 starfall_ridge 11 cloudbreak_keep
+// 12 inventors_archive (museum: brass compass, jade light) 13 bellworks (bells, gears, gold/amber)
 uniform sampler2D destination_view : source_color, filter_linear_mipmap, repeat_disable;
 uniform float view_strength : hint_range(0.0, 1.0) = 0.78;   // how clearly the destination reads at the centre
 uniform float parallax_depth : hint_range(0.0, 0.2) = 0.06;  // bounded parallax of the destination image (UV units)
@@ -128,6 +129,146 @@ vec3 storm_light(int th, float a, float d, float t, float vis) {
 	return c * vis;
 }
 
+// ---------------- destination rim motifs (near tier only; centre d > 0.55 never touched) ----------------
+float wrap_pi(float x) { return x - 6.2832 * floor((x + 3.1416) / 6.2832); }
+vec3 motif(int th, vec2 p, float r, float a, float t, float d) {
+	vec3 c = vec3(0.0);
+	float an = a / 6.2832 + 0.5;
+	float band = smoothstep(0.45, 0.04, d);
+	if (th == 0) {        // pinewood: slanted canopy sun-shafts + rising sap glints
+		float ray = smoothstep(0.6, 1.0, sin((p.x * 0.8 - p.y * 0.6) * 7.0 + sin(t * 0.21) * 0.8 + t * 0.12)) * (0.6 + 0.4 * sin(t * 0.37 + p.x * 2.0));
+		vec2 q = vec2(p.x * 7.0, p.y * 7.0 + t * 0.45);
+		float h = hash21(floor(q));
+		float g = step(0.86, h) * smoothstep(0.28, 0.0, length(fract(q) - 0.5 - vec2(sin(t + h * 30.0) * 0.18, 0.0))) * (0.6 + 0.4 * sin(t * 2.0 + h * 40.0));
+		c = (vec3(1.0, 0.82, 0.45) * ray * 0.45 + vec3(0.75, 1.0, 0.55) * g) * band;
+	} else if (th == 1) { // quarry: chisel-cut square courses stepping outward + dust drifting along the floor
+		float stp = floor(t * 0.6) + smoothstep(0.75, 1.0, fract(t * 0.6));
+		float cut = fract(max(abs(p.x) * 1.15, abs(p.y)) * 5.0 - stp * 0.25);
+		float flash = 0.6 + 0.8 * exp(-fract(t * 0.6 - 0.85) * 5.0);
+		float line = smoothstep(0.07, 0.0, abs(cut - 0.5)) * flash;
+		float dust = vnoise(vec2(p.x * 3.0 - t * 0.4, p.y * 4.0)) * smoothstep(0.2, 0.9, p.y);
+		c = vec3(1.0, 0.84, 0.6) * (line * 0.5 + dust * 0.35) * band;
+	} else if (th == 2) { // kitchen: steam ribbon curling up the sides + simmer bubbles on the sill
+		float rib = exp(-pow((d - 0.17 - 0.05 * sin(p.y * 6.0 + t * 1.6)) * 28.0, 2.0));
+		float puff = smoothstep(0.3, 0.9, 0.5 + 0.5 * sin(p.y * 5.0 + t * 1.4 + sin(a * 3.0)));
+		vec2 q = vec2(p.x * 9.0, p.y * 9.0 + t * 0.9);
+		float h = hash21(floor(q));
+		float bub = step(0.8, h) * smoothstep(0.06, 0.0, abs(length(fract(q) - 0.5) - 0.12 - 0.12 * h)) * smoothstep(0.3, 0.9, p.y);
+		c = (vec3(1.0, 0.94, 0.82) * rib * puff * 0.6 + vec3(1.0, 0.62, 0.36) * bub) * band;
+	} else if (th == 3) { // mushroom: bioluminescent caps around the rim, pulse travelling round, ring exhalations
+		float k = an * 14.0;
+		float ci = floor(k);
+		vec2 lp = vec2((fract(k) - 0.5) * 0.4, d - 0.11);
+		float pulse = pow(0.5 + 0.5 * sin(t * 1.1 - ci * 0.9), 3.0);
+		float rr = fract(t * 0.35 + hash21(vec2(ci, 3.0)));
+		float dotv = smoothstep(0.05, 0.0, length(lp)) * (0.35 + pulse);
+		float ring = exp(-pow((length(lp) - rr * 0.18) * 40.0, 2.0)) * (1.0 - rr) * pulse;
+		c = mix(vec3(0.45, 1.0, 0.85), vec3(0.8, 0.55, 1.0), step(0.5, hash21(vec2(ci, 9.0)))) * (dotv + ring * 0.7);
+	} else if (th == 4) { // crystal: prismatic radial facets with a specular glint sweeping round
+		float k = (a + t * 0.05) * 7.0 / 6.2832;
+		float fa = floor(k);
+		float fr = fract(k);
+		float edge = smoothstep(0.05, 0.0, min(fr, 1.0 - fr));
+		float glint = exp(-pow(sin((a - t * 0.9) * 0.5), 2.0) * 60.0);
+		vec3 hue = 0.55 + 0.45 * cos(6.2832 * (fa * 0.17 + vec3(0.0, 0.33, 0.67)));
+		float fill = smoothstep(0.42, 0.1, d) * (0.3 + 0.7 * hash21(vec2(fa, 1.0)));
+		c = mix(vec3(1.0), hue, 0.6) * (edge * 0.5 + glint * fill * 0.9) * band;
+	} else if (th == 5) { // sky garden: soft wind streamers peeling off the rim (two layers)
+		for (int L = 0; L < 2; L++) {
+			float fl = float(L);
+			float k = an * (5.0 - fl * 2.0) + t * (0.25 - fl * 0.08) + fl * 0.37;
+			float s = fract(k);
+			float h = hash21(vec2(floor(k), fl));
+			float dc = 0.03 + (0.16 + 0.12 * h) * s * s + 0.012 * sin(s * 9.0 + t * 2.0 + h * 6.0);
+			float w = 0.01 + 0.035 * s;
+			float taper = smoothstep(0.0, 0.2, s) * (1.0 - smoothstep(0.55, 1.0, s));
+			c += vec3(0.92, 0.97, 1.0) * exp(-pow((d - dc) / w, 2.0)) * taper * (0.75 - fl * 0.3);
+		}
+	} else if (th == 6) { // ember foundry: sparks spiralling up through kiln heat + glowing kiln mouth
+		for (int L = 0; L < 2; L++) {
+			float fl = float(L);
+			float sc = 6.0 + 2.0 * fl;
+			vec2 q = vec2(p.x * sc, p.y * sc + t * (1.8 + 0.6 * fl));
+			float h = hash21(floor(q) + fl * 17.0);
+			vec2 lp = fract(q) - 0.5;
+			lp.x += sin(t * 3.2 + h * 6.28 + q.y * 1.4) * 0.28;
+			lp *= vec2(9.0, 3.5);
+			float spark = step(0.78, h) * exp(-dot(lp, lp)) * (0.6 + 0.4 * sin(t * 9.0 + h * 50.0));
+			c += mix(vec3(1.0, 0.45, 0.1), vec3(1.0, 0.92, 0.65), h) * spark;
+		}
+		c *= band * mix(0.5, 1.0, smoothstep(-0.5, 0.8, p.y));
+		c += vec3(1.0, 0.35, 0.08) * 0.45 * smoothstep(0.3, 0.0, d) * smoothstep(0.2, 1.0, p.y) * (0.7 + 0.3 * sin(t * 1.3));
+	} else if (th == 7) { // forge yard: hammered-gold tick ring turning slowly + hearth breath
+		float k = (a + t * 0.12) * 24.0 / 6.2832;
+		float major = step(0.5, fract(floor(k) / 6.0 + 0.01)) * 0.0 + step(fract(floor(k) / 6.0), 0.01);
+		float tick = smoothstep(0.12, 0.0, abs(fract(k) - 0.5) - 0.06) * smoothstep(0.06, 0.08, d) * smoothstep(0.15 + major * 0.05, 0.13 + major * 0.05, d);
+		c = vec3(1.0, 0.8, 0.42) * (tick * (0.5 + 0.3 * sin(t * 0.8)) + 0.25 * smoothstep(0.25, 0.0, d) * (0.5 + 0.5 * sin(t * 0.9)));
+	} else if (th == 8) { // orchard: blossom petals tumbling diagonally across the rim
+		vec2 q = vec2(p.x * 5.0 + t * 0.35, p.y * 5.0 - t * 0.6);
+		float h = hash21(floor(q));
+		vec2 lp = fract(q) - 0.5 - (vec2(h, fract(h * 7.0)) - 0.5) * 0.3;
+		float ra = t * 1.5 + h * 6.0;
+		lp = mat2(vec2(cos(ra), sin(ra)), vec2(-sin(ra), cos(ra))) * lp;
+		lp.x /= 0.3 + 0.7 * abs(sin(t * 2.0 + h * 9.0));
+		float petal = step(0.72, h) * smoothstep(0.03, 0.0, length(lp * vec2(1.0, 2.3)) - 0.16);
+		c = mix(vec3(1.0, 0.74, 0.82), vec3(0.7, 0.95, 0.5), step(0.92, h)) * petal * band;
+	} else if (th == 9) { // gloamfen: three will-o-wisps gliding round the rim with tails + low mist
+		for (int i = 0; i < 3; i++) {
+			float fi = float(i);
+			float ang = t * (0.18 + 0.05 * fi) + fi * 2.1;
+			float x = wrap_pi(a - ang);
+			float dd = d - (0.16 + 0.05 * sin(t * 0.7 + fi));
+			float blink = smoothstep(0.2, 0.9, 0.5 + 0.5 * sin(t * 1.7 + fi * 2.3));
+			float head = exp(-(x * x * 40.0 + dd * dd * 300.0));
+			float tail = exp(-dd * dd * 600.0) * step(x, 0.0) * exp(x * 3.0) * 0.4;
+			c += vec3(0.55, 1.0, 0.75) * (head + tail) * blink;
+		}
+		c += vec3(0.5, 0.75, 0.7) * 0.25 * (0.5 + 0.5 * sin(p.x * 3.0 - t * 0.3 + sin(p.y * 5.0 + t * 0.2))) * smoothstep(0.35, 0.95, p.y) * band;
+	} else if (th == 10) { // starfall: twinkling rim stars + one shooting star per ~3.2 s along the rim
+		vec2 q = mat2(vec2(cos(t * 0.03), sin(t * 0.03)), vec2(-sin(t * 0.03), cos(t * 0.03))) * p * 9.0;
+		float h = hash21(floor(q));
+		vec2 lp = fract(q) - 0.5;
+		float star = step(0.88, h) * (smoothstep(0.05, 0.0, abs(lp.x)) * smoothstep(0.3, 0.0, abs(lp.y)) + smoothstep(0.05, 0.0, abs(lp.y)) * smoothstep(0.3, 0.0, abs(lp.x)));
+		star *= 0.4 + 0.6 * pow(0.5 + 0.5 * sin(t * 2.5 + h * 60.0), 3.0);
+		float n = floor(t / 3.2);
+		float f = fract(t / 3.2);
+		float x = wrap_pi(a - (hash21(vec2(n, 4.0)) * 6.2832 + f * 2.8));
+		float dd = d - 0.14;
+		float shoot = (exp(-dd * dd * 2500.0) * step(x, 0.0) * exp(x * 6.0) + exp(-(x * x * 400.0 + dd * dd * 800.0))) * smoothstep(0.0, 0.05, f) * (1.0 - smoothstep(0.4, 0.5, f));
+		c = vec3(0.8, 0.86, 1.0) * star * band + vec3(1.0, 0.95, 0.85) * shoot;
+	} else if (th == 11) { // cloudbreak: billows rolling along the rim + gold sun-breaks fanning from the top
+		float bil = smoothstep(0.45, 0.8, 0.5 + 0.5 * sin(an * 6.2832 * 4.0 - t * 0.6 + sin(d * 12.0 - t * 0.8) * 0.8)) * smoothstep(0.3, 0.05, d);
+		float rays = pow(0.5 + 0.5 * sin(a * 9.0 + sin(t * 0.3) * 0.5), 6.0) * smoothstep(0.5, 0.1, d) * smoothstep(0.2, -0.6, p.y) * (0.5 + 0.5 * sin(t * 0.45));
+		c = vec3(0.9, 0.88, 1.0) * bil * 0.45 + vec3(1.0, 0.85, 0.5) * rays * 0.5;
+	} else if (th == 12) { // inventor's archive: engraved brass compass dial + jade needle settling each 6 s
+		float k = a * 36.0 / 6.2832;
+		float major = step(fract(floor(k) / 9.0), 0.01);
+		float tick = smoothstep(0.1, 0.0, abs(fract(k) - 0.5) - 0.05) * smoothstep(0.045, 0.06, d) * smoothstep(0.11 + major * 0.04, 0.09 + major * 0.04, d);
+		float k8 = a * 8.0 / 6.2832 + 0.5;
+		float fr8 = fract(k8) - 0.5;
+		float len = mod(floor(k8), 2.0) < 0.5 ? 0.26 : 0.2;
+		float along = (d - 0.1) / (len - 0.1);
+		float hw = 0.32 * (1.0 - along);
+		float tri = step(0.0, along) * step(along, 1.0) * smoothstep(hw, hw - 0.04, abs(fr8));
+		float face = fr8 > 0.0 ? 1.0 : 0.5;
+		float f = fract(t / 6.0);
+		float na = -1.5708 + floor(t / 6.0) * 0.785 + 0.9 * exp(-f * 4.0) * sin(f * 48.0);
+		float dn = wrap_pi(a - na);
+		float beam = exp(-dn * dn * 120.0) * smoothstep(0.42, 0.08, d);
+		c = vec3(0.95, 0.75, 0.4) * (tick * 0.6 + tri * face * 0.35) + vec3(0.45, 1.0, 0.7) * beam * 0.8;
+	} else {               // 13 bellworks: escapement-ticked gear ring + golden chime ripples from the crown
+		float ta = (floor(t * 1.2) + smoothstep(0.0, 0.25, fract(t * 1.2))) * 6.2832 / 40.0;
+		float fr = fract((a + ta) * 20.0 / 6.2832);
+		float tooth = smoothstep(0.3, 0.36, fr) * smoothstep(0.8, 0.74, fr);
+		float gear = smoothstep(0.08, 0.09, d) * smoothstep(0.13, 0.12, d) + tooth * smoothstep(0.04, 0.05, d) * smoothstep(0.09, 0.08, d);
+		float f = fract(t / 2.4);
+		float rd = length(p - vec2(0.0, -0.92));
+		float ripple = exp(-pow((rd - f * 1.1) * 18.0, 2.0)) * pow(1.0 - f, 1.5) * band;
+		c = vec3(1.0, 0.78, 0.38) * gear * 0.6 + vec3(1.0, 0.62, 0.22) * ripple * 0.8;
+	}
+	return c;
+}
+
 varying float v_depth;
 varying vec3 v_view_obj;
 
@@ -179,6 +320,10 @@ float signature(int th, vec2 p, float r, float a, float t, float d) {
 		float star = step(0.9, hash21(floor(q))) * smoothstep(0.3, 0.0, length(fract(q) - 0.5));
 		float streak = smoothstep(0.03, 0.0, abs(fract(p.x * 0.5 + p.y * 0.8 - t * 0.25) - 0.5) - 0.01) * smoothstep(1.0, 0.2, r);
 		s = 0.25 + star * 1.2 + streak * 0.5;
+	} else if (th == 12) { // inventor's archive: slow compass-rose sweep
+		s = 0.5 + 0.5 * sin(a * 4.0 + sin(t * 0.5) * 0.6 + r * 6.0);
+	} else if (th == 13) { // bellworks: gear lobes advancing on an escapement tick
+		s = 0.5 + 0.5 * sin((a + (floor(t) + smoothstep(0.0, 0.3, fract(t))) * 0.157) * 10.0 + r * 5.0);
 	} else {               // cloudbreak keep: banner-like vertical wind waves, bright breaks
 		float wave = sin(p.x * 3.0 + sin(p.y * 2.0 + t * 1.1) * 1.2 - t * 0.8);
 		s = 0.5 + 0.5 * wave;
@@ -206,6 +351,10 @@ void fragment() {
 	vec3 vd = normalize(v_view_obj);
 	vec2 par = clamp(vd.xy / max(abs(vd.z), 0.35), vec2(-1.0), vec2(1.0)) * parallax_depth * vec2(1.0, -1.0);
 	vec2 refr = (vec2(grain, sig) - 0.5) * refract_amount * (0.4 + 0.6 * (1.0 - d)) * lod_detail;
+	if (lod_detail > 0.5 && (theme == 6 || theme == 5)) {   // kiln heat haze rising / sideways wind ripple, rim-weighted, bounded
+		float hz = smoothstep(0.6, 0.15, d);
+		refr += (theme == 6 ? vec2(sin(p.y * 22.0 + t * 5.0 + sin(p.x * 9.0) * 1.5), 0.0) : vec2(0.0, sin(p.x * 9.0 - t * 2.2))) * refract_amount * 0.6 * hz;
+	}
 	vec2 duv = UV + par * (front ? 1.0 : -1.0) + refr;
 	duv = mix(vec2(0.5), duv, 0.94);                    // slight zoom-in hides parallax edges
 	if (!front) duv.x = 1.0 - duv.x;                   // rear: view mirrors as if seen through
@@ -239,6 +388,15 @@ void fragment() {
 	float a_base = opacity * (0.55 + 0.25 * pattern * (1.0 - see) + 0.35 * rim + lip * 0.3 + see * 0.35);
 	a_base = mix(a_base, 0.94, see);
 	ALPHA = clamp(a_base * clamp(energy, 0.0, 1.0) * (1.0 + 0.2 * swell) + ring * 0.4, 0.0, 1.0) * smoothstep(0.0, 0.03, d + 0.03);
+
+	// destination motif: rim-band only, soft-clamped (no whiteout), skipped on the far tier
+	if (lod_detail > 0.5 && d < 0.55) {
+		vec3 mo = motif(theme, p, r, a, t, d) * smoothstep(0.55, 0.2, d) * clamp(energy, 0.0, 1.5) * (front ? 1.0 : 0.55);
+		float ml = max(mo.r, max(mo.g, mo.b));
+		mo /= 1.0 + ml * 0.5;
+		ALBEDO += mo;
+		ALPHA = max(ALPHA, min(ml * 0.8, 0.9) * clamp(energy, 0.0, 1.0) * smoothstep(0.0, 0.03, d + 0.03));
+	}
 
 	// storm: additive rim lightning, fully skipped at storm_amount 0 and on every other theme
 	if (storm_amount > 0.0 && (theme == 5 || theme == 11)) {

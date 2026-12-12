@@ -6,7 +6,7 @@ import bpy, bmesh, math, os, random
 import numpy as np
 from mathutils import Matrix, Vector, Euler
 
-OUT = os.path.dirname(os.path.abspath(__file__))
+OUT = globals().get('OUT', os.path.dirname(os.path.abspath(__file__)))
 TEX = os.path.join(OUT, 'textures'); os.makedirs(TEX, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 RNG = np.random.default_rng(7); R = random.Random(11)
@@ -207,9 +207,14 @@ def box(A, size, pos, m, rot=(0, 0, 0), bev=0.012, seg=2, group=None, tile=1.0, 
 
 AX = {'y': (0, 0, 0), 'x': (0, 0, -math.pi / 2), 'z': (math.pi / 2, 0, 0)}
 def cyl(A, r, h, pos, m, axis='y', r2=None, segs=16, rot=(0, 0, 0), bev=0.0, seg=1, group=None, tile=1.0,
-        uvoff=None, sx=1.0, sz=1.0, spin=0.0):
+        uvoff=None, sx=1.0, sz=1.0, spin=0.0, axial_cuts=0):
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=segs, radius1=r, radius2=r if r2 is None else r2, depth=h)
+    if axial_cuts:
+        # The furnace shader bends each column over its height. Add samples
+        # along the sides without splitting either cap into a dense grid.
+        edges = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) > 0.5 * h]
+        bmesh.ops.subdivide_edges(bm, edges=edges, cuts=axial_cuts, use_grid_fill=True)
     cs, sn = math.cos(spin), math.sin(spin)
     for v in bm.verts:
         x, y = v.co.x * cs - v.co.y * sn, v.co.x * sn + v.co.y * cs
@@ -518,6 +523,7 @@ def select_tree(root):
 FILES = {'Cradle': 'cradle', 'HallBay': 'hall_bay', 'Furnace': 'furnace', 'Anvil': 'anvil', 'Dummy': 'dummy',
          'Bench': 'bench', 'Sign': 'sign', 'CourtTile': 'court_tile'}
 for a in ASSETS:
+    if a.name in ('Furnace', 'Anvil', 'Sign'): continue   # hero versions exported by build_hearth.py (run it after this)
     select_tree(a.root)
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, FILES[a.name] + '.glb'), export_format='GLB',
                               use_selection=True, export_yup=True, export_apply=True, export_cameras=False, export_lights=False)

@@ -233,7 +233,16 @@ static func portal(root: Node3D, data: Dictionary, zone: String, pos: Vector3, t
 	var visuals := preload("res://portal_kit/portal_kit.gd").create(target) as Node3D
 	visuals.name = "PortalVisuals"
 	n.add_child(visuals)
-	var nameplate := label(n,str(data.zones[target].name).to_upper(),Vector3(0,3.48,0.0),20)
+	# The new gate crowns have very different heights and depths. Put the
+	# name on the approach side of the lintel, clear of the kiln and vanes.
+	# The kiln ribs and kitchen hood project 0.616 m beyond the origin.
+	var projection := 0.43
+	if target in ["ember_foundry", "enchanted_kitchen"]: projection = 0.66
+	elif target in ["mushroom_glade", "pinewood_ruins"]: projection = 0.58
+	var nameplate := label(n,str(data.zones[target].name).to_upper(),Vector3(0,2.78,projection),20)
+	nameplate.name = "DestinationName"
+	nameplate.pixel_size = 0.005
+	nameplate.outline_size = 6
 	nameplate.visibility_range_end = 20.0
 	nameplate.visibility_range_end_margin = 1.2
 	# A ray-targetable area keeps the travel action usable while the player can

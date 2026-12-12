@@ -37,6 +37,17 @@ func _run() -> void:
 			if str(authored.get("zone_id")) != target:
 				failures.append("wrong destination art on " + portal.name)
 			_check_kit(authored, target, failures)
+			# Walking through the arch can succeed while its name is hidden by
+			# a crown. Check the approach side in the gate's local coordinates.
+			var plate := portal.get_node_or_null("DestinationName") as Label3D
+			if plate == null or plate.text != str(data.zones[target].name).to_upper():
+				failures.append(target + ": missing destination name")
+			else:
+				for part in authored.find_children("Frame*", "MeshInstance3D", true, false):
+					var relative: Transform3D = portal.global_transform.affine_inverse() * part.global_transform
+					var bounds: AABB = relative * part.get_aabb()
+					if plate.position.z < bounds.end.z + 0.01:
+						failures.append(target + ": destination name is behind " + part.name)
 	if links.get("forge_yard", []) != HUB_TARGETS:
 		failures.append("seven-gate hub order or identity changed")
 	for target in HUB_TARGETS:
