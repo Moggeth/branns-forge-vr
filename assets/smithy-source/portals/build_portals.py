@@ -36,7 +36,88 @@ def lerp3(a, b, t):
     a = np.array(a)[None, None, :]; b = np.array(b)[None, None, :]
     return a * (1 - t[..., None]) + b * t[..., None]
 
+def _ss(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+
+def _mix(col, c, w):
+    w = np.asarray(w)[..., None]; return col * (1 - w) + np.asarray(c) * w
+
+def rec_clinker(rng, rows=8, cols=4, top_soot=False):
+    """Dark fired terracotta clinker brick: recessed mortar seams, chipped dark refractory glaze on
+    brick edges, over-fired clinker bricks and irregular soot. Returns col, rough, height."""
+    yy, xx = np.mgrid[0:TN, 0:TN] / TN
+    n = fbm(rng); n2 = fbm(rng, 16, 16, 3); grit = fbm(rng, 64, 64, 2); chipn = fbm(rng, 32, 32, 3)
+    sootn = fbm(rng, 3, 3, 4)
+    tone = rng.random((rows, cols)); fire = rng.random((rows, cols))
+    r = np.floor(yy * rows).astype(int)
+    xo = xx * cols + 0.5 * (r % 2); c0 = np.floor(xo); fu = xo - c0; c = c0.astype(int) % cols
+    fv = yy * rows - r
+    e = np.minimum(np.minimum(fu, 1 - fu) / cols, np.minimum(fv, 1 - fv) / rows) + (n2 - 0.5) * 0.007
+    seam = 1 - _ss(0.0035, 0.008, e)                   # 1 inside mortar joint
+    edge = 1 - _ss(0.010, 0.028, e)                    # glazed arris band
+    chips = _ss(0.55, 0.64, chipn) * edge * (1 - seam)  # chipped-off glaze exposing raw body
+    glaze = np.clip(edge - chips * 1.4, 0, 1) * (1 - seam)
+    t = np.clip(tone[r, c] * 0.75 + n * 0.5 - 0.2, 0, 1)
+    col = lerp3((0.25, 0.085, 0.045), (0.54, 0.22, 0.105), t)
+    col = _mix(col, (0.11, 0.05, 0.035), 0.6 * _ss(0.70, 0.92, fire[r, c]))   # over-fired clinker
+    col = col * (0.84 + 0.32 * grit)[..., None]
+    col = _mix(col, (0.15, 0.065, 0.035), 0.85 * glaze)                        # dark glassy glaze
+    col = _mix(col, (0.66, 0.36, 0.19), chips * (0.75 + 0.25 * grit))          # fresh chipped terracotta
+    col = _mix(col, (0.16, 0.13, 0.11), seam)                                  # mortar
+    soot = np.clip((sootn - 0.45) * 2.2, 0, 1)
+    if top_soot:  # v=0 is the crown on the dome sphere UVs
+        soot = np.clip(soot * 0.5 + (0.60 - yy) * 1.7 * (0.65 + 0.7 * sootn), 0, 1)
+    soot = soot * (0.7 + 0.3 * grit) * (1 - 0.5 * chips)
+    col = _mix(col, (0.045, 0.036, 0.032), 0.78 * soot)
+    rough = 0.84 + 0.1 * grit - 0.55 * glaze + 0.08 * seam + 0.06 * soot
+    height = (1 - seam) * (0.78 + 0.12 * grit + 0.1 * _ss(0.0, 0.04, e)) - 0.3 * chips
+    return np.clip(col, 0, 1), np.clip(rough, 0, 1), height, 3.0
+
+def rec_molten(rng):
+    """Rich dark-orange to gold molten channel; also drives the emissive texture."""
+    n = fbm(rng, 6, 6, 5); cr = fbm(rng, 24, 24, 3)
+    vein = (1 - np.abs(cr - 0.5) * 2) ** 5
+    t = np.clip(n * 0.85 + vein * 0.7 - 0.25, 0, 1)
+    col = lerp3((0.38, 0.06, 0.008), (0.92, 0.36, 0.04), _ss(0.0, 0.6, t))
+    col = _mix(col, (1.0, 0.70, 0.20), _ss(0.6, 1.0, t))
+    col = col * (1 - 0.55 * _ss(0.42, 0.2, n))[..., None]   # cooling crust flecks
+    return np.clip(col, 0, 1), np.clip(0.3 + 0.4 * (1 - t), 0, 1), t * 0.6, 1.5
+
+def rec_feather(rng, alt=False):
+    """Cool blue layered feather: u across the vane (quill at u=0.5), v root(0)->tip(1)."""
+    yy, xx = np.mgrid[0:TN, 0:TN] / TN
+    n = fbm(rng, 4, 4, 4); fine = fbm(rng, 48, 48, 2)
+    d = np.abs(xx - 0.5) * 2
+    qw = 0.05 * (1 - 0.7 * yy) + 0.008
+    rach = 1 - _ss(qw * 0.45, qw, d)
+    lay = yy * 5 - 0.35 * d ** 1.5 + (n - 0.5) * 0.25; lf = lay - np.floor(lay)
+    shade = _ss(0.0, 0.35, lf)                      # soft shadow under each overlapping covert row
+    barb = (0.5 + 0.5 * np.cos(2 * math.pi * (yy * 46 - d * 9 + (fine - 0.5) * 1.2))) ** 2
+    g = np.clip(yy * 1.1 + (n - 0.5) * 0.3, 0, 1)
+    col = lerp3((0.12, 0.22, 0.44), (0.30, 0.49, 0.73), g)
+    col = _mix(col, (0.22, 0.30, 0.62), 0.25 * _ss(0.55, 0.8, fbm(rng, 3, 6, 3)))  # violet-blue drift
+    col = col * ((0.76 + 0.24 * shade) * (0.85 + 0.15 * barb))[..., None]
+    col = _mix(col, (0.58, 0.71, 0.85), 0.35 * _ss(0.6, 1.0, d))                    # soft margin
+    tip = _ss(0.68, 0.75, yy + 0.10 * d + (n - 0.5) * 0.06)
+    tipc = np.array((0.10, 0.14, 0.33) if alt else (0.68, 0.79, 0.90))
+    col = _mix(col, tipc, 0.85 * tip * (0.9 + 0.1 * barb))
+    col = _mix(col, (0.64, 0.74, 0.85), rach)
+    rough = 0.62 + 0.12 * (1 - barb) - 0.2 * rach
+    height = 0.45 * shade + 0.22 * barb + 0.5 * rach
+    return np.clip(col, 0, 1), np.clip(rough, 0, 1), height, 2.0
+
+HERO_RECIPES = {"clinker": rec_clinker, "clinker_dome": lambda r: rec_clinker(r, 16, 8, top_soot=True),
+                "molten": rec_molten, "feather": rec_feather, "feather_alt": lambda r: rec_feather(r, alt=True)}
+
+def height_to_normal(h, s):
+    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5 * s
+    gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 0.5 * s
+    nrm = np.stack([-gx, -gy, np.ones_like(h)], -1)
+    return nrm / np.linalg.norm(nrm, axis=-1, keepdims=True) * 0.5 + 0.5
+
 def recipe(kind, seed):
+    if isinstance(kind, str) and kind in HERO_RECIPES:
+        return HERO_RECIPES[kind](np.random.default_rng(seed))
     rng = np.random.default_rng(seed)
     n = fbm(rng); n2 = fbm(rng, 16, 16, 3)
     if kind in ("copper", "verdigris"):
@@ -96,6 +177,11 @@ MATS = {
     "M_Crystal": ((0.55, 0.42, 0.95), 0.1, (0.50, 0.35, 1.0), 2.5),
     "M_BogLight": ((0.55, 0.95, 0.65), 0.0, (0.45, 1.0, 0.55), 5.0),
     "M_StarLight": ((0.85, 0.90, 1.0), 0.0, (0.75, 0.85, 1.0), 6.0),
+    # hero-only materials (ember_foundry / sky_garden); shared materials above stay untouched
+    "M_Clinker": ("clinker", 0.0, None, 0), "M_ClinkerSoot": ("clinker_dome", 0.0, None, 0),
+    "M_Molten": ("molten", 0.0, "tex", 2.6),
+    "M_Feather": ("feather", 0.0, None, 0), "M_FeatherB": ("feather_alt", 0.0, None, 0),
+    "M_SkyVein": ((0.55, 0.72, 0.95), 0.0, (0.45, 0.65, 1.0), 1.4),
 }
 _matcache = {}
 def mat(name):
@@ -103,14 +189,21 @@ def mat(name):
     rec, metal, em, es = MATS[name]
     m = bpy.data.materials.new(name); m.use_nodes = True
     nt = m.node_tree; b = nt.nodes["Principled BSDF"]
-    col, rough = recipe(rec, abs(hash(name)) % 9999 if False else sum(map(ord, name)))
+    res = recipe(rec, sum(map(ord, name))); col, rough = res[0], res[1]
     ti = nt.nodes.new("ShaderNodeTexImage"); ti.image = save_img("T_" + name[2:] + "_basecolor", col)
     nt.links.new(ti.outputs["Color"], b.inputs["Base Color"])
     tr = nt.nodes.new("ShaderNodeTexImage"); tr.image = save_img("T_" + name[2:] + "_rough", np.repeat(rough[..., None], 3, 2))
     tr.image.colorspace_settings.name = "Non-Color"
     nt.links.new(tr.outputs["Color"], b.inputs["Roughness"])
     b.inputs["Metallic"].default_value = metal
-    if em:
+    if len(res) > 2:  # hero materials carry a height field -> tangent-space normal map
+        tn = nt.nodes.new("ShaderNodeTexImage"); tn.image = save_img("T_" + name[2:] + "_normal", height_to_normal(res[2], res[3]))
+        tn.image.colorspace_settings.name = "Non-Color"
+        nm = nt.nodes.new("ShaderNodeNormalMap")
+        nt.links.new(tn.outputs["Color"], nm.inputs["Color"]); nt.links.new(nm.outputs["Normal"], b.inputs["Normal"])
+    if em == "tex":
+        nt.links.new(ti.outputs["Color"], b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = es
+    elif em:
         b.inputs["Emission Color"].default_value = (*em, 1); b.inputs["Emission Strength"].default_value = es
     _matcache[name] = m
     return m
@@ -151,8 +244,9 @@ def circle_sec(n, r=1.0, ph=0.0, sx=1.0, sy=1.0):
 
 def rect_sec(w, d): return [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2)]
 
-def sweep(A, pts, sec, m, scales=None, up=None, smooth=True, caps=True, twist=0.0, k=1.6):
+def sweep(A, pts, sec, m, scales=None, up=None, smooth=True, caps=True, twist=0.0, k=1.6, kv=None):
     pts = [V(p) for p in pts]; n = len(pts)
+    kv = k if kv is None else kv  # separate along-path UV scale (hero feathers use 0..1 root->tip)
     scales = scales or [1.0] * n
     if not isinstance(scales, list): scales = [scales] * n
     tans = []
@@ -183,7 +277,7 @@ def sweep(A, pts, sec, m, scales=None, up=None, smooth=True, caps=True, twist=0.
             j2 = (j + 1) % ns
             a, b, c, d = rings[i][j], rings[i][j2], rings[i + 1][j2], rings[i + 1][j]
             u0 = j / ns * per * k; u1 = (j + 1) / ns * per * k
-            A.add_face([a[0], b[0], c[0], d[0]], [(u0, a[1] * k), (u1, b[1] * k), (u1, c[1] * k), (u0, d[1] * k)], m, smooth)
+            A.add_face([a[0], b[0], c[0], d[0]], [(u0, a[1] * kv), (u1, b[1] * kv), (u1, c[1] * kv), (u0, d[1] * kv)], m, smooth)
     if caps:
         for ring, rev in ((rings[0], True), (rings[-1], False)):
             ids = [r[0] for r in ring]
@@ -512,7 +606,7 @@ def th_sky(A, D, sp):
         for k, (ln, ang) in enumerate(((0.40, 0.25), (0.34, -0.25))):
             root = V((side * 1.0, 0.02 * k, 1.55 + 0.18 * k))
             tip = root + V((side * math.cos(ang) * ln + 0.10, 0.04, math.sin(ang) * ln))
-            sweep(A, [root, root.lerp(tip, 0.5) + V((0, 0, 0.05)), tip], LENS, "M_Pale", scales=[0.08, 0.15, 0.01], up=(0, 1, 0))
+            sweep(A, [root, root.lerp(tip, 0.5) + V((0, 0, 0.05)), tip], LENS, "M_FeatherB", scales=[0.08, 0.15, 0.01], up=(0, 1, 0))
     trim(A, sp, 0.12, 0.20, "M_Pale")
     trim(A, sp, 0.03, 0.235, "M_Copper", inset=0.12)
     rivets_along(D, offset_path(outline(sp), sp, 0.06), 0.105, 0.24, r=0.011)
@@ -536,7 +630,7 @@ def th_sky(A, D, sp):
             ws = [0.06, 0.17, 0.22, 0.21, 0.14, 0.012]
             g = 0.85 + 0.35 * t
             sc = [w * g for w in ws]
-            sweep(A, pts, LENS, "M_Pale", scales=sc, up=(0, 1, 0))
+            sweep(A, pts, LENS, "M_Feather", scales=sc, up=(0, 1, 0))
             fr = path_frames(pts)
             # luminous metal leading edge (windward side) + glowing quill vein
             edge = [p + nn * sc[j] * 0.5 for j, (p, tt, nn) in enumerate(fr)]
@@ -563,7 +657,7 @@ def th_sky(A, D, sp):
     wl, wr = C + V((-math.cos(math.radians(70)) * r0, 0, math.sin(math.radians(70)) * r0)), C + V((math.cos(math.radians(70)) * r0, 0, math.sin(math.radians(70)) * r0))
     tube(D, [wl, V((0, 0, gz - 0.06)), wr], 0.004, "M_Copper", sides=3, caps=False)
     tube(D, [V((0, 0, gz - 0.06)), V((0, 0, gz - 0.16))], 0.003, "M_Iron", sides=3)
-    sweep(A, [V((0.0, 0, gz - 0.16)), V((0.03, 0, gz - 0.28)), V((0.0, 0, gz - 0.42))], LENS, "M_Pale", scales=[0.02, 0.09, 0.01], up=(0, 1, 0))
+    sweep(A, [V((0.0, 0, gz - 0.16)), V((0.03, 0, gz - 0.28)), V((0.0, 0, gz - 0.42))], LENS, "M_FeatherB", scales=[0.02, 0.09, 0.01], up=(0, 1, 0))
     sphere(A, (0, 0, gz - 0.13), 0.03, "M_StarLight", seg=8, rings=5)
     # pale plinths with copper skirting
     for side in (-1, 1):
@@ -573,7 +667,7 @@ def th_sky(A, D, sp):
 def th_ember(A, D, sp):
     # Squat beehive kiln: massive rounded throat, thick hoop cooling ribs, smouldering refractory channels.
     O = offset_path(outline(sp), sp, 0.36)
-    sweep(A, [(x, 0, z) for x, z in O], rrect_sec(0.60, 1.14, 0.14), "M_Sandstone", up=(0, 1, 0))
+    sweep(A, [(x, 0, z) for x, z in O], rrect_sec(0.60, 1.14, 0.14), "M_Clinker", up=(0, 1, 0))
     trim(A, sp, 0.08, 1.18, "M_Iron")
     # throat glow lip just inside the iron, recessed
     trim(A, sp, 0.02, 0.9, "M_Hearth", inset=0.075)
@@ -581,10 +675,10 @@ def th_ember(A, D, sp):
     for d in (0.20, 0.50):
         Pd = offset_path(outline(sp), sp, d)
         for fy in (-1, 1):
-            sweep(A, [(x, fy * 0.572, z) for x, z in Pd], rect_sec(0.035, 0.02), "M_Hearth", up=(0, 1, 0), smooth=False)
+            sweep(A, [(x, fy * 0.572, z) for x, z in Pd], rect_sec(0.035, 0.02), "M_Molten", up=(0, 1, 0), smooth=False)
     # crown seam glowing along the outer ridge
     Pr = offset_path(outline(sp), sp, 0.665)
-    sweep(A, [(x, 0, z) for x, z in Pr[2:-2]], rect_sec(0.02, 0.06), "M_Hearth", up=(0, 1, 0), smooth=False)
+    sweep(A, [(x, 0, z) for x, z in Pr[2:-2]], rect_sec(0.02, 0.06), "M_Molten", up=(0, 1, 0), smooth=False)
     # thick hoop ribs around the throat section
     fr = path_frames([(x, 0, z) for x, z in O])
     L = [0.0]
@@ -601,7 +695,7 @@ def th_ember(A, D, sp):
             rivet(D, p + nn * 0.30 + V((0, fy * 0.60, 0)), "M_Copper" if not key else "M_Iron", 0.016, fy)
     # squat kiln dome with curved meridian ribs
     dc = V((0, 0, 2.84)); dr = (0.95, 0.52, 0.56)
-    sphere(A, dc, 1.0, "M_Sandstone", seg=18, rings=8, scale=dr)
+    sphere(A, dc, 1.0, "M_ClinkerSoot", seg=18, rings=8, scale=dr)
     for x in (-0.62, -0.31, 0.0, 0.31, 0.62):
         ext = math.sqrt(max(0.0, 1 - (x / dr[0]) ** 2))
         arc = [dc + V((x, math.cos(a) * dr[1] * ext * 1.06, math.sin(a) * dr[2] * ext * 1.06)) for a in np.linspace(0.05, math.pi - 0.05, 9)]
@@ -610,7 +704,7 @@ def th_ember(A, D, sp):
     for x in (-0.465, -0.155, 0.155, 0.465):
         ext = math.sqrt(max(0.0, 1 - (x / dr[0]) ** 2))
         arc = [dc + V((x, math.cos(a) * dr[1] * ext * 1.005, math.sin(a) * dr[2] * ext * 1.005)) for a in np.linspace(0.35, math.pi - 0.35, 7)]
-        tube(A, arc, 0.012, "M_Hearth", sides=4)
+        tube(A, arc, 0.012, "M_Molten", sides=4)
     # squat off-centre vent with flared copper lip and ember mouth
     vx = 0.30; vz = dc.z + dr[2] * math.sqrt(1 - (vx / dr[0]) ** 2) - 0.06
     sweep(A, [(vx, 0, vz), (vx, 0, vz + 0.16), (vx, 0, 3.50), (vx, 0, 3.56)], circle_sec(12, 1), "M_Iron", scales=[0.20, 0.15, 0.14, 0.15])
