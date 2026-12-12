@@ -159,6 +159,9 @@ func _check_forge_station() -> void:
 		if pool.material == "hot_iron": counts[pool.spec.kind] += pool.particles.size()
 	check(counts.spark >= 9 and counts.spark <= 13 and counts.chip >= 2 and counts.chip <= 3, "Contact throws a bounded fan of hot scale")
 	check(forge.strike_light.visible and forge.strike_light.light_energy > 0.0 and forge.hot_steel != null, "The billet radiates heat at impact")
+	check(forge.struck_shape>=0 and forge.workpiece_mesh.get_blend_shape_value(forge.struck_shape)>.6, "Hot metal upsets at the instant the hammer lands")
+	check(forge.tongs.to_global(Vector3(0,0,-.80)).distance_to(game.scene.brann.tong_grip())<.001,"The tong handles meet the closed hand on the impact frame")
+	check(game.scene.brann.face_value(&"HoldTongs")>.99, "The left fingers close around the reins")
 	game.impact_feedback.tick(0.60)
 	for pool in game.impact_feedback.pools.values():
 		if pool.material == "hot_iron": check(pool.particles.is_empty(), "The contact pulse fully dissipates")
@@ -188,6 +191,13 @@ func _check_brann_character() -> void:
 	check(brann.face_value(&"BlinkL") > 0.96 and brann.face_value(&"BlinkR") > 0.96, "Both eyes close through the exported skin")
 	brann.tick(0.13,visitor,true,false,0.0,false)
 	check(brann.face_value(&"BlinkL") < 0.001, "Brann's blink returns to the open shape")
+	check(brann.face_value(&"CheekL")>.25 and brann.face_value(&"SmileL")>brann.face_value(&"SmileR"), "The welcoming grin lifts the cheeks asymmetrically")
+	var hinge: int = brann.skeleton.find_bone("Jaw")
+	brann.tick(.03,visitor,true,true,.8,false,[.86,.28,0.0,0.0,0.0])
+	var vowel: Quaternion = brann.skeleton.get_bone_pose_rotation(hinge)
+	check(brann.pose==&"Talk" and brann.face_value(&"HingeCorrection")>.75, "Speaking interrupts a wave with a corrected jaw hinge")
+	brann.tick(.03,visitor,true,true,.5,false,[0,0,0,0,1])
+	check(vowel.angle_to(brann.skeleton.get_bone_pose_rotation(hinge))>.028 and brann.face_value(&"SmileL")==0.0, "Pressing the lips releases the jaw and the smile")
 	for frame in 72: brann.tick(1.0/30.0,visitor,true,false,0.0,false)
 	check(brann.pose == &"Listen" and brann.gaze_yaw > 0.20 and brann.gaze_yaw < 0.69, "Brann settles into listening and looks towards the visitor")
 	var previous_camera: Transform3D = game.camera.global_transform

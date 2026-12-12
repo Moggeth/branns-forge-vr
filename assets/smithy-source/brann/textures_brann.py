@@ -33,7 +33,7 @@ def skin(n=512):
         x, y = rng.integers(0, n, 2); r = rng.uniform(0.8, 2.0)
         fr[np.ix_((y+np.arange(-3,4))%n, (x+np.arange(-3,4))%n)] += np.exp(-(xx*xx+yy*yy)/(r*r))*rng.uniform(0.3, 1)
     fr = np.clip(fr, 0, 1)*0.18
-    col = np.array((0.74, 0.47, 0.35))[None,None,:]*(0.92+0.14*mot[...,None])
+    col = np.array((.615,.333,.219))[None,None,:]*(0.92+0.14*mot[...,None])
     col = col + (red[...,None]-0.5)*np.array((0.10, -0.02, -0.03))
     col = col*(1-fr[...,None]) + np.array((0.55, 0.30, 0.20))*fr[...,None]
     col = col*(1-soot[...,None]) + np.array((0.22, 0.19, 0.17))*soot[...,None]

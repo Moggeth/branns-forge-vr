@@ -15,7 +15,7 @@ def ss(t):
     t = max(0.0, min(1.0, t)); return t*t*(3-2*t)
 
 # ------------------------------------------------------------------ fabric
-def twill_maps(TX, n=1024, col=(0.12, 0.25, 0.25)):
+def twill_maps(TX, n=1024, col=(.081,.215,.210)):   # concept: deep blue-green teal, not seafoam
     """Herringbone twill: ~5 mm diagonal ribs reversing in ~17 mm columns, low contrast, soft slubs."""
     np = TX.np
     u, v = TX.grid(n); cols, ribs = 36, 108
@@ -26,8 +26,11 @@ def twill_maps(TX, n=1024, col=(0.12, 0.25, 0.25)):
     rough = 0.80 + 0.05*(1 - h) + 0.05*slub
     return c, rough, TX.normal_from(h*0.55 + fine*0.25, 1.1)
 
+_LINEN = {}
 def shirt_material(tmat, TX):
-    return tmat('ShirtHerringboneTwill', twill_maps(TX), nstr=0.45)
+    # cream linen lining shows on the rolled turnbacks (strong value break against the dark teal)
+    _LINEN['m'] = tmat('CuffLinenCream', TX.weave(256, (0.55, 0.47, 0.31), 96, 23), nstr=0.6)
+    return tmat('ShirtHerringboneTwill', twill_maps(TX), nstr=0.6)
 
 # ------------------------------------------------------------------ cutting helpers
 def _cut(bm, faces, co, no):
@@ -67,6 +70,7 @@ def neck_r(p): return math.hypot(p.x, p.y - 0.005)
 
 def tailor(body, B, M, segdist):
     me = body.data; button_slot=len(me.materials); me.materials.append(M['button'])
+    linen_slot = len(me.materials); M['linen'] = _LINEN['m']; me.materials.append(M['linen'])
     bm = bmesh.new(); bm.from_mesh(me); dl = bm.verts.layers.deform.verify()
     seams = {}
 
@@ -126,7 +130,11 @@ def tailor(body, B, M, segdist):
         e *= ss((p.z - 1.0)/0.08)
         if p.y > 0.03 and p.z > 1.37 and abs(p.x) < 0.22: e += 0.0015                     # double-layer yoke
         if abs(p.x) < 0.018 and p.y < -0.04 and p.z > 1.12: e += 0.002                    # double-layer placket
-        if v in groove: e = max(-0.0004, e - 0.0018)                                      # stitched seam sinks in
+        if abs(p.x) > 0.06 and 1.02 < p.z < 1.30 and p.x*p.x < 0.05:                       # BIAS FOLDS: diagonal drag
+            side = 1 if p.x > 0 else -1                                                    # lines from belly up to armpit
+            fold = max(0.0, math.sin(55*(abs(p.x)*0.75 - (p.z - 1.0)*0.66) + 0.6*side))**3
+            e += 0.0042*fold*ss((abs(p.x) - 0.06)/0.06)*ss((1.30 - p.z)/0.08)*ss((p.z - 1.02)/0.06)
+        if v in groove: e = max(-0.0004, e - 0.0018)                                     # stitched seam sinks in
         moves.append((v, v.normal.copy()*e))
     for v, m in moves: v.co += m
 
@@ -160,7 +168,10 @@ def tailor(body, B, M, segdist):
         u = V((0, 0, 1)).cross(d).normalized(); w2 = d.cross(u).normalized()
         rring = sorted(rring, key=lambda v: math.atan2((v.co - c).dot(w2), (v.co - c).dot(u)))
         axis_out = lambda f, c=c, d=d: c + d*(f.calc_center_median() - c).dot(d)
-        layers = ((0.000, 0.000, 0.026, 0.008, 0.3), (-0.014, 0.003, 0.030, 0.009, 2.1), (0.006, 0.007, 0.022, 0.007, 4.0))
+        # substantial linen turnbacks: thicker, wider folds (concept: fat cream roll reading at gameplay distance)
+        # Roll back towards the shoulder. Rolling onto the bare forearm
+        # catches the flexor at the inside of the elbow during the lift.
+        layers = ((0.0, 0.0, .033, .013, .3), (.018, .013, .036, .012, 2.1), (.009, .018, .027, .012, 4.0))
         for li, (s0, q0, wd, ht, ph) in enumerate(layers):
             grid = []
             for v in rring:
@@ -175,13 +186,16 @@ def tailor(body, B, M, segdist):
                     th = math.pi*j/6; t = 0.5 - 0.5*math.cos(th)
                     sp = (0 if li == 0 else s0 + ds) + ww*t + (ds*t if li == 0 else 0)
                     q = q0 + hh*math.sin(th)**0.7*(1 - 0.25*t) + 0.0012*math.sin(11*ang + li)
-                    nv = bm.verts.new(v.co - d*rel.dot(d) + d*(sp + rel.dot(d)) + rad*q); _copy_w(dl, nv, v); col.append(nv)
+                    q += .011*min(1,t*3)
+                    nv = bm.verts.new(v.co - d*sp + rad*q)
+                    _copy_w(dl, nv, v)
+                    col.append(nv)
                 grid.append(col)
             n = len(grid)
             for i in range(n):
                 g0, g1 = grid[i], grid[(i+1) % n]
                 for j in range(6):
-                    _face(bm, (g0[j], g1[j], g1[j+1], g0[j+1]), SHIRT, axis_out)
+                    _face(bm, (g0[j], g1[j], g1[j+1], g0[j+1]), linen_slot, axis_out)
 
     # ---- 7. HORN BUTTONS on the placket and an open bound buttonhole at the top (collar worn open)
     bvh = BVHTree.FromBMesh(bm)
