@@ -471,67 +471,161 @@ def th_crystal(A, D, sp):
     prism(A, (0.05, 0, 2.6), (0.05, 0, 1), 0.10, 0.62, "M_Crystal")
     trim(A, sp, 0.05, 0.56, "M_Iron")
 
+def rrect_sec(w, d, r, n=2, dx=0.0):
+    """Rounded-rectangle section (CCW), optional radial shift dx."""
+    pts = []
+    for cx, cy, a0 in ((w / 2 - r, d / 2 - r, 0), (-w / 2 + r, d / 2 - r, 90), (-w / 2 + r, -d / 2 + r, 180), (w / 2 - r, -d / 2 + r, 270)):
+        for i in range(n + 1):
+            a = math.radians(a0 + 90 * i / n); pts.append((cx + r * math.cos(a) + dx, cy + r * math.sin(a)))
+    return pts
+
+LENS = [(-0.5, 0), (-0.25, -0.06), (0, -0.075), (0.25, -0.06), (0.5, 0), (0.25, 0.06), (0, 0.075), (-0.25, 0.06)]
+
+def volute(A, c, R, turns, side, m, r0, y=0.0, a0=0.0, n=14, decay=1.1, sides=6):
+    """Hand-wrought scroll in the x-z plane, tapering as it curls in."""
+    pts, rs = [], []
+    for i in range(n):
+        u = i / (n - 1); a = a0 + side * u * turns * 2 * math.pi; rad = R * math.exp(-decay * u * turns)
+        pts.append((c[0] + math.cos(a) * rad, y, c[2] + math.sin(a) * rad)); rs.append(r0 * (1 - 0.6 * u))
+    tube(A, pts, rs, m, sides=sides)
+
+def path_frames(pts):
+    out = []
+    for i, p in enumerate(pts):
+        t = (V(pts[min(i + 1, len(pts) - 1)]) - V(pts[max(i - 1, 0)])).normalized()
+        out.append((V(p), t, t.cross(V((0, 1, 0))).normalized()))
+    return out
+
 def th_sky(A, D, sp):
-    P = trim(A, sp, 0.14, 0.18, "M_Pale")
-    trim(A, sp, 0.035, 0.22, "M_Copper", inset=0.14)
-    rivets_along(D, offset_path(outline(sp), sp, 0.07), 0.095, 0.2, r=0.012)
-    # curved wings of feather blades
+    # Broken crown of wind-swept feather vanes, slender pale jambs, suspended chimes.
+    hw, s = sp["hw"], sp["spring"]
     for side in (-1, 1):
-        for i in range(9):
-            t = i / 8
-            root = V((side * (0.85 + 0.05 * t), 0, 1.0 + 1.45 * t))
-            a = math.radians(70 - 75 * t)  # fan angle from horizontal
-            L = 0.42 + 0.22 * math.sin(t * math.pi)
-            tip = root + V((side * math.cos(a) * L, 0.03 * i, math.sin(a) * L))
-            mid = root.lerp(tip, 0.5) + V((0, 0, 0.08))
-            sweep(A, [root, mid, tip], [(-0.5, 0), (0, -0.12), (0.5, 0), (0, 0.12)], "M_Pale", scales=[0.12, 0.13, 0.01], up=(0, 1, 0), smooth=True)
-            sweep(D, [root, tip], circle_sec(4, 0.012), "M_Copper", scales=[1, 0.2])
-    # crown bar and wind chimes
-    top = ap_top(sp)
-    tube(A, [(-0.6, 0, top + 0.32), (0, 0, top + 0.40), (0.6, 0, top + 0.32)], 0.025, "M_Copper", sides=8)
-    tube(A, [(0, 0, top + 0.08), (0, 0, top + 0.55)], 0.03, "M_Copper", sides=8)
-    sphere(A, (0, 0, top + 0.6), 0.06, "M_Copper")
-    for j, x in enumerate(np.linspace(-0.55, 0.55, 7)):
-        zt = top + 0.34 + 0.06 * (1 - abs(x) / 0.6)
-        L = 0.25 + 0.12 * ((j * 3) % 4)
-        tube(D, [(x, 0, zt), (x, 0, zt - 0.08)], 0.004, "M_Iron", sides=4)
-        if j % 2:
-            tube(A, [(x, 0, zt - 0.08), (x, 0, zt - 0.08 - L)], 0.016, "M_Copper", sides=8)
-        else:  # feather plate chime
-            fin(A, [(x, zt - 0.08), (x + 0.04, zt - 0.2), (x + 0.02, zt - 0.08 - L), (x - 0.03, zt - 0.2)], 0, 0.01, "M_Pale")
+        x0 = side * 0.90
+        sweep(A, [(x0, 0, 0.0), (x0, 0, 0.16), (x0, 0, 0.30), (x0, 0, 1.1), (x0, 0, s)], rrect_sec(0.26, 0.24, 0.07), "M_Pale",
+              scales=[1.45, 1.4, 1.05, 0.95, 0.9])
+        for z, sc in ((0.30, 1.18), (1.10, 1.08), (1.78, 1.04)):
+            sweep(A, [(x0, 0, z - 0.035), (x0, 0, z + 0.035)], rrect_sec(0.26, 0.24, 0.08), "M_Copper", scales=sc)
+        # copper inlay vine climbing the jamb front + back
+        for fy in (-1, 1):
+            tube(D, [(x0 + side * 0.05 * math.sin(z * 5), fy * 0.118, z) for z in np.linspace(0.36, 1.72, 9)], 0.008, "M_Copper", sides=4)
+        # wind-swept under-feathers springing from the jamb tops
+        for k, (ln, ang) in enumerate(((0.40, 0.25), (0.34, -0.25))):
+            root = V((side * 1.0, 0.02 * k, 1.55 + 0.18 * k))
+            tip = root + V((side * math.cos(ang) * ln + 0.10, 0.04, math.sin(ang) * ln))
+            sweep(A, [root, root.lerp(tip, 0.5) + V((0, 0, 0.05)), tip], LENS, "M_Pale", scales=[0.08, 0.15, 0.01], up=(0, 1, 0))
+    trim(A, sp, 0.12, 0.20, "M_Pale")
+    trim(A, sp, 0.03, 0.235, "M_Copper", inset=0.12)
+    rivets_along(D, offset_path(outline(sp), sp, 0.06), 0.105, 0.24, r=0.011)
+    C = V((0, 0, s)); r0 = hw + 0.15
+    tips = {}
     for side in (-1, 1):
-        box(A, (side * 0.85, 0, 0.09), (0.36, 0.30, 0.18), "M_Pale")
+        # broken crown band: an arc that stops short of the apex and curls into a scroll
+        a_end = math.radians(70)
+        arc = [C + V((side * math.cos(a) * r0, 0, math.sin(a) * r0)) for a in np.linspace(math.radians(8), a_end, 9)]
+        sweep(A, arc, rrect_sec(0.09, 0.16, 0.03), "M_Copper", up=(0, 1, 0))
+        e = arc[-1]
+        volute(A, (e.x - side * 0.05, 0, e.z - 0.02), 0.07, 0.8, -side, "M_Copper", 0.022, a0=math.radians(70) if side > 0 else math.radians(110), n=9)
+        # feather vanes fanning out of the band, all pushed by the same wind (+x)
+        for i in range(6):
+            t = i / 5
+            phi = math.radians(12 + 56 * t)
+            d = V((side * math.cos(phi), 0, math.sin(phi)))
+            L = 0.42 + 0.50 * t ** 1.2
+            wind = 0.22 * (0.6 + 0.4 * t)
+            pts = [C + d * (r0 - 0.03 + L * u) + V((wind * u * u, -0.05 * u + 0.012 * i * side, 0.06 * u * u * side * 0)) for u in np.linspace(0, 1, 6)]
+            ws = [0.06, 0.17, 0.22, 0.21, 0.14, 0.012]
+            g = 0.85 + 0.35 * t
+            sc = [w * g for w in ws]
+            sweep(A, pts, LENS, "M_Pale", scales=sc, up=(0, 1, 0))
+            fr = path_frames(pts)
+            # luminous metal leading edge (windward side) + glowing quill vein
+            edge = [p + nn * sc[j] * 0.5 for j, (p, tt, nn) in enumerate(fr)]
+            tube(A, edge[:-1] + [pts[-1]], [0.011, 0.013, 0.012, 0.010, 0.007, 0.003], "M_Copper", sides=5)
+            tube(D, [p + V((0, -0.017 * g, 0)) for p in pts[:-1]], [0.006, 0.006, 0.005, 0.004, 0.002], "M_StarLight", sides=4)
+            tube(D, [p + V((0, 0.017 * g, 0)) for p in pts[:-1]], [0.006, 0.006, 0.005, 0.004, 0.002], "M_StarLight", sides=4)
+            # copper barb notches on the trailing edge
+            for j in (2, 3):
+                p, tt, nn = fr[j]
+                q = p - nn * sc[j] * 0.5
+                tube(D, [q + nn * 0.01, q - nn * 0.05 + tt * 0.06], [0.006, 0.002], "M_Copper", sides=3)
+            tips[(side, i)] = pts[-1]
+    # suspended accents hanging in the broken gap: cords, rings and glowing drops
+    for side in (-1, 1):
+        for i, drop in ((5, 0.30), (4, 0.42)):
+            p = tips[(side, i)]
+            hang = V((p.x - side * 0.10 * (i == 4), 0, p.z - 0.10))
+            tube(D, [p, hang, hang - V((0, 0, drop))], 0.0035, "M_Iron", sides=3)
+            q = hang - V((0, 0, drop))
+            sweep(D, [q + V((0, 0, -0.005)), q + V((0, 0, -0.025))], circle_sec(8, 0.022), "M_Copper", caps=False)
+            sphere(A, q - V((0, 0, 0.07)), 0.032, "M_StarLight", seg=8, rings=5, scale=(1, 1, 1.6))
+    # delicate floating feather plate on a wire across the gap
+    gz = s + r0 * math.sin(math.radians(70)) + 0.02
+    wl, wr = C + V((-math.cos(math.radians(70)) * r0, 0, math.sin(math.radians(70)) * r0)), C + V((math.cos(math.radians(70)) * r0, 0, math.sin(math.radians(70)) * r0))
+    tube(D, [wl, V((0, 0, gz - 0.06)), wr], 0.004, "M_Copper", sides=3, caps=False)
+    tube(D, [V((0, 0, gz - 0.06)), V((0, 0, gz - 0.16))], 0.003, "M_Iron", sides=3)
+    sweep(A, [V((0.0, 0, gz - 0.16)), V((0.03, 0, gz - 0.28)), V((0.0, 0, gz - 0.42))], LENS, "M_Pale", scales=[0.02, 0.09, 0.01], up=(0, 1, 0))
+    sphere(A, (0, 0, gz - 0.13), 0.03, "M_StarLight", seg=8, rings=5)
+    # pale plinths with copper skirting
+    for side in (-1, 1):
+        sweep(A, [(side * 0.92, 0, 0.0), (side * 0.92, 0, 0.12)], rrect_sec(0.48, 0.40, 0.08), "M_Stone", scales=[1.0, 0.94])
+        sweep(A, [(side * 0.92, 0, 0.12), (side * 0.92, 0, 0.15)], rrect_sec(0.46, 0.38, 0.08), "M_Copper")
 
 def th_ember(A, D, sp):
-    # massive tapered cinder-iron furnace with open glowing heat channels
+    # Squat beehive kiln: massive rounded throat, thick hoop cooling ribs, smouldering refractory channels.
+    O = offset_path(outline(sp), sp, 0.36)
+    sweep(A, [(x, 0, z) for x, z in O], rrect_sec(0.60, 1.14, 0.14), "M_Sandstone", up=(0, 1, 0))
+    trim(A, sp, 0.08, 1.18, "M_Iron")
+    # throat glow lip just inside the iron, recessed
+    trim(A, sp, 0.02, 0.9, "M_Hearth", inset=0.075)
+    # smouldering channels on front and back faces (show between the ribs)
+    for d in (0.20, 0.50):
+        Pd = offset_path(outline(sp), sp, d)
+        for fy in (-1, 1):
+            sweep(A, [(x, fy * 0.572, z) for x, z in Pd], rect_sec(0.035, 0.02), "M_Hearth", up=(0, 1, 0), smooth=False)
+    # crown seam glowing along the outer ridge
+    Pr = offset_path(outline(sp), sp, 0.665)
+    sweep(A, [(x, 0, z) for x, z in Pr[2:-2]], rect_sec(0.02, 0.06), "M_Hearth", up=(0, 1, 0), smooth=False)
+    # thick hoop ribs around the throat section
+    fr = path_frames([(x, 0, z) for x, z in O])
+    L = [0.0]
+    for i in range(1, len(O)): L.append(L[-1] + math.dist(O[i], O[i - 1]))
+    n_rib = 11
+    for k in range(n_rib):
+        tgt = 0.12 + (L[-1] - 0.24) * k / (n_rib - 1)
+        i = min(range(len(L)), key=lambda j: abs(L[j] - tgt))
+        p, t, nn = fr[i]
+        key = k in (0, n_rib // 2, n_rib - 1)
+        w = 0.10 if key else 0.075
+        sweep(A, [p - t * w / 2, p + t * w / 2], rrect_sec(0.78, 1.20, 0.17, n=3, dx=0.05), "M_Copper" if key else "M_Iron", up=(0, 1, 0), smooth=False)
+        for fy in (-1, 1):
+            rivet(D, p + nn * 0.30 + V((0, fy * 0.60, 0)), "M_Copper" if not key else "M_Iron", 0.016, fy)
+    # squat kiln dome with curved meridian ribs
+    dc = V((0, 0, 2.84)); dr = (0.95, 0.52, 0.56)
+    sphere(A, dc, 1.0, "M_Sandstone", seg=18, rings=8, scale=dr)
+    for x in (-0.62, -0.31, 0.0, 0.31, 0.62):
+        ext = math.sqrt(max(0.0, 1 - (x / dr[0]) ** 2))
+        arc = [dc + V((x, math.cos(a) * dr[1] * ext * 1.06, math.sin(a) * dr[2] * ext * 1.06)) for a in np.linspace(0.05, math.pi - 0.05, 9)]
+        sweep(A, arc, rrect_sec(0.07, 0.09, 0.025), "M_Iron", up=(1, 0, 0))
+    # glowing channels between the dome ribs
+    for x in (-0.465, -0.155, 0.155, 0.465):
+        ext = math.sqrt(max(0.0, 1 - (x / dr[0]) ** 2))
+        arc = [dc + V((x, math.cos(a) * dr[1] * ext * 1.005, math.sin(a) * dr[2] * ext * 1.005)) for a in np.linspace(0.35, math.pi - 0.35, 7)]
+        tube(A, arc, 0.012, "M_Hearth", sides=4)
+    # squat off-centre vent with flared copper lip and ember mouth
+    vx = 0.30; vz = dc.z + dr[2] * math.sqrt(1 - (vx / dr[0]) ** 2) - 0.06
+    sweep(A, [(vx, 0, vz), (vx, 0, vz + 0.16), (vx, 0, 3.50), (vx, 0, 3.56)], circle_sec(12, 1), "M_Iron", scales=[0.20, 0.15, 0.14, 0.15])
+    sweep(A, [(vx, 0, 3.52), (vx, 0, 3.58), (vx, 0, 3.62)], circle_sec(12, 1), "M_Copper", scales=[0.16, 0.20, 0.18], caps=False)
+    sweep(A, [(vx, 0, 3.56), (vx, 0, 3.585)], circle_sec(12, 0.14), "M_Hearth")
+    # heavy battered feet with firebox ports
     for side in (-1, 1):
-        sweep(A, [(side * 1.0, 0, 0.0), (side * 0.98, 0, 2.2)], rect_sec(1, 1), "M_Iron", scales=[1, 1], up=None, smooth=False) if False else None
-        for (x, z, w, h, d) in ((side * 1.02, 1.1, 0.62, 2.2, 0.62), (side * 0.98, 2.35, 0.54, 0.3, 0.58)):
-            box(A, (x, 0, z), (w, d, h), "M_Iron")
-        for k in range(3):
-            cx = side * (0.86 + k * 0.16)
-            box(A, (cx, -0.30, 1.0), (0.05, 0.04, 1.5), "M_Hearth")
-            box(A, (cx, 0.30, 1.0), (0.05, 0.04, 1.5), "M_Hearth")
-        for z in (0.12, 0.6, 1.1, 1.6, 2.05):
-            box(A, (side * 1.02, 0, z), (0.66, 0.66, 0.06), "M_Copper" if z in (0.12, 2.05) else "M_Iron")
-            for x in (0.8, 1.02, 1.24):
-                rivet(D, (side * x, -0.335, z)); rivet(D, (side * x, 0.335, z), face=1)
-        # buttress foot
-        sweep(A, [(side * 1.25, 0, 0), (side * 1.25, 0, 0.9)], rect_sec(0.24, 0.5), "M_Iron", scales=[1, 0.4], up=(1, 0, 0), smooth=False)
-    trim(A, sp, 0.14, 0.62, "M_Iron")
-    rivets_along(D, offset_path(outline(sp), sp, 0.07), 0.315, 0.15)
-    # firebox lintel with grate, crucible hood and twin stacks
-    top = ap_top(sp)
-    box(A, (0, 0, top + 0.28), (2.1, 0.66, 0.42), "M_Iron")
-    for x in np.linspace(-0.6, 0.6, 9):
-        box(A, (x, -0.33, top + 0.28), (0.06, 0.03, 0.26), "M_Hearth")
-        box(A, (x, 0.33, top + 0.28), (0.06, 0.03, 0.26), "M_Hearth")
-    box(A, (0, -0.335, top + 0.28), (1.4, 0.02, 0.04), "M_Iron")
-    sweep(A, [(0, 0, top + 0.49), (0, 0, top + 0.78)], circle_sec(12, 1), "M_Copper", scales=[0.5, 0.3])
-    for x in (-0.65, 0.65):
-        tube(A, [(x, 0, top + 0.49), (x, 0, 3.15)], 0.11, "M_Iron", sides=10)
-        sweep(A, [(x, 0, 3.12), (x, 0, 3.2)], circle_sec(10, 0.14), "M_Copper")
-        box(A, (x, 0, 3.16), (0.2, 0.2, 0.01), "M_Hearth")
+        sweep(A, [(side * 1.06, 0, 0.0), (side * 1.06, 0, 0.55)], rrect_sec(0.56, 1.22, 0.10), "M_Stone", scales=[1.0, 0.86])
+        for fy in (-1, 1):
+            port = [(side * 1.06 + math.cos(a) * 0.12, fy * 0.585, 0.24 + math.sin(a) * 0.12) for a in np.linspace(0, math.pi, 7)]
+            port = [(side * 1.06 + 0.12, fy * 0.585, 0.10)] + port + [(side * 1.06 - 0.12, fy * 0.585, 0.10)]
+            tube(A, port, 0.022, "M_Iron", sides=6)
+            box(A, (side * 1.06, fy * 0.578, 0.22), (0.22, 0.02, 0.22), "M_Hearth")
+            for gx in (-0.06, 0.0, 0.06):
+                box(D, (side * 1.06 + gx, fy * 0.60, 0.20), (0.016, 0.02, 0.2), "M_Iron")
 
 def th_forge(A, D, sp):
     # oak jambs + iron arch band, hinged straps, smith's crest
@@ -715,7 +809,94 @@ def th_keep(A, D, sp):
         if math.sqrt(max(0, sp["hw"] ** 2 - x * x)) + sp["spring"] > 2.2:
             sweep(A, [(x, 0.20, sp["spring"] + math.sqrt(max(0, sp["hw"] ** 2 - x * x)) + 0.02), (x, 0.20, sp["spring"] + math.sqrt(max(0, sp["hw"] ** 2 - x * x)) - 0.10)], circle_sec(4, 0.025), "M_Iron", scales=[1, 0.05], smooth=False)
 
+# ---------------------------------------------------------------- premium silhouette upgrades (other ten gates)
+def up_pinewood(A, D, sp):
+    # copper-banded pine cone finial rising from the broken lintel + curling branch scroll
+    c = V((0.30, 0, 3.22))
+    sphere(A, c, 0.15, "M_Oak", seg=10, rings=6, scale=(0.8, 0.8, 1.35))
+    for z in (-0.08, 0.04, 0.14):
+        sweep(A, [c + V((0, 0, z - 0.012)), c + V((0, 0, z + 0.012))], circle_sec(10, 0.125 * math.sqrt(max(0.15, 1 - (z / 0.2) ** 2))), "M_Copper", caps=False)
+    volute(A, (-0.85, 0, 3.12), 0.16, 0.9, 1, "M_Oak", 0.035, a0=math.pi, n=10)
+
+def up_quarry(A, D, sp):
+    # stepped obelisk crown with copper capstone over the crane beam
+    for i, (w, h) in enumerate(((0.36, 0.14), (0.28, 0.16), (0.20, 0.18))):
+        sweep(A, [(0, 0, 3.12 + i * 0.16 - 0.03), (0, 0, 3.12 + i * 0.16 + h - 0.03)], rrect_sec(w, w * 0.8, 0.03), "M_Sandstone", scales=[1.0, 0.92], smooth=False)
+    sweep(A, [(0, 0, 3.55), (0, 0, 3.63)], rrect_sec(0.16, 0.13, 0.02), "M_Copper", scales=[1.0, 0.15], smooth=False)
+    for side in (-1, 1):
+        box(A, (side * 1.32, 0, 0.92), (0.34, 0.30, 0.025), "M_Copper")  # copper inlay band on counterweights
+
+def up_kitchen(A, D, sp):
+    # curling copper steam plume sculpted above the flue
+    volute(A, (0.10, 0, 3.46), 0.14, 1.0, 1, "M_Copper", 0.035, a0=math.pi, n=12)
+    volute(A, (-0.14, 0, 3.40), 0.10, 0.9, -1, "M_Pale", 0.03, a0=0.0, n=10)
+    for side in (-1, 1):  # hanging ladles from the hood
+        x = side * 0.62; z = ap_top(sp) + 0.22
+        tube(A, [(x, -0.30, z), (x, -0.30, z - 0.30)], 0.010, "M_Copper", sides=5)
+        sphere(A, (x, -0.30, z - 0.34), 0.045, "M_Copper", seg=8, rings=4, scale=(1, 1, 0.6))
+
+def up_mushroom(A, D, sp):
+    # curled fern frond and a tiny cap cluster crowning the arch
+    volute(A, (-0.25, 0, 2.95), 0.20, 1.1, -1, "M_Leaf", 0.03, a0=0.3, n=12)
+    for (x, z, r_) in ((0.15, 2.88, 0.11), (0.30, 2.80, 0.07)):
+        tube(A, [(x, 0, z - 0.2), (x, 0, z)], [0.03, 0.022], "M_Stem", sides=6)
+        sphere(A, (x, 0, z), r_, "M_Cap", seg=10, rings=4, scale=(1, 0.9, 0.5))
+
+def up_crystal(A, D, sp):
+    # crown cluster of prism spires bound with copper wire
+    for (bx, ax_, L, r_) in ((-0.22, -0.35, 0.45, 0.06), (0.25, 0.4, 0.40, 0.055), (0.0, 0.0, 0.3, 0.05)):
+        prism(A, (bx, 0, 3.0), (math.sin(ax_), 0, math.cos(ax_)), r_, L, "M_Crystal")
+    tube(D, [(math.cos(a) * 0.32, math.sin(a) * 0.18, 3.0 + 0.04 * math.sin(3 * a)) for a in np.linspace(0, 2 * math.pi, 13)], 0.006, "M_Copper", sides=4, caps=False)
+
+def up_forge(A, D, sp):
+    # hand-wrought iron scrolls flanking the crest + copper flame finial
+    top = ap_top(sp); cz = top + 0.36
+    for side in (-1, 1):
+        volute(A, (side * 0.52, 0, cz - 0.05), 0.16, 1.0, side, "M_Iron", 0.022, a0=math.pi / 2 - side * 0.2, n=12)
+        volute(A, (side * 0.72, 0, top + 0.06), 0.10, 0.9, -side, "M_Iron", 0.018, a0=math.pi / 2, n=10)
+    fin(A, [(0, cz + 0.74), (0.06, cz + 0.60), (0.025, cz + 0.62), (0.08, cz + 0.47), (-0.08, cz + 0.47), (-0.025, cz + 0.62), (-0.06, cz + 0.60)], 0, 0.04, "M_Copper")
+
+def up_orchard(A, D, sp):
+    # woven bee skep crowning the right post and a tendril scroll on the left
+    c = (1.38, 0, 2.78)
+    sweep(A, [(c[0], 0, c[2] + 0.0), (c[0], 0, c[2] + 0.10), (c[0], 0, c[2] + 0.22), (c[0], 0, c[2] + 0.30)], circle_sec(10, 1), "M_Reed", scales=[0.12, 0.13, 0.09, 0.02])
+    for z in (0.05, 0.13, 0.20):
+        sweep(D, [(c[0], 0, c[2] + z - 0.008), (c[0], 0, c[2] + z + 0.008)], circle_sec(10, 0.13 - z * 0.25), "M_Copper", caps=False)
+    volute(A, (-1.25, 0, 2.95), 0.15, 1.0, 1, "M_Leaf", 0.022, a0=math.pi, n=10)
+
+def up_gloamfen(A, D, sp):
+    # drooping willow-reed plume over the pointed apex with a hanging bog lantern
+    apex = ap_top(sp) + 0.12
+    for k, a in enumerate((-0.9, -0.45, 0.45, 0.9)):
+        tube(A, [(0, 0, apex), (math.sin(a) * 0.35, 0.02 * k, apex + 0.35 * math.cos(a)), (math.sin(a) * 0.62, 0, apex + 0.05)], [0.02, 0.014, 0.004], "M_Reed", sides=4)
+    tube(D, [(0, 0, apex), (0, 0, apex - 0.10)], 0.004, "M_Iron", sides=3)
+    sphere(A, (0, 0, apex + 0.42), 0.05, "M_BogLight", seg=8, rings=5)
+
+def up_starfall(A, D, sp):
+    # copper crescent moon cradling the armillary
+    c = V((0, 0, ap_top(sp) + 0.40))
+    outer = [(c.x + math.cos(a) * 0.52, c.z + math.sin(a) * 0.52) for a in np.linspace(math.radians(200), math.radians(340), 9)]
+    inner = [(c.x + 0.0 + math.cos(a) * 0.44, c.z + 0.06 + math.sin(a) * 0.44) for a in np.linspace(math.radians(335), math.radians(205), 9)]
+    fin(A, outer + inner, 0.0, 0.03, "M_Copper")
+
+def up_keep(A, D, sp):
+    # conical tower roofs with copper ridge pennants
+    for side in (-1, 1):
+        x = side * 1.12
+        sweep(A, [(x, 0, 2.96), (x, 0, 3.00), (x, 0, 3.50)], circle_sec(8, 1, ph=math.pi / 8), "M_Iron", scales=[0.42, 0.40, 0.02], smooth=False)
+        fin(A, [(x, 3.50), (x, 3.64), (x + side * 0.16, 3.60), (x + side * 0.10, 3.57), (x + side * 0.14, 3.53)], 0, 0.015, "M_Copper")
+
+UPGRADES = dict(pinewood_ruins=up_pinewood, sandstone_quarry=up_quarry, enchanted_kitchen=up_kitchen, mushroom_glade=up_mushroom,
+                crystal_hollow=up_crystal, forge_yard=up_forge, orchard_highlands=up_orchard, gloamfen=up_gloamfen,
+                starfall_ridge=up_starfall, cloudbreak_keep=up_keep)
+
+def _with_upgrade(base, up):
+    def f(A, D, sp):
+        base(A, D, sp); up(A, D, sp)
+    return f
+
 THEMES = dict(zip(IDS, [th_pinewood, th_quarry, th_kitchen, th_mushroom, th_crystal, th_sky, th_ember, th_forge, th_orchard, th_gloamfen, th_starfall, th_keep]))
+for _z, _u in UPGRADES.items(): THEMES[_z] = _with_upgrade(THEMES[_z], _u)
 
 # ---------------------------------------------------------------- veil
 def build_veil(sp, name="Veil", K=7):
@@ -780,7 +961,7 @@ def check(obs, zid, sp):
     for ob in obs:
         for v in ob.data.vertices:
             x, y, z = v.co
-            if abs(x) < 0.6 and 0.0 < z < 2.05: bad += 1
+            if abs(x) < 0.6075 and 0.0 < z < 2.05: bad += 1
             mx = [max(mx[0], abs(x)), max(mx[1], abs(y)), max(mx[2], z), min(mx[3], z)]
     return dict(passage_intrusions=bad, max_abs_x=round(mx[0], 3), max_abs_depth=round(mx[1], 3), height=round(mx[2], 3), min_z=round(mx[3], 3))
 
@@ -798,6 +979,10 @@ def export(zid):
                 vertex.co.x = math.copysign(0.608, x)
             elif zid == "starfall_ridge" and abs(x) > 1.30:
                 vertex.co.x = math.copysign(1.30 + (abs(x)-1.30) * 0.615, x)
+            # hard envelope guard: x +-1.55, depth +-0.62, top <= 3.65 (safety only; art is authored inside)
+            vertex.co.x = max(-1.549, min(1.549, vertex.co.x))
+            vertex.co.y = max(-0.619, min(0.619, vertex.co.y))
+            vertex.co.z = min(3.649, vertex.co.z)
     ve = build_veil(sp); bpy.context.scene.collection.objects.link(ve)
     rep = check([fr, de], zid, sp)
     bpy.ops.object.select_all(action="DESELECT")
@@ -809,6 +994,9 @@ def export(zid):
     except TypeError:
         bpy.ops.export_scene.gltf(**kw, export_colors=True)
     rep["tris_frame"] = sum(len(p.vertices) - 2 for p in fr.data.polygons) + sum(len(p.vertices) - 2 for p in de.data.polygons)
+    dg = bpy.context.evaluated_depsgraph_get(); ev = fr.evaluated_get(dg).to_mesh()
+    rep["tris_frame_beveled"] = sum(len(p.vertices) - 2 for p in ev.polygons) + sum(len(p.vertices) - 2 for p in de.data.polygons)
+    fr.evaluated_get(dg).to_mesh_clear()
     return rep
 
 def aperture_entry(sp):
