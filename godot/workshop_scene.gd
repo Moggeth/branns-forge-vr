@@ -138,6 +138,28 @@ static func build(root: Node3D) -> Dictionary:
 	brann.set_meta("kind", "brann")
 	brann.set_meta("surface_material", "flesh")
 	root.add_child(brann)
+	# Match the open side of the canopy and the reflected light off the
+	# furnace. Limit the pool to the alcove, even when standing very close.
+	var bounce := SpotLight3D.new()
+	root.add_child(bounce)
+	bounce.name = "HearthBounce"
+	bounce.position = Vector3(-1.26,2.59,-2.87)
+	bounce.look_at(brann.global_position+Vector3.UP*1.42)
+	bounce.light_color = Color("ffdebb")
+	bounce.light_energy = 3.5
+	bounce.spot_angle = 34.0
+	bounce.spot_range = 3.0
+	bounce.shadow_enabled = true
+	bounce.shadow_opacity = .68
+	bounce.shadow_bias = .035
+	bounce.shadow_normal_bias = .62
+	bounce.distance_fade_enabled = true
+	bounce.distance_fade_begin = 7.5
+	bounce.distance_fade_shadow = 6.0
+	bounce.distance_fade_length = 2.5
+	light(root, Vector3(0.94,1.83,-3.04),Color("b1dafa"),0.50,2.06)
+	if not "--brann-no-rim" in OS.get_cmdline_user_args():
+		light(root, Vector3(-0.59,2.16,-4.57),Color("ff9942"),3.37,1.82)
 	if brann.rune != null: brann.set_meta("presence_rune", brann.rune)
 	brann.set_meta("presence_label", label(brann,"",Vector3(0,0.96,0.43),16))
 	collision(brann,Vector3(0,0.9,0),Vector3(0.95,1.8,0.65),"flesh")

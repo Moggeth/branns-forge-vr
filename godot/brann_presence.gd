@@ -37,6 +37,11 @@ func tick(delta: float) -> void:
 	if not game.visiting: status = "idle"
 	if game.speech_level > 0.04 and game.visiting: status = "speaking"
 	var camera: Vector3 = game.camera.global_position
+	# Controls remain reachable by ray. Expand ledger copy only in its bay.
+	var ledger: Node3D = game.scene.board
+	var nearby := camera.distance_squared_to(ledger.global_position)<8.41
+	for label_node in [game.scene.voice_label,game.scene.bounty_label,game.scene.status_label]:
+		label_node.visible = nearby
 	var towards := Vector2(camera.x - brann.global_position.x, camera.z - brann.global_position.z)
 	var engaged: bool = game.visiting and towards.y > 0.05 and towards.length() < conversation_max_distance
 	brann.tick(delta, camera, engaged, status == "speaking", game.speech_level if game.visiting else 0.0, game.workshop_delivery.revealing, game.speech_mouth)
@@ -44,10 +49,10 @@ func tick(delta: float) -> void:
 	var caption := ""
 	match status:
 		"opening", "connecting": color = Color("ffc573"); caption = "One moment…"
-		"listening": color = Color("85e7cb"); caption = "I'm listening"
+		"listening": color = Color("85e7cb")
 		"speaking": color = Color("ffd58a")
 		"error": color = Color("c78980"); caption = "Tap to talk"
-	if phase == "leaving": caption = "Heading out?"
+	if phase == "leaving": caption = ""
 	var glow: StandardMaterial3D = brann.rune_material
 	if glow != null:
 		glow.albedo_color = color
