@@ -8,6 +8,9 @@ const ORDER := ["forge_yard", "sandstone_quarry", "enchanted_kitchen", "pinewood
 # Detail cameras use zone-local positions, including the separately registered night walks.
 # Each row holds a filename, eye and focus. Run with --review-craft as well as the offline flag.
 const DETAILS := {
+	"forge_yard": [
+		["matchbox", Vector3(4.61, 1.28, -0.99), Vector3(4.42, 1, -1.25)],
+		["door", Vector3(-3, 1.45, 3.4), Vector3(-2, 1.5, 0)]],
 	"sandstone_quarry": [
 		["cart", Vector3(-3.6, 1.35, 8.1), Vector3(-5, 0.74, 6)],
 		["cart-rear", Vector3(-6.9, 1.65, 4), Vector3(-5, 0.65, 6)],
@@ -20,7 +23,9 @@ const DETAILS := {
 		["spores", Vector3(-0.28, 0.92, 5), Vector3(-1, 0.36, 4)],
 		["cascade", Vector3(0, 1.6, -5), Vector3(2.6, 2.6, -12)]],
 	"crystal_hollow": [
-		["bells", Vector3(-4.3, 1.43, 4.9), Vector3(-3.2, 0.95, 3)],
+		["bells", Vector3(-4.2, 1.3, 6.45), Vector3(-4.5, 0.95, 4.2)],
+		["vault", Vector3(1.9, 1.73, -6.9), Vector3(0, 1.25, -10.5)],
+		["seal", Vector3(-1.3, 1.6, 4.5), Vector3(-2.3, 1.1, 2.8)],
 		["bridge", Vector3(-2, 1.6, 1), Vector3(0, 0.5, -3)]],
 	"sky_garden": [
 		["wheel", Vector3(-1.3, 1.43, 4.46), Vector3(-2, 0.88, 3)],
@@ -34,9 +39,9 @@ const DETAILS := {
 	"starlace_archive": [["seal", Vector3(1.2, 1.7, 0), Vector3(0, 1.3, -2)]],
 	"moonwater_causeway": [["step", Vector3(0.7, 1.4, 7.1), Vector3(0, 0.18, 6)]],
 	"ember_creek": [
-		["pump", Vector3(2.5, 1.8, 3.6), Vector3(-0.5, 1.1, 1)],
+		["pump", Vector3(1.1, 1.68, 4.7), Vector3(2, 1.45, 1)],
 		["carving", Vector3(1, 1.65, -5), Vector3(0, 1.75, -7.3)]],
-	"ember_gallery": [["cans", Vector3(-5.1, 1.48, 5.95), Vector3(-5.4, 1.2, 5)]],
+	"ember_gallery": [["cans", Vector3(-5.27, 1.61, 6.39), Vector3(-5.4, 1.2, 5)]],
 }
 var expected_captures := 0
 var expected_zones := 0
@@ -95,6 +100,8 @@ func _run() -> void:
 	if craft:
 		for extra in game.scene.zones:
 			if not order.has(extra): order.append(extra)
+		# Missing registration must not silently reduce the review set.
+		if order.size() < 18: failures.append("Expected at least 18 destinations")
 	expected_zones = order.size()
 	expected_captures = 2 * expected_zones
 	for id in order:
@@ -115,8 +122,8 @@ func _run() -> void:
 		zones.append(record)
 		var env: Environment = game.get_node("AdventureEnvironment").environment
 		var zone_density: float = float(zone.environment.get("fog_density", 0.0))
-		# OrchardHorizon applies its own authored grade after the zone palette.
-		var expected_density: float = env.fog_density if id in ["orchard_highlands", "orchard_planet"] else zone_density
+		# The home, Orchard and globe renderers own their final environment grade.
+		var expected_density: float = env.fog_density if id in ["forge_yard", "orchard_highlands", "orchard_planet"] else zone_density
 		record["fog_density_zone_setting"] = zone_density
 		record["fog_density_expected"] = expected_density
 		record["fog_density_actual_before_review_override"] = env.fog_density
@@ -133,7 +140,10 @@ func _run() -> void:
 		var target: Vector3 = zone.get("capture_target", center + Vector3(0, 1.3, -3))
 		if id == "orchard_planet":
 			eye = game.camera.global_position
-			target = eye - game.camera.global_basis.z * 8.0
+			var up := (eye - center).normalized()
+			var forward: Vector3 = (-game.camera.global_basis.z).slide(up).normalized()
+			eye += up * 0.6
+			target = eye + forward * 8.0 - up * 1.5
 		await _capture(id, "ground-eye", eye, target, 76.0, review_view, camera, output, record)
 		var extent: float = float(zone.bounds.size.x) * 0.5 if zone.has("bounds") else 12.0
 		var reach: float = minf(extent * 0.7, 40.0)
@@ -157,13 +167,41 @@ func _run() -> void:
 			for shot in DETAILS.get(id, []):
 				expected_captures += 1
 				await _capture(id, "detail-" + shot[0], center + shot[1], center + shot[2], 52.0, review_view, camera, output, record)
+				var toy: String = {"drum":"mushroom", "bells":"chime", "wheel":"wind"}.get(shot[0], "")
+				if toy.is_empty(): continue
+				expected_captures += 1
+				for item in game.zone_details.touchables:
+					if item.is_visible_in_tree() and item.get_meta("discovery") == toy:
+						game.zone_details.interact(item)
+				await create_timer(0.11).timeout
+				await _capture(id, "active-" + shot[0], center + shot[1], center + shot[2], 52.0, review_view, camera, output, record)
+			if id == "orchard_planet":
+				# Preview deliberately skips weather startup. Use its real offline
+				# adapter for the globe once the comparison views are finished.
+				if game.weather == null:
+					game.weather = preload("res://weather_runtime.gd").new()
+					game.add_child(game.weather)
+					game.weather.setup(game)
+				var previous: String = game.weather.engine.weather
+				for mode in ["rain", "snow"]:
+					expected_captures += 1
+					game.weather.engine.set_weather(mode)
+					await create_timer(4.0 if mode == "snow" else 1.4).timeout
+					var fx = game.orchard_planet.weather
+					if not (fx.snow.emitting if mode == "snow" else fx.rain.emitting):
+						failures.append("inactive planet precipitation in " + mode)
+					await _capture(id, "weather-" + mode, eye, target, 64.0, review_view, camera, output, record)
+				game.weather.engine.set_weather(previous)
 	_finish(output)
 
 func _capture(id: String, view_name: String, position: Vector3, target: Vector3, fov: float,
 		viewport: SubViewport, camera: Camera3D, output: String, record: Dictionary) -> void:
 	camera.fov = fov
 	camera.global_position = position
-	camera.look_at(target, Vector3.UP)
+	var up := Vector3.UP
+	if id == "orchard_planet" and view_name != "elevated-rts":
+		up = (position - Vector3(record.center[0], record.center[1], record.center[2])).normalized()
+	camera.look_at(target, up)
 	for frame in 5:
 		await process_frame
 	await RenderingServer.frame_post_draw

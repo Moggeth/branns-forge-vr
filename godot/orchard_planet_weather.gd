@@ -18,29 +18,31 @@ func setup(source_game, source_planet) -> void:
 	set_process(false)
 	rain_process = ParticleProcessMaterial.new()
 	rain_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	rain_process.emission_box_extents = Vector3(8, 0.7, 8)
+	# Concentrate the existing particle budget where the small silhouettes
+	# resolve. At 5 m overhead a flake needs about 2 s to reach eye level.
+	rain_process.emission_box_extents = Vector3(4.8, 0.7, 4.8)
 	rain_process.direction = Vector3.DOWN
 	rain_process.spread = 5.0
 	rain_process.initial_velocity_min = 9.0
 	rain_process.initial_velocity_max = 13.0
 	rain_process.gravity = Vector3.DOWN * 8.0
 	rain_process.particle_flag_align_y = true
-	rain_process.scale_min = 0.7
-	rain_process.scale_max = 1.1
+	rain_process.scale_min = 0.9
+	rain_process.scale_max = 1.35
 	rain_process.color = Color(0.74, 0.85, 1.0, 0.65)
-	rain = _emitter("PlanetRain", RAIN_COUNT, 1.0, rain_process, WeatherArt.rain())
+	rain = _emitter("PlanetRain", RAIN_COUNT, 0.8, rain_process, WeatherArt.rain())
 	snow_process = ParticleProcessMaterial.new()
 	snow_process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	snow_process.emission_box_extents = Vector3(8, 0.7, 8)
+	snow_process.emission_box_extents = Vector3(4.2, 0.7, 4.2)
 	snow_process.direction = Vector3.DOWN
 	snow_process.spread = 30.0
 	snow_process.initial_velocity_min = 0.5
 	snow_process.initial_velocity_max = 1.2
 	snow_process.gravity = Vector3.DOWN * 1.8
-	snow_process.scale_min = 0.6
-	snow_process.scale_max = 1.2
+	snow_process.scale_min = 1.0
+	snow_process.scale_max = 1.65
 	snow_process.color = Color(0.95, 0.97, 1.0, 0.8)
-	snow = _emitter("PlanetSnow", SNOW_COUNT, 5.0, snow_process, WeatherArt.snow())
+	snow = _emitter("PlanetSnow", SNOW_COUNT, 3.6, snow_process, WeatherArt.snow())
 
 func _emitter(label: String, count: int, lifetime: float, process: ParticleProcessMaterial, mesh: Mesh) -> GPUParticles3D:
 	var node := GPUParticles3D.new()
