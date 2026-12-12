@@ -280,8 +280,6 @@ remains respected until the next in-game retry. See docs/AUDIO-HOST.md.
 
 ## The adventure
 
-[See the enemy rigs in motion](docs/ADVENTURE-ENEMIES.md) for before-and-after views, encounter lighting, guardian faces and the offline pose checks.
-
 | Zone | What to look for |
 |---|---|
 | Forge Yard | Brann, anvil, tool board, upgrade button, targets and travel gates |
@@ -296,6 +294,8 @@ remains respected until the next in-game retry. See docs/AUDIO-HOST.md.
 | Gloamfen | A dim spore marsh where the fairy's light helps reveal the path; branch from Mushroom Glade |
 | Starfall Ridge | A wide crystal and iron field with a golem, bomb wall and grapple anchors; branch from Crystal Hollow |
 | Cloudbreak Keep | Floating islands and guardian encounters linked by grapple anchors; branch from Sky Garden |
+
+[See the enemy rigs in motion](docs/ADVENTURE-ENEMIES.md) for before-and-after views, encounter lighting, guardian faces and the offline pose checks.
 
 Zones are separate destinations in one native scene. Travel gates let you explore;
 tool requirements gate interactions within them. This is an initial handcrafted
