@@ -87,6 +87,26 @@ def closed_gate():
     return tested
 
 
+def hall_opening():
+    # The main hall used to leave a solid horizontal timber across Brann's
+    # backdrop even after the moving gate disappeared. Cast through the actual
+    # rear wall, accounting for Blender Y = -Godot Z.
+    vertices, faces = world_geometry(load_model("grounds/main_hall.glb"))
+    tree = BVHTree.FromPolygons(vertices, faces, all_triangles=True)
+    for x in (-1.25, -0.7, 0.0, 0.7, 1.25):
+        for i in range(1, 57):
+            z = i * 0.05
+            hit, _, _, _ = tree.ray_cast(Vector((x, 7.0, z)), Vector((0, 1, 0)), 1.3)
+            assert hit is None, f"Hall blocks open gate at {hit}"
+    # Check that the physical chimney meets the crown of the furnace.
+    flue, _, _, _ = tree.ray_cast(Vector((-3.1, 4.73, 1.84)), Vector((0, 0, 1)), 2.0)
+    assert flue is not None, "Missing masonry above the hearth"
+    vertices, _ = world_geometry(load_model("smithy/furnace.glb"))
+    overlap = max(v.z for v in vertices) - flue.z
+    assert 0 <= overlap <= 0.02, f"Furnace collar misses the hall socket by {overlap} m"
+    return round(1000 * overlap, 3)
+
+
 def working_stack():
     # CONTACT.x is -0.43 m, anvil.x is -0.35 m. Check the actual supporting
     # steel rather than trusting its collision box or the model's bounding box.
@@ -173,6 +193,7 @@ if __name__ == "__main__":
         "tip_advance_mm": round(1000 * tip_advance, 2),
         "arch_triangles_clearing_door": opening_is_clear(),
         "closed_door_probes": closed_gate(),
+        "flue_seating_mm": hall_opening(),
         **working_stack(),
     }
     if "--station-only" not in sys.argv:

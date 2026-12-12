@@ -705,9 +705,16 @@ def build_mini4():
 JOBS = [v2(build_bucket), v2(build_lever), v2(build_pouch), v2(build_gloves), v2(build_plaque), v2(build_billet), build_lamp, build_ground,
         v2(build_mini1), v2(build_mini2), v2(build_mini3), v2(build_mini4)]
 only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+unknown = set(only) - {job.__name__ for job in JOBS}
+if unknown:
+    raise ValueError(f"Unknown fixture jobs {sorted(unknown)}. See HANDOFF.md for separate door and yard builds.")
+failed = []
 for job in JOBS:
     if only and job.__name__ not in only: continue
     try:
         job()
     except Exception:
+        failed.append(job.__name__)
         print("FAILED", job.__name__); traceback.print_exc(); clear()
+if failed:
+    raise RuntimeError(f"Failed to export fixtures {failed}")

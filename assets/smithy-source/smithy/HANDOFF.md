@@ -6,7 +6,28 @@ Run from this directory with Blender 4.5 on PATH. The builder writes the outputs
 ```
 blender --background --factory-startup --python build_smithy.py
 ```
-A single deterministic builder (seeded) writes every `.glb`, the `textures/*.png` sources and `preview.png`, which shows a front view and an oblique view side by side. The preview includes three hall bays repeated along X. Set `SMITHY_NO_PREVIEW=1` to export only. The script needs only Blender and the numpy that ships with it.
+The seeded base builder writes the original architecture kit, textures and a layout preview. Set `SMITHY_NO_PREVIEW=1` to skip rendering. The furnace, anvil and sign in that preview are legacy layout references. Their current exports come from `build_hearth.py`.
+
+## Copperpot station
+
+Use Blender 4.5.13 with the bundled NumPy. These commands stage outputs under the repository's ignored `logs/` directory. Review the GLBs before copying them to `godot/assets/smithy/`. Preserve each installed model's matching `.glb.import`.
+
+| Blender script | Staging folder | Runtime assets below `godot/assets/smithy/` |
+| --- | --- | --- |
+| `build_hearth.py` | `logs/hero-hearth` | `smithy/anvil.glb`, `smithy/furnace.glb`, `smithy/sign.glb` |
+| `build_forge_reredos.py` | `logs/forge-reredos` | `smithy/forge_reredos.glb` |
+| `build_foundry_door.py` | `logs/forge-reredos` | `fixtures/foundry_door.glb` |
+| `build_smith_tools.py` | `logs/smith-tools` | `brann/hammer.glb`, `fixtures/workpiece.glb` |
+
+Run a builder with `blender -b --factory-startup --python-exit-code 1 -P build_hearth.py`, substituting the script name as needed. The hearth reuses the primitives and material setup before `ASSETS = []` in `build_smithy.py`. Set `HEARTH_PREVIEW=anvil` for a close-up or `HEARTH_PREVIEW=1` for a wide view. `SMITH_NO_RENDER=1` skips the tool contact sheet. The fixture jobs are documented [separately](../fixtures/HANDOFF.md).
+
+Run `blender -b --factory-startup --python-exit-code 1 -P verify_station.py -- --station-only` after installing these GLBs with the matching main hall. Omit the final two arguments to check the character's mouth as well. The station check casts rays at the hammer face, both sides of the hot steel and the support plane across ten combinations of `Drawn` and `Struck`. It checks the rear hall, fitted door, arch and chimney socket independently.
+
+### Fit and review notes
+
+The hall and the door move independently. At tier four, the moving door group disappears but both the reredos and the hall remain. A crossbar at y = 1.25 m once blocked the doorway, and the old door showed sky through the jambs and centre. Test the actual hall with the closed and open gate. The two recessed backing boards now close the gaps. The flue collar seats 10 mm inside the hall socket at y = 3.25 m.
+
+Use a disposable Godot project to inspect the installed surfaces with the real sky and filmic tone mapping. Without sky reflections the polished anvil looks black. If editor imports contend with simultaneous Blender jobs, preview GLBs through `GLTFDocument.append_from_file` and `generate_scene` in that disposable project. In the December 2026 pass, an isolated editor reimport took 250.715 s while a direct Mobile-renderer scene review took 4.487 s. A preview still needs a final game import check. Godot generates tangent space for normal-mapped meshes. Keep `meshes/ensure_tangents=true` in the import settings.
 
 After rebuilding the main hall or modular bays, run `python align_timber.py PATH/TO/main_hall.glb PATH/TO/hall_bay.glb` on the exports before installing them. This writes metre-scaled UVs along the length of individual plain timber members. The same oak texture follows the long axes of posts, horizontal plates and diagonal braces. End caps and carved panels keep their original mapping. A version tag makes the finishing pass safe to repeat.
 
@@ -27,11 +48,11 @@ Keep `gltf/embedded_image_handling=2` in the Godot import settings for both tool
 |---|---|---|---|
 | cradle.glb | Cradle | Cradle_Body, Cradle_Drawer (slides +Z), Cradle_Nameplate | W 1.55 (x ±0.775), D 0.72 (z ±0.36), top slab 0.84–0.89, oxblood bed top 0.91, low saddle rims ≤0.955, nameplate face z=0.38, y=0.80 |
 | hall_bay.glb | HallBay | HallBay_Body, HallBay_Lamp (+ empty HallBay_LampLight_Socket at y 3.47) | x −3..3, z −3..3; posts 0.26 sq at (±2.85, ±2.85); tie/eave beam underside 3.30; ridge 5.45; lantern top ≈6.6; lamp bottom 3.18 |
-| furnace.glb | Furnace | Furnace_Body, Furnace_Fire | 2.0 W × 1.25 D; mouth opening x ±0.38, y 0.94–1.36 (centre 1.15), front z 0.575; copper hood 1.60–2.55; chimney collar top **3.10** |
-| anvil.glb | Anvil | Anvil_Body | stump r 0.36 × 0.80; face 0.90 (x ±0.45) × 0.45 (z), top **y 1.22**; horn to x +0.87 |
+| furnace.glb | Furnace | Furnace_Body, Furnace_Fire | Width 1.90 m and depth 1.25 m. Coal bed pivot at (0, 0.95, 0.40), mouth centre y = 1.15, chimney collar top y = 3.26 |
+| anvil.glb | Anvil | Anvil_Body, Anvil_Stump | Stump top y = 0.70, metal face y = 1.22, horn tip x = 0.76. The billet strikes 0.08 m left of the local centre |
 | dummy.glb | Dummy | Dummy_Body, Dummy_Target | 2.05 tall, base cross 1.1; chest 0.62 W, target disc r 0.20 at y 1.32, z 0.205 |
 | bench.glb | Bench | Bench_Body | 1.55 × 0.85 × 0.95; shelf at 0.25; peg-joined legs |
-| sign.glb | Sign | Sign_Body, Sign_LetterField | 1 × 1 × 0.08 centred on origin; lettering field 0.80², face at z 0.035. The game places the lettering decal or Label3D at z ≥ 0.037 |
+| sign.glb | Sign | Sign_Body, Sign_LetterField | Frame 1 m square with hanging eyes and drop finial. Leave space for 1.18 m total height. Label surface z = 0.035 |
 | court_tile.glb | CourtTile | CourtTile_Body | 2 × 2, slabs top at y ≈0.03, mortar bed 0–0.01. Sink it 0.02 into the ground or snap it to a 2 m grid |
 
 ## Materials (shared names across files; Godot dedups on import)
@@ -46,12 +67,12 @@ Textures are procedural, tileable PNGs in `textures/` at 512² (colour plus `_n`
 ## Motions / FX
 - `Cradle_Drawer`: slide +Z up to 0.25 m.
 - `HallBay_Lamp`: sway pivot at the chain top (0, 5.17, 0), ±3° slow pendulum.
-- `Furnace_Fire`: `forge_fire.gd` (child of the furnace root) adds a warm OmniLight flicker (layered sine and noise, no shadows), flame-tongue breathing on `Furnace_Fire`, and 24 additive spark billboards that drift upward. The flames are five braided tongue pairs (twin counter-twisted cones), with an emissive back-glow card and a coal bed.
+- `Furnace_Fire` carries fourteen tapered flames, a heat sheet and a coal bed. `forge_fire.gd` attaches to the GLB root and assigns `forge_flame.gdshader` to the luminous surface. Eight axial subdivisions let the tips flex independently. The script drives three emission levels, twenty soft cinders and a single shadow-free light. Check that material names survive import when rebuilding the mesh.
 - `Dummy_Target`: a separate node so it can be swapped or "repaired", or given a hit wobble.
 
 ## Courtyard lighting, wayfinding, placement spec
 - **Key**: a low warm sun (≈5600 K tinted to #FFCC99), 35–55° elevation, from the open aisle side. Ambient is a blue sky fill at about 0.5.
-- **Hearth**: an OmniLight at the furnace mouth, colour #FF8C38, range 4–5 m, energy 2–3, flickering. This is the brightest point in the scene and the station anchor.
+- **Hearth** uses one 4.5 m warm light at a base energy of 1.8 with flicker.
 - **Bay lamps**: one per bay at the `HallBay_LampLight_Socket` marker. Use an OmniLight #FFA64D, range 5 m, energy 0.8, no shadows. Mobile budget: at most 4 lights reaching any surface, so lights in alternating bays can stay off when bays repeat.
 - **Hierarchy**: stations read as copper and fire-lit; architecture as oak and slate; ground as neutral flag. Keep station props within 1–8 m sightlines, and keep display items on the cradle at 0.91 m with nothing above 0.955.
 - **Wayfinding**: mount one `sign.glb` (scaled 0.5–0.6) per station on the eave beam (y ≈2.6–2.8, face +Z toward the aisle), or on a post at 1.7 m. The copper nameplate on the cradle and the hearth glow serve as secondary beacons.
