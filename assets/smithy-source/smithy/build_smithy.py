@@ -6,7 +6,7 @@ import bpy, bmesh, math, os, random
 import numpy as np
 from mathutils import Matrix, Vector, Euler
 
-OUT = os.path.dirname(os.path.abspath(__file__))
+OUT = globals().get('OUT', os.path.dirname(os.path.abspath(__file__)))
 TEX = os.path.join(OUT, 'textures'); os.makedirs(TEX, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 RNG = np.random.default_rng(7); R = random.Random(11)
@@ -518,6 +518,7 @@ def select_tree(root):
 FILES = {'Cradle': 'cradle', 'HallBay': 'hall_bay', 'Furnace': 'furnace', 'Anvil': 'anvil', 'Dummy': 'dummy',
          'Bench': 'bench', 'Sign': 'sign', 'CourtTile': 'court_tile'}
 for a in ASSETS:
+    if a.name in ('Furnace', 'Anvil', 'Sign'): continue   # hero versions exported by build_hearth.py (run it after this)
     select_tree(a.root)
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, FILES[a.name] + '.glb'), export_format='GLB',
                               use_selection=True, export_yup=True, export_apply=True, export_cameras=False, export_lights=False)
