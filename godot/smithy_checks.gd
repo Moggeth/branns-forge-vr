@@ -170,8 +170,39 @@ func _check_forge_station() -> void:
 	game.scene.brann.stop_forging()
 
 
+func _check_brann_materials(brann: Node3D) -> void:
+	var required := ["FaceSkin", "DarkCopperHair", "CopperBrow", "ShirtHerringboneTwill",
+		"ApronOiledLeather", "DarkCopper", "LensGlass", "IrisStreak"]
+	var checked := {}
+	for node: MeshInstance3D in brann.find_children("*", "MeshInstance3D", true, false):
+		if node.mesh == null: continue
+		for slot in node.mesh.get_surface_count():
+			var original := node.mesh.surface_get_material(slot)
+			if not original or not original.resource_name in required: continue
+			var name := original.resource_name
+			var finish := node.get_active_material(slot) as ShaderMaterial
+			check(finish != null and finish.shader != null, "Missing smithy finish for " + name)
+			if not finish: continue
+			checked[name] = true
+			if name in ["IrisStreak", "LensGlass"]: continue
+			check(finish.get_shader_parameter("albedo_tex") != null, name + " keeps the authored colour map")
+			check(finish.get_shader_parameter("normal_tex") != null, name + " keeps the authored normal map")
+			var colors: Variant = node.mesh.surface_get_arrays(slot)[Mesh.ARRAY_COLOR]
+			var low := 1.0
+			var high := 0.0
+			if colors != null:
+				for c: Color in colors:
+					low = minf(low, c.r)
+					high = maxf(high, c.r)
+			check(high - low > 0.04, name + " retains the baked light variation")
+	for material in required:
+		check(checked.has(material), "Missing authored surface " + material)
+	print("BRANN_MATERIAL_RESULT ", JSON.stringify(checked.keys()))
+
+
 func _check_brann_character() -> void:
 	var brann = game.scene.brann
+	_check_brann_materials(brann)
 	check(brann.skeleton != null and brann.player != null, "Brann's runtime has a skinned skeleton and animation player")
 	if brann.skeleton == null or brann.player == null: return
 	var required := ["Head", "EyeL", "EyeR", "UpperArmR", "ForearmR", "HandR", "UpperArmL", "ForearmL", "HandL", "Jaw"]
@@ -192,6 +223,8 @@ func _check_brann_character() -> void:
 	brann.tick(0.13,visitor,true,false,0.0,false)
 	check(brann.face_value(&"BlinkL") < 0.001, "Brann's blink returns to the open shape")
 	check(brann.face_value(&"CheekL")>.25 and brann.face_value(&"SmileL")>brann.face_value(&"SmileR"), "The welcoming grin lifts the cheeks asymmetrically")
+	brann.tick(.52,visitor,true,false,0.0,false)
+	check(brann.face_value(&"MouthOpen") > .25, "The jaw parts as Brann raises his hand")
 	var hinge: int = brann.skeleton.find_bone("Jaw")
 	brann.tick(.03,visitor,true,true,.8,false,[.86,.28,0.0,0.0,0.0])
 	var vowel: Quaternion = brann.skeleton.get_bone_pose_rotation(hinge)
@@ -200,6 +233,10 @@ func _check_brann_character() -> void:
 	check(vowel.angle_to(brann.skeleton.get_bone_pose_rotation(hinge))>.028 and brann.face_value(&"SmileL")==0.0, "Pressing the lips releases the jaw and the smile")
 	for frame in 72: brann.tick(1.0/30.0,visitor,true,false,0.0,false)
 	check(brann.pose == &"Listen" and brann.gaze_yaw > 0.20 and brann.gaze_yaw < 0.69, "Brann settles into listening and looks towards the visitor")
+	for eye: int in brann.eye_bones:
+		var joint: Transform3D = brann.skeleton.global_transform * brann.skeleton.get_bone_global_pose(eye)
+		var facing: Vector3 = (joint.basis * brann._aim_axes[eye]).z.normalized()
+		check(facing.dot(joint.origin.direction_to(visitor)) > 0.998, "Each eye focuses on the visitor through the head tilt")
 	var previous_camera: Transform3D = game.camera.global_transform
 	var previous_voice := [game.visiting, game.speech_target, game.speech_level, game.speech_seen]
 	game.camera.global_position = visitor
