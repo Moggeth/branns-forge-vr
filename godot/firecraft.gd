@@ -1,5 +1,6 @@
 extends Node
 ## Emberdew: explicit fire damage, physical supplies, and bounded effects.
+const Specter = preload("res://enemy_motion/specter.gd")
 var game
 var props=[]
 var ghosts=[]
@@ -302,19 +303,7 @@ func _ghost(zone_id,pos):
 	var g=Node3D.new(); game.adventure.zone_groups[zone_id].add_child(g); g.global_position=pos
 	g.set_meta("kind","enemy"); g.set_meta("enemy_type","ghost"); g.set_meta("zone",zone_id); g.set_meta("id","ghost-"+str(g.get_instance_id())); g.set_meta("alive",true); g.set_meta("hp",36.0); g.set_meta("home",pos); g.set_meta("attack_at",0.0)
 	var art=Node3D.new(); g.add_child(art); g.set_meta("art",art)
-	var mesh=SurfaceTool.new(); mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(16):
-		var a=i*TAU/16; var b=(i+1)*TAU/16
-		var p=Vector3(cos(a)*0.4,0.35+(0.1 if i%2==0 else 0),sin(a)*0.4)
-		var q=Vector3(cos(b)*0.4,0.35+(0.1 if (i+1)%2==0 else 0),sin(b)*0.4)
-		var t=Vector3(cos(a)*0.29,1.08,sin(a)*0.29); var u=Vector3(cos(b)*0.29,1.08,sin(b)*0.29)
-		for v in [p,t,u,p,u,q,t,Vector3(0,1.35,0),u]: mesh.add_vertex(v)
-	mesh.generate_normals()
-	var visual=MeshInstance3D.new(); art.add_child(visual); visual.mesh=mesh.commit()
-	var mat=WorldZones.mat("bbe4dd",0.35).duplicate(); mat.cull_mode=BaseMaterial3D.CULL_DISABLED; mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA; mat.albedo_color.a=0.8; visual.material_override=mat
-	for x in [-0.105,0.105]: WorldZones.rock(art,Vector3(x,1.02,0.275),Vector3(0.075,0.13,0.045),"23314a")
-	WorldZones.rock(art,Vector3(0,0.84,0.32),Vector3(0.08,0.1,0.035),"23314a")
-	for x in [-0.48,0.48]: WorldZones.rock(art,Vector3(x,0.7,0),Vector3(0.14,0.23,0.16),"bbe4dd")
+	g.set_meta("spirit", Specter.build(art))
 	var area=Area3D.new(); g.add_child(area); area.collision_layer=1; area.collision_mask=0
 	var shape=CollisionShape3D.new(); var capsule=CapsuleShape3D.new(); capsule.radius=0.4; capsule.height=1.35; shape.shape=capsule; shape.position.y=0.7; area.add_child(shape)
 	ghosts.append(g); game.scene.enemies.append(g); return g
@@ -325,6 +314,7 @@ func hurt_ghost(g,damage,damage_type):
 		if game.elapsed>float(g.get_meta("hint_at",0)):
 			g.set_meta("hint_at",game.elapsed+4); game._notice("The ghost is untouchable. Only FIRE can destroy it.",3)
 		return
+	g.set_meta("scorched_at", game.elapsed)
 	g.set_meta("hp",float(g.get_meta("hp"))-damage)
 	if float(g.get_meta("hp"))>0: return
 	g.set_meta("alive",false); game._set_collisions(g,false)
@@ -332,8 +322,33 @@ func hurt_ghost(g,damage,damage_type):
 	if game.quests!=null: game.quests.enemy_defeated(g,"ghost")
 	var ghost_up:Vector3=g.global_basis.y.normalized() if g.get_meta("planet_actor",false) else Vector3.UP
 	game._effect(g.global_position+ghost_up*0.8,Color("ffe3a0"),0.65,1.2)
-	var tween=create_tween(); tween.tween_property(g,"scale",Vector3(0.05,1.8,0.05),0.45); tween.tween_callback(g.hide)
+	var tween: Tween = g.create_tween()
+	tween.tween_method(_dissipate.bind(g), 0.0, 1.0, 0.55)
+	tween.tween_callback(g.hide)
 	print("FIRECRAFT ghost defeated by fire")
+
+func _dissipate(progress: float, ghost: Node3D) -> void:
+	# Vanish is an overlay. Restore the underlying pose on every sample.
+	_pose_ghost(ghost, 0.0, 0.0, false)
+	Specter.vanish(ghost.get_meta("spirit"), progress)
+
+func _pose_ghost(ghost: Node3D, dt: float, speed: float, afraid: bool, reach := 0.0) -> void:
+	var blend := 1.0 - exp(-dt * 10.0)
+	var fear := lerpf(float(ghost.get_meta("fear", 0.0)), float(afraid), blend)
+	var glide := lerpf(float(ghost.get_meta("glide", 0.0)), clampf(speed, 0, 1), blend)
+	var gait := fposmod(float(ghost.get_meta("drift", 0.0)) + speed * dt, 1.0)
+	ghost.set_meta("fear", fear)
+	ghost.set_meta("glide", glide)
+	ghost.set_meta("drift", gait)
+	var age: float = game.elapsed - ghost.get_meta("chill_at", -100.0)
+	var action := -1.0
+	if age >= 0.0 and age < 0.65:
+		action = lerpf(0.725, 1.0, age / 0.65)
+	elif reach > 0.0:
+		action = reach * 0.65
+	var hit := 1.0 - smoothstep(0.0, 0.32, game.elapsed - ghost.get_meta("scorched_at", -100.0))
+	var t: float = game.elapsed + (ghost.get_instance_id() % 19) * 0.34
+	Specter.pose(ghost.get_meta("spirit"), t, gait, glide, action, hit, fear)
 
 func _tick_ghosts(delta,flames):
 	for g in ghosts:
@@ -341,8 +356,13 @@ func _tick_ghosts(delta,flames):
 		var art=g.get_meta("art"); art.position.y=0.18+sin(game.elapsed*2+g.get_instance_id()%10)*0.09
 		if g.get_meta("planet_actor",false):
 			var ghost_up:Vector3=g.global_basis.y.normalized()
+			var afraid := false
 			for flame in flames:
+				if g.global_position.distance_to(flame) < cfg.fear_radius: afraid = true
 				if (g.global_position+ghost_up*0.8).distance_to(flame)<0.6: hurt_ghost(g,70*delta,"fire")
+			var previous: Vector3 = g.get_meta("drift_from", g.global_position)
+			_pose_ghost(g, delta, g.global_position.distance_to(previous) / maxf(delta, 0.001), afraid)
+			g.set_meta("drift_from", g.global_position)
 			continue
 		var fairy_target=game.get("fairy")!=null and game.fairy.attracts(g)
 		var player:Vector3=game.fairy.avatar.global_position if fairy_target else game.camera.global_position
@@ -352,6 +372,7 @@ func _tick_ghosts(delta,flames):
 			var d=g.global_position.distance_to(flame)
 			if d<distance: nearest=flame; distance=d
 			if (g.global_position+Vector3.UP*0.8).distance_to(flame)<0.6: hurt_ghost(g,70*delta,"fire")
+		if not g.get_meta("alive"): continue
 		var direction=Vector3.ZERO
 		if nearest!=Vector3.INF:
 			direction=g.global_position-nearest; g.set_meta("attack_at",game.elapsed+2)
@@ -361,10 +382,15 @@ func _tick_ghosts(delta,flames):
 		if direction.length()>0.3: g.global_position+=direction.normalized()*cfg.ghost_speed*delta
 		var facing=Vector3(player.x,g.global_position.y,player.z)
 		if facing.distance_to(g.global_position)>0.01: g.look_at(facing,Vector3.UP,true)
-		if nearest==Vector3.INF and player.distance_to(g.global_position)<1.1 and game.elapsed>float(g.get_meta("attack_at")):
+		var ready: bool = nearest==Vector3.INF and game.elapsed>float(g.get_meta("attack_at"))
+		var gap: float = player.distance_to(g.global_position)
+		if ready and gap < 1.1:
+			g.set_meta("chill_at", game.elapsed)
 			g.set_meta("attack_at",game.elapsed+2.5)
 			if fairy_target: game.fairy.hurt(8,"Ghost chill")
 			else: game.adventure.take_damage(8,"Ghost chill")
+		var reach := 1.0 - smoothstep(1.1, 1.95, gap) if ready else 0.0
+		_pose_ghost(g, delta, cfg.ghost_speed if direction.length() > 0.3 else 0.0, nearest != Vector3.INF, reach)
 
 func showcase():
 	game.rig.position=Vector3.ZERO; game.camera.global_position=stand.global_position+Vector3(1.9,1.8,2.7); game.camera.look_at(stand.global_position+Vector3(0,1,0))
