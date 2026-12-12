@@ -36,6 +36,7 @@ func setup(owner_game):
 func _build():
 	court=Node3D.new(); court.name="BellworksFair"
 	game.adventure.zone_groups.forge_yard.add_child(court); court.position=CENTER
+	preload("res://portal_kit/landmark.gd").new().install(court, "fairfront", Vector3(0,0,-6.5), 0, 12.45)
 	ART.floor_patch(court,Vector3.ZERO,Vector2(14,18),"798b74")
 	for side in [-1,1]:
 		# East-side gap opens onto the broad Copper Kite Cargo bridge.
@@ -79,7 +80,7 @@ func _build():
 	ART.label(reward,"BELLWRIGHT\nA melody earned",Vector3(0,1.8,0),23,"ffe0a0")
 	var gate=_gate(game.adventure.zone_groups.forge_yard,Vector3(11,0,1),"enter","BELLWORKS FAIR")
 	gate.rotation.y=-PI/2
-	_gate(court,Vector3(5,0,6),"leave","BACK TO BRANN")
+	_gate(court,Vector3(3.86,0,7.08),"leave","BACK TO BRANN").rotation.y = PI
 	if game.get("playful_feedback")!=null:
 		game.playful_feedback.register_hint("bellworks",board,"BELLWORKS FAIR","Take the Sunskipper beside the board. X throws. Left click recalls.","Grip the Sunskipper. Release to throw; trigger recalls.",Vector3(0,1.5,0))
 
@@ -94,12 +95,7 @@ func _button(parent,pos,action,title,width)->Node3D:
 
 func _gate(parent,pos,action,title)->Node3D:
 	var node := preload("res://smithy_art.gd").doorway(parent, "grounds/fair_gate", pos, "playful_encounter:"+action)
-	var title_label = ART.label(node,title,Vector3(0,3.17,0.12),26)
-	title_label.pixel_size = 0.003
-	title_label.visibility_range_end = 14.0
-	var use_hint = ART.label(node,"Point and activate to travel",Vector3(0,2.26,0.16),18)
-	use_hint.pixel_size = 0.003
-	use_hint.visibility_range_end = 3.5
+	ART.gate_name(node,title)
 	return node
 
 func act(action:String):

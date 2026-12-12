@@ -42,12 +42,8 @@ func _run() -> void:
 			var plate := portal.get_node_or_null("DestinationName") as Label3D
 			if plate == null or plate.text != str(data.zones[target].name).to_upper():
 				failures.append(target + ": missing destination name")
-			else:
-				for part in authored.find_children("Frame*", "MeshInstance3D", true, false):
-					var relative: Transform3D = portal.global_transform.affine_inverse() * part.global_transform
-					var bounds: AABB = relative * part.get_aabb()
-					if plate.position.z < bounds.end.z + 0.01:
-						failures.append(target + ": destination name is behind " + part.name)
+			elif plate.position.distance_to(Vector3(0,2.995,0.56)) > 0.001:
+				failures.append(target + ": name off its plaque")
 	if links.get("forge_yard", []) != HUB_TARGETS:
 		failures.append("seven-gate hub order or identity changed")
 	for target in HUB_TARGETS:
@@ -156,10 +152,26 @@ func _check_kit(kit: Node3D, target: String, failures: Array[String]) -> void:
 			var aabb: AABB = node.mesh.get_aabb()
 			var to_portal: Transform3D = kit.global_transform.affine_inverse() * node.global_transform
 			var bounds: AABB = to_portal * aabb
-			# Clear 0.8 m width, 1.65 m standing height, and 0.6 m depth.
-			var clearance := AABB(Vector3(-0.4, 0.35, -0.3), Vector3(0.8, 1.65, 0.6))
-			if bounds.intersects(clearance) and not bool(node.get_meta("portal_translucent_interior", false)) and _opaque_triangles_cross(node.mesh, to_portal, clearance):
+			if bool(node.get_meta("portal_translucent_interior", false)): continue
+			# Check the writing area itself. Flanking sculptures may project
+			# beyond its plane without occluding a letter.
+			var writing := AABB(Vector3(-0.71,2.93,0.555),Vector3(1.42,0.13,1.0))
+			if bounds.intersects(writing) and _opaque_triangles_cross(node.mesh,to_portal,writing):
+				failures.append(target + ": name occluded by " + node.name)
+			# Clear a full standing passage, including the feet.
+			var clearance := AABB(Vector3(-0.6, 0.065, -0.68), Vector3(1.2, 2.035, 1.5))
+			if bounds.intersects(clearance) and _opaque_triangles_cross(node.mesh, to_portal, clearance):
 				failures.append(target + ": opaque visual crosses walkable aperture at " + node.name)
+
+			# A concave cap can triangulate over the window even when the
+			# walkable rectangle and all three source vertices are clear.
+			if bounds.end.y > 2.10 and bounds.position.y < 2.70 and absf(bounds.get_center().x) < bounds.size.x * 0.5 + 0.78:
+				var faces: PackedVector3Array = to_portal * node.mesh.get_faces()
+				for i in range(0,faces.size(),3):
+					var center := (faces[i]+faces[i+1]+faces[i+2])/3.0
+					if center.y > 2.10 and Vector2(center.x,center.y-1.94).length_squared() < 0.78 * 0.78:
+						failures.append(target + ": triangle across curved opening at " + node.name)
+						break
 
 func _opaque_triangles_cross(mesh: Mesh, to_portal: Transform3D, clearance: AABB) -> bool:
 	# An arch's combined AABB covers its opening; inspect the component triangles.

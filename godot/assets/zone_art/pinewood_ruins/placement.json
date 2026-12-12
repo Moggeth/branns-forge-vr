@@ -476,9 +476,9 @@
     {
       "asset": "conifer_spruce",
       "position": [
-        8.2,
+        11.7,
         0.0,
-        9.2
+        8.4
       ],
       "yaw_degrees": 240.65,
       "scale": 1.136,
@@ -487,9 +487,9 @@
     {
       "asset": "conifer_fir",
       "position": [
-        -9.5,
+        -12.2,
         0.0,
-        8.2
+        7.6
       ],
       "yaw_degrees": 55.71,
       "scale": 0.991,

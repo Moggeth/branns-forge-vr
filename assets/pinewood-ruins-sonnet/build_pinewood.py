@@ -359,7 +359,7 @@ def placements():
     for i in range(9): ring.append((-13.5 + i * 3.4 + R0.uniform(-.8, .8), -13.6 + R0.uniform(-.5, .8)))
     for i in range(1, 8): ring.append((-13.8 + R0.uniform(-.4, .5), -13.5 + i * 3.4 + R0.uniform(-.8, .8)))
     for i in range(1, 8): ring.append((13.8 + R0.uniform(-.5, .4), -13.5 + i * 3.4 + R0.uniform(-.8, .8)))
-    ring += [(8.2, 9.2), (-9.5, 8.2), (9.6, -9.5), (-9.2, -10.0), (10.4, 0.5), (-11, 3.5)]
+    ring += [(11.7, 8.4), (-12.2, 7.6), (9.6, -9.5), (-9.2, -10.0), (10.4, 0.5), (-11, 3.5)]
     k = 0
     for x, z in ring:
         if abs(x) < 3.4 and z > 11: continue

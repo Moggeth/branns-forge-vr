@@ -1,0 +1,18 @@
+[
+  {"node": "Jaw_Mandible","kind": "open","axis": [0,0,-1],"speed": 2.4,"amount": 0.3,"phase": 0},
+  {"node": "Jaw_Mandible","kind": "swing","axis": [0,0,-1],"speed": 1.15,"amount": 0.025,"phase": 0,"boost": 1.2},
+  {"node": "Ammonite_Wheel","kind": "turn","axis": [0,0,1],"speed": 0.32,"amount": 1,"phase": 0,"boost": 2.5},
+  {"node": "Ammonite_Pinion","kind": "turn","axis": [0,0,-1],"speed": 0.9223529411764705,"amount": 1,"phase": 0.13,"boost": 2.5},
+  {"node": "Orrery_Outer","kind": "turn","axis": [0,1,0],"speed": 0.45,"amount": 1,"phase": 0,"boost": 1.8},
+  {"node": "Orrery_Inner","kind": "turn","axis": [1,0,0],"speed": 0.7,"amount": 1,"phase": 0,"boost": 1.8},
+  {"node": "Pendant_L","kind": "swing","axis": [0,0,1],"speed": 1.35,"amount": 0.09,"phase": 0,"boost": 0.9},
+  {"node": "Pendant_L","kind": "swing","axis": [1,0,0],"speed": 0.9,"amount": 0.05,"phase": 1.1},
+  {"node": "Pendant_R","kind": "swing","axis": [0,0,1],"speed": 1.2,"amount": 0.09,"phase": 1.7,"boost": 0.9},
+  {"node": "Pendant_R","kind": "swing","axis": [0,1,0],"speed": 0.6,"amount": 0.25,"phase": 0.4},
+  {"node": "Museum_AmberGlow","kind": "glow","axis": [0,0,1],"speed": 1.6,"amount": 0.35,"phase": 0,"boost": 1.0},
+  {"node": "Museum_RimGlow","kind": "glow","axis": [0,0,1],"speed": 0.8,"amount": 0.2,"phase": 1.0,"boost": 0.5},
+  {"node": "Drawer_L03","kind": "slide","axis": [0,0,1],"speed": 2.0999999999999996,"amount": 0.1,"phase": 0},
+  {"node": "Drawer_L11","kind": "slide","axis": [0,0,1],"speed": 1.5,"amount": 0.07,"phase": 0},
+  {"node": "Drawer_R00","kind": "slide","axis": [0,0,1],"speed": 1.2,"amount": 0.06,"phase": 0},
+  {"node": "Drawer_R13","kind": "slide","axis": [0,0,1],"speed": 2.0999999999999996,"amount": 0.09,"phase": 0}
+]

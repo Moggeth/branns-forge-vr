@@ -1,0 +1,18 @@
+[
+  {"node": "Dragon_Jaw","kind": "open","axis": [1,0,0],"speed": 1.6,"amount": 0.3,"phase": 0.0},
+  {"node": "Dragon_Jaw","kind": "swing","axis": [1,0,0],"speed": 1.9,"amount": 0.025,"phase": 0.0,"boost": 1.5},
+  {"node": "Dragon_Head","kind": "pulse","axis": [0,1,0],"speed": 1.25,"amount": 0.012,"phase": 0.0,"boost": 1.2},
+  {"node": "Dragon_Head","kind": "swing","axis": [1,0,0],"speed": 0.55,"amount": 0.02,"phase": 1.1},
+  {"node": "Crown_Gear","kind": "turn","axis": [0,0,1],"speed": 0.16,"amount": 1,"phase": 0.0,"boost": 2.5},
+  {"node": "Side_Gear_R","kind": "turn","axis": [0,0,1],"speed": -0.55,"amount": 1,"phase": 0.0,"boost": 2.0},
+  {"node": "Piston_L","kind": "bob","axis": [0,1,0],"speed": 2.2,"amount": 0.085,"phase": 0.0,"boost": 1.2},
+  {"node": "Piston_R","kind": "bob","axis": [0,1,0],"speed": 2.2,"amount": 0.085,"phase": 3.1416,"boost": 1.2},
+  {"node": "Piston_L","kind": "slide","axis": [0,1,0],"speed": 1.4,"amount": 0.06,"phase": 0.0},
+  {"node": "Piston_R","kind": "slide","axis": [0,1,0],"speed": 1.4,"amount": 0.06,"phase": 0.0},
+  {"node": "Chain_L","kind": "swing","axis": [0,0,1],"speed": 1.1,"amount": 0.03,"phase": 0.4,"boost": 0.8},
+  {"node": "EF_EyeGlow","kind": "glow","axis": [0,1,0],"speed": 2.1,"amount": 0.35,"phase": 0.0,"boost": 2.5},
+  {"node": "EF_MuzzleGlow","kind": "glow","axis": [0,1,0],"speed": 1.25,"amount": 0.55,"phase": 0.0,"boost": 3.0},
+  {"node": "EF_MagmaGlow","kind": "glow","axis": [0,1,0],"speed": 0.9,"amount": 0.25,"phase": 0.8,"boost": 1.0},
+  {"node": "EF_RimGlow","kind": "glow","axis": [0,1,0],"speed": 0.7,"amount": 0.2,"phase": 0.0,"boost": 1.5},
+  {"node": "EF_BasaltEmber","kind": "glow","axis": [0,1,0],"speed": 0.5,"amount": 0.3,"phase": 2.0,"boost": 0.8}
+]

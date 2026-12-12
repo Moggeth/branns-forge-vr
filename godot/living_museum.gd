@@ -31,9 +31,9 @@ func setup(owner_game):
 	# The museum retains its own exhibits and version history across armory deliveries.
 	root.position=Vector3(-120,0,0)
 	_build_hall()
-	entry_gate=_gate(game.adventure.zone_groups.forge_yard,Vector3(-11,0,1),"enter","HALL OF INVENTIONS","History & experiments · point and trigger")
+	entry_gate=_gate(game.adventure.zone_groups.forge_yard,Vector3(-11,0,1),"enter","HALL OF INVENTIONS")
 	entry_gate.rotation.y=PI/2
-	_gate(root,Vector3(4.1,0,0.2),"leave","BACK TO BRANN","Equipment · east armory")
+	_gate(root,Vector3(-3.16,0,-1.48),"leave","BACK TO BRANN")
 	print("LIVING_MUSEUM_READY page_size=6 model_loading=on_request audio_recording=false")
 
 func _text(parent,text,pos,size=22,width=650)->Label3D:
@@ -59,15 +59,13 @@ func _panel(pos:Vector3)->Node3D:
 		WorldZones.box(panel,Vector3(x,0,0),Vector3(0.12,2.7,0.18),"9e7644")
 	return panel
 
-func _gate(parent,pos,action,title,hint)->Node3D:
+func _gate(parent,pos,action,title)->Node3D:
 	var gate := preload("res://smithy_art.gd").doorway(parent, "grounds/museum_gate", pos, "museum:"+action)
-	var title_plate = _text(gate,title,Vector3(0,3.17,0.12),25,700)
-	title_plate.visibility_range_end = 14.0
-	var controls = _text(gate,hint,Vector3(0,2.26,0.16),19,600)
-	controls.visibility_range_end = 3.5
+	WorldZones.gate_name(gate,title)
 	return gate
 
 func _build_hall():
+	preload("res://portal_kit/landmark.gd").new().install(root, "exhibit", Vector3(0,0,21.55), PI, 10.0)
 	WorldZones.box(root,Vector3(0,-0.15,10),Vector3(11,0.3,25),"b0a589")
 	WorldZones.body(root,Vector3(0,-0.15,10),Vector3(11,0.3,25),"solid")
 	# Clear middle aisle; rear archive remains spacious for future installations.
