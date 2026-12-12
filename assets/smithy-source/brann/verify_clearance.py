@@ -139,7 +139,10 @@ def run(args):
         arm.animation_data.action = action
         arm.animation_data.action_slot = action.slots[0]
         first,last = map(round,action.frame_range)
-        frames = sorted(set(range(first,last+1,args.stride)) | {last})
+        # Even a coarse preview must cover the split-second elbow fold
+        # before and after impact. The full strike is only 26 frames.
+        stride = 1 if clip=="Forge" else args.stride
+        frames = sorted(set(range(first,last+1,stride)) | {last})
         result["clips"][clip] = len(frames)
         for frame in frames:
             scene.frame_set(frame)

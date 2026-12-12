@@ -1051,7 +1051,10 @@ def solve_tongs(f):
     # Lock the fingers around the reins. Pull the elbow out of the apron
     # and keep the grip low while the opposite shoulder drives forwards.
     _upd()
-    socket = V((.244,-.529,1.304))
+    # Slide the working hand forward with the chest on the downstroke.
+    # A fixed world wrist folds the inside of the elbow into the turnback.
+    reach = sstep(10,18,f)*(1-sstep(20,25,f))
+    socket = V((.244-.053*reach,-.529-.116*reach,1.304-.024*reach))
     target = V((-.255,-1.10,1.243))
     rot = frame(target-socket,(-.25,-.24,-1)) @ frame(TOOL_AXIS,mirror(F_R)).inverted()
     wrist = socket - rot@(TOOL_GRIP-W_L)
