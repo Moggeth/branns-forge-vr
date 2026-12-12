@@ -344,6 +344,8 @@ func _pose_ghost(ghost: Node3D, dt: float, speed: float, afraid: bool, reach := 
 	var action := -1.0
 	if age >= 0.0 and age < 0.65:
 		action = lerpf(0.725, 1.0, age / 0.65)
+	elif ghost.get_meta("planet_actor", false) and ghost.get_meta("combat_phase", "idle") in ["windup", "strike", "recovery"]:
+		action = ghost.get_meta("combat_progress", 0.0)
 	elif reach > 0.0:
 		action = reach * 0.65
 	var hit := 1.0 - smoothstep(0.0, 0.32, game.elapsed - ghost.get_meta("scorched_at", -100.0))

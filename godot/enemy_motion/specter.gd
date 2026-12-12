@@ -1,21 +1,24 @@
 extends RefCounted
 
-const MINT: Color = Color(0.74, 0.93, 0.86)
-const DEEP: Color = Color(0.50, 0.79, 0.74)
-const PALE: Color = Color(0.88, 0.98, 0.94)
-const INNER: Color = Color(0.08, 0.27, 0.30)
-const VOID: Color = Color(0.015, 0.11, 0.13)
-const STITCH: Color = Color(0.98, 0.86, 0.58)
-const EYE: Color = Color(1.0, 0.70, 0.30)
-const BRASS: Color = Color(0.80, 0.58, 0.24)
+const MINT: Color = Color(0.40, 0.82, 0.70)
+const DEEP: Color = Color(0.12, 0.33, 0.50)
+const PALE: Color = Color(0.62, 0.92, 0.80)
+const INNER: Color = Color(0.03, 0.22, 0.25)
+const VOID: Color = Color(0.01, 0.06, 0.08)
+const STITCH: Color = Color(0.93, 0.66, 0.24)
+const EYE: Color = Color(1.0, 0.74, 0.34)
+const BRASS: Color = Color(0.62, 0.42, 0.16)
+const AMBER: Color = Color(1.0, 0.56, 0.12)
+const HEM: Color = Color(0.20, 0.52, 0.56)
 
 const SHADER_CODE: String = """
 shader_type spatial;
 render_mode cull_back, diffuse_lambert_wrap;
 void fragment() {
-	ALBEDO = COLOR.rgb;
+	vec3 lin = pow(COLOR.rgb, vec3(2.2));
+	ALBEDO = lin;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = COLOR.rgb * COLOR.a * 2.4 + vec3(0.42, 0.88, 0.76) * rim * 0.38 * (1.0 - UV.y);
+	EMISSION = lin * COLOR.a * 1.3 + vec3(0.10, 0.42, 0.36) * rim * 0.22 * (1.0 - UV.y);
 	ROUGHNESS = mix(0.72, 0.35, UV.y);
 	METALLIC = UV.x;
 }
@@ -104,25 +107,27 @@ static func _mesh(key: String) -> ArrayMesh:
 			_lathe([_rg(-0.16, 0.20, 0.18, 0.0, DEEP), _rg(0.04, 0.19, 0.17, 0.0, MINT), _rg(0.20, 0.215, 0.17, -0.01, MINT), _rg(0.29, 0.17, 0.14, -0.01, MINT, 0.0, 0.0, true), _rg(0.34, 0.12, 0.11, -0.01, PALE), _rg(0.43, 0.06, 0.06, 0.0, PALE)], 18, 0.0, TAU, 0.0, false)
 		"hood":
 			_seed = 2.1
-			_lathe([_rg(-0.15, 0.175, 0.165, 0.0, DEEP, 0.0, 0.02), _rg(-0.12, 0.18, 0.17, 0.0, DEEP, 0.0, 0.0, true), _rg(-0.02, 0.195, 0.18, -0.01, MINT), _rg(0.12, 0.175, 0.165, -0.03, MINT), _rg(0.23, 0.12, 0.115, -0.07, PALE), _rg(0.31, 0.06, 0.06, -0.13, PALE), _rg(0.35, 0.012, 0.012, -0.21, PALE)], 16, 0.78, TAU - 0.78, 0.0, true)
+			_lathe([_rg(-0.15, 0.175, 0.165, 0.0, DEEP, 0.0, 0.02), _rg(-0.12, 0.18, 0.17, 0.0, DEEP, 0.0, 0.0, true), _rg(-0.02, 0.195, 0.18, -0.01, MINT), _rg(0.12, 0.175, 0.165, -0.03, MINT), _rg(0.18, 0.15, 0.14, -0.05, PALE, 0.0, 0.0, true), _rg(0.23, 0.12, 0.115, -0.07, MINT), _rg(0.31, 0.06, 0.06, -0.13, DEEP.lerp(MINT, 0.4)), _rg(0.35, 0.012, 0.012, -0.21, DEEP)], 16, 0.78, TAU - 0.78, 0.0, true)
 		"face":
 			_blob(Vector3(0.0, 0.0, 0.03), Vector3(0.13, 0.145, 0.09), 14, 8, VOID, 0.0, 1.0)
 		"eye":
 			_blob(Vector3.ZERO, Vector3(0.036, 0.024, 0.012), 10, 6, EYE, 1.0, 1.0)
 		"bell":
 			_metal = 0.8
-			_lathe([_rg(0.012, 0.0, 0.0, 0.0, BRASS, 0.1), _rg(0.006, 0.012, 0.012, 0.0, BRASS, 0.1), _rg(-0.01, 0.018, 0.018, 0.0, BRASS, 0.1), _rg(-0.032, 0.026, 0.026, 0.0, BRASS, 0.15), _rg(-0.042, 0.034, 0.034, 0.0, STITCH, 0.2), _rg(-0.046, 0.02, 0.02, 0.0, VOID)], 10, 0.0, TAU, 1.0, false)
+			_lathe([_rg(0.016, 0.0, 0.0, 0.0, BRASS, 0.0), _rg(0.012, 0.010, 0.010, 0.0, BRASS, 0.0), _rg(0.004, 0.015, 0.015, 0.0, STITCH, 0.05), _rg(-0.002, 0.014, 0.014, 0.0, BRASS, 0.0)], 10, 0.0, TAU, 1.0, false)
+			_metal = 0.15
+			_lathe([_rg(-0.002, 0.0, 0.0, 0.0, AMBER, 0.55), _rg(-0.004, 0.013, 0.013, 0.0, AMBER, 0.55), _rg(-0.016, 0.019, 0.019, 0.0, AMBER, 0.65), _rg(-0.032, 0.026, 0.026, 0.0, AMBER.lightened(0.15), 0.8), _rg(-0.042, 0.034, 0.034, 0.0, STITCH, 0.5), _rg(-0.046, 0.02, 0.02, 0.0, Color(0.30, 0.10, 0.02), 0.2)], 10, 0.0, TAU, 1.0, false)
 			_metal = 0.0
 			_blob(Vector3(0.0, -0.05, 0.0), Vector3(0.009, 0.009, 0.009), 6, 4, VOID, 0.0, 1.0)
 		"skirt_0":
 			_seed = 0.7
-			_lathe([_rg(0.05, 0.20, 0.18, 0.0, MINT), _rg(-0.08, 0.235, 0.21, 0.0, MINT), _rg(-0.165, 0.26, 0.235, -0.01, DEEP, 0.0, 0.0, true), _rg(-0.20, 0.272, 0.245, -0.01, DEEP, 0.0, 0.035)], 20, 0.0, TAU, 0.0, true)
+			_lathe([_rg(0.05, 0.20, 0.18, 0.0, MINT), _rg(-0.08, 0.235, 0.21, 0.0, MINT), _rg(-0.165, 0.26, 0.235, -0.01, DEEP, 0.0, 0.0, true), _rg(-0.20, 0.272, 0.245, -0.01, HEM, 0.06, 0.035)], 20, 0.0, TAU, 0.0, true)
 		"skirt_1":
 			_seed = 1.9
-			_lathe([_rg(0.04, 0.19, 0.17, 0.0, MINT), _rg(-0.08, 0.235, 0.21, -0.01, MINT), _rg(-0.15, 0.265, 0.235, -0.02, DEEP, 0.0, 0.0, true), _rg(-0.18, 0.28, 0.25, -0.02, DEEP, 0.0, 0.045)], 20, 0.0, TAU, 0.0, true)
+			_lathe([_rg(0.04, 0.19, 0.17, 0.0, MINT), _rg(-0.08, 0.235, 0.21, -0.01, MINT), _rg(-0.15, 0.265, 0.235, -0.02, DEEP, 0.0, 0.0, true), _rg(-0.18, 0.28, 0.25, -0.02, HEM, 0.06, 0.045)], 20, 0.0, TAU, 0.0, true)
 		"skirt_2":
 			_seed = 3.4
-			_lathe([_rg(0.04, 0.17, 0.15, 0.0, DEEP), _rg(-0.05, 0.21, 0.185, -0.02, DEEP, 0.0, 0.0, true), _rg(-0.08, 0.225, 0.20, -0.03, INNER.lightened(0.35), 0.15, 0.04)], 20, 0.0, TAU, 0.0, true)
+			_lathe([_rg(0.04, 0.17, 0.15, 0.0, DEEP), _rg(-0.05, 0.21, 0.185, -0.02, DEEP, 0.0, 0.0, true), _rg(-0.08, 0.225, 0.20, -0.03, HEM, 0.18, 0.04)], 20, 0.0, TAU, 0.0, true)
 		"upper":
 			_seed = 1.1
 			_lathe([_rg(0.03, 0.055, 0.055, 0.0, MINT), _rg(-0.085, 0.06, 0.058, 0.0, MINT), _rg(-0.15, 0.07, 0.065, 0.0, MINT, 0.0, 0.0, true), _rg(-0.19, 0.085, 0.08, 0.0, DEEP, 0.0, 0.02)], 12, 0.0, TAU, 0.0, true)
