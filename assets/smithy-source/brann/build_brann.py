@@ -848,6 +848,8 @@ for v in body.data.vertices:
         tracked+=1
         tool_key.data[v.index].co=v.co.lerp(q,sstep(.005,.032,(v.co-W_L).dot(dL)))
 print("TONG_GRIP",tracked,len(tool_points))
+from bake_occlusion import bake as bake_occlusion
+bake_occlusion([body, face, hair, gearo, apron])
 
 # ---------------------------------------------------------------- ARMATURE
 ad = bpy.data.armatures.new('BrannRig'); arm = bpy.data.objects.new('BrannRig', ad); COL.objects.link(arm)
@@ -1162,7 +1164,8 @@ glb = os.path.join(OUT, 'brann.glb')
 bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=True, export_animations=True,
     export_animation_mode='NLA_TRACKS', export_morph=True, export_skins=True, export_yup=True,
     export_force_sampling=True, export_frame_step=1, export_def_bones=False, export_morph_animation=False,
-    export_anim_single_armature=True, export_reset_pose_bones=True, export_image_format='JPEG', export_jpeg_quality=88)
+    export_anim_single_armature=True, export_reset_pose_bones=True, export_vertex_color='NAME',
+    export_vertex_color_name='Visibility', export_image_format='JPEG', export_jpeg_quality=95)
 for tr in arm.animation_data.nla_tracks: tr.mute = True
 arm.animation_data.action = CLIPS['Idle'][0]
 try: bpy.ops.file.pack_all()
