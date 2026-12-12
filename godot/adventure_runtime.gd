@@ -1137,6 +1137,9 @@ func _apply_zone_environment(id:String):
 	var settings=game.scene.get("zones",{}).get(id,{}).get("environment",{})
 	if settings.is_empty(): return
 	var world: WorldEnvironment = game.get_node_or_null("AdventureEnvironment") as WorldEnvironment
+	var sun := game.get_node_or_null("AdventureSun") as DirectionalLight3D
+	if world != null and id != "forge_yard":
+		preload("res://home/home_light.gd").release(world.environment, sun, world.environment.sky.sky_material)
 	if world != null and id != "orchard_highlands":
 		# In Godot 4.7, assigning fog_mode also resets fog_density to 1.0.
 		# Restore the Orchard grade first so the destination's density wins.
@@ -1158,8 +1161,7 @@ func _apply_zone_environment(id:String):
 			child.light_color=Color(settings.get("sun_color","ffe6bd"))
 			child.light_energy=float(settings.get("sun_energy",1.05))
 	if world != null and id == "forge_yard":
-		world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		world.environment.ambient_light_sky_contribution = 0.8
+		preload("res://home/home_light.gd").apply(world.environment, sun, world.environment.sky.sky_material, 16.0, "clear")
 	if world != null and id == "orchard_highlands":
 		OrchardHorizon.apply_orchard_grade(world.environment, game.get_node_or_null("AdventureSun") as DirectionalLight3D)
 		world.environment.fog_height += game.scene.zones.orchard_highlands.root.global_position.y

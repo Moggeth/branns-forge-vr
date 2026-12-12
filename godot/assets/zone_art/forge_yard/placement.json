@@ -136,51 +136,6 @@
       "collision": "asset_default"
     },
     {
-      "asset": "path_edge_stones",
-      "position": [
-        -2.0,
-        0.0,
-        11.24
-      ],
-      "yaw_degrees": 0.0,
-      "scale": [
-        0.58,
-        0.86,
-        0.68
-      ],
-      "collision": "none"
-    },
-    {
-      "asset": "path_edge_stones",
-      "position": [
-        -6,
-        0.0,
-        4.76
-      ],
-      "yaw_degrees": 0.0,
-      "scale": [
-        1.0,
-        0.86,
-        0.68
-      ],
-      "collision": "none"
-    },
-    {
-      "asset": "path_edge_stones",
-      "position": [
-        -8,
-        0.0,
-        7.25
-      ],
-      "yaw_degrees": 0.0,
-      "scale": [
-        0.58,
-        0.86,
-        0.68
-      ],
-      "collision": "none"
-    },
-    {
       "asset": "garden_bed_a",
       "position": [
         33.74,
@@ -254,51 +209,6 @@
         1.0
       ],
       "collision": "asset_default"
-    },
-    {
-      "asset": "path_edge_stones",
-      "position": [
-        2.0,
-        0.0,
-        11.24
-      ],
-      "yaw_degrees": 0.0,
-      "scale": [
-        0.58,
-        0.86,
-        0.68
-      ],
-      "collision": "none"
-    },
-    {
-      "asset": "path_edge_stones",
-      "position": [
-        14.1,
-        0.0,
-        2.6
-      ],
-      "yaw_degrees": 0.0,
-      "scale": [
-        0.58,
-        0.86,
-        0.68
-      ],
-      "collision": "none"
-    },
-    {
-      "asset": "path_edge_stones",
-      "position": [
-        8,
-        0.0,
-        7.25
-      ],
-      "yaw_degrees": 0.0,
-      "scale": [
-        0.58,
-        0.86,
-        0.68
-      ],
-      "collision": "none"
     },
     {
       "asset": "garden_planter_b",

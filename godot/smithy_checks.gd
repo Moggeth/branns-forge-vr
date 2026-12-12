@@ -141,7 +141,7 @@ func _check_forge_station() -> void:
 	check(forge.workpiece_mesh != null and forge.draw_shape >= 0, "Heated billet has an imported drawing-out shape")
 	var arch: Node = game.adventure.zone_groups.forge_yard.find_child("ForgeReredos",true,false)
 	check(arch != null, "The rear arch is in the starting workshop")
-	var hall := game.adventure.zone_groups.forge_yard.find_child("Shell_Posts",true,false) as MeshInstance3D
+	var hall := game.adventure.zone_groups.forge_yard.find_child("MainHall_Lodge",true,false) as MeshInstance3D
 	var dressed := false
 	if hall != null:
 		for index in hall.mesh.get_surface_count():

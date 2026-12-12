@@ -254,7 +254,6 @@ static func build(root: Node3D) -> Dictionary:
 		root.add_child(dummy)
 		SmithyArt.place(dummy, "smithy/dummy")
 		collision(dummy,Vector3(0,1.2,0),Vector3(1.15,1.8,0.6),"wood")
-		label(dummy,"TEST YOUR CRAFT",Vector3(0,2.4,0),25)
 		dummies.append(dummy)
 	var result: Dictionary = {"brann":brann,"question":question,"rack":rack,"board":board,"hammer":hammer,"rats":rats,"dummies":dummies,"buttons":buttons,"status_label":status_label,"bounty_label":bounty_label,"voice_label":voice_label}
 	result.merge(adventure)
