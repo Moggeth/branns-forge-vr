@@ -8,6 +8,8 @@ extends Node3D
 ## Rig units are trunk-base radii. Bark/seam/mote materials and trunk-independent limb meshes are
 ## shared statics; only the eye material is per-instance.
 
+const Contacts = preload("res://enemy_motion/foot_contacts.gd")
+const ANKLE := Vector3(1.1, -0.25, 0.0)
 const Acting = preload("res://enemy_motion/creature_acting.gd")
 const EYE_CLOSED := 0.08
 const LID_TRAVEL := 0.30
@@ -50,6 +52,7 @@ var _fallen: bool = false
 var _fall_blend: float = 0.0
 var _external: bool = false
 var _speed: float = 0.0
+var _contacts: Contacts
 var _step_phase: float = 0.0
 var _eye_col: Color = Color(1.0, 0.72, 0.3)
 var _eye_material: StandardMaterial3D
@@ -72,6 +75,7 @@ func setup(tree: Node3D, species: String, scale_hint: float, condition: String) 
 	_k = clampf(scale_hint, 0.5, 3.0)
 	name = "EntPresentation"
 	_last_tree_position = tree.global_position
+	_contacts = Contacts.new(tree,"ent")
 	for c: Node in get_children():
 		c.queue_free()
 	_arms.clear(); _forearms.clear(); _feet.clear(); _toes.clear()
@@ -137,7 +141,6 @@ func _process(delta: float) -> void:
 	if not _external:
 		if is_instance_valid(_tree) and delta > 0.0:
 			_speed = minf((_tree.global_position - _last_tree_position).length() / delta, 2.0)
-			_last_tree_position = _tree.global_position
 		_tick(delta)
 
 func _exit_tree() -> void:
@@ -178,6 +181,17 @@ func _tick(delta: float) -> void:
 	var glow: float = lerpf(0.12, 0.85 + 0.15 * breath, awake) * (1.0 + 0.25 * _host_blend)
 	_eye_material.albedo_color = (_eye_col if _cond == "burning" else _eye_col.lerp(Color(0.7, 1.0, 0.55), _calm_blend)) * glow
 	# arms: shoulder + elbow swing, rest droop when asleep; walking counter-swings them
+	var distance := (_tree.global_position - _last_tree_position).slide(Vector3.UP).length()
+	_last_tree_position = _tree.global_position
+	var radius := _rig.global_basis.x.length()
+	var cycle := radius * 2.45
+	var rooted := awake > 0.95 and not _fallen and is_visible_in_tree()
+	if rooted:
+		if distance < 0.5: _step_phase = fposmod(_step_phase + TAU * distance / cycle,TAU)
+		_contacts.begin(delta,distance > 0.0001 and distance < 0.5,cycle)
+		_contacts.turns("Left","Right")
+	else:
+		_contacts.state.clear()
 	var stride: float = sin(_step_phase)
 	for i in 2:
 		var s2: float = -1.0 if i == 0 else 1.0
@@ -192,13 +206,14 @@ func _tick(delta: float) -> void:
 		var fstride: float = sin(_step_phase + i * PI) * move
 		_feet[i].position.y = _foot_y - 0.16 * (1.0 - awake)
 		_feet[i].basis = Basis(Vector3.UP, _foot_yaw[i] + 0.25 * fstride * s2) * Basis.from_euler(Vector3(0.0, 0.0, lift * 0.5 - 0.3 * (1.0 - awake)))
+		_toes[i].position = ANKLE
 		_toes[i].basis = Basis.from_euler(Vector3(0.0, 0.0, lift * 0.6 + 0.08 * sin(_t * 0.8 + i)))
+		if rooted: _plant_root(i,radius)
 	var phase: String = _tree.get_meta("combat_phase", "idle")
 	var action := -1.0
 	if not (_calm or _fallen) and phase in ["windup", "strike", "recovery"]:
 		action = float(_tree.get_meta("combat_progress", 0.0))
 	Acting.ent(_rig, _t, awake, _host_blend, _calm_blend, move, _step_phase, action, _arms, _forearms, _face)
-	_step_phase += delta * _speed * 4.0
 	if _canopy != null and is_instance_valid(_canopy):
 		var sw: float = (sin(_t * 0.9) * 0.012 + sin(_step_phase) * 0.018 * move + _recoil * sin(_t * 30.0) * 0.03) * awake
 		_canopy.transform.basis = _canopy_rest * Basis.from_euler(Vector3(sw, 0.0, sw * 0.7 + (breath - 0.5) * 0.006 * awake))
@@ -208,6 +223,25 @@ func _tick(delta: float) -> void:
 	_pollen.emitting = awake > 0.5 and (_calm or _species == "apple" or _cond == "burning")
 
 # ---------------------------------------------------------------- trunk fit
+func _plant_root(i: int, radius: float):
+	# Grip with the splayed toes. The bark between trunk and ankle can bend
+	# and lengthen, while the hip knot stays buried in the original tree.
+	var leg := _feet[i]
+	var yaw := Basis(Vector3.UP,_foot_yaw[i])
+	var neutral := _tree.to_local(_rig.to_global(leg.position + yaw * ANKLE))
+	var phase := fposmod(_step_phase / TAU + i*0.5,1.0)
+	var foot := _contacts.step("Left" if i == 0 else "Right",neutral,phase,0.64,radius*0.55)
+	if foot.is_empty(): return
+	var ankle: Vector3 = foot.pose * (Vector3.UP * radius * 0.20)
+	var span := _rig.to_local(ankle) - leg.position
+	var aim := yaw * ANKLE
+	if span.length_squared() < 0.0001: return
+	var length := clampf(span.length()/aim.length(),0.60,1.55)
+	var stretch := Basis.IDENTITY.scaled(Vector3(length,1.0,1.0))
+	var axis := Basis(Quaternion(Vector3.RIGHT,ANKLE.normalized()))
+	leg.basis = Basis(Quaternion(aim.normalized(),span.normalized())) * yaw * axis * stretch * axis.inverse()
+	_toes[i].global_transform = Transform3D((foot.pose.basis * yaw).scaled(Vector3.ONE*radius),ankle)
+
 func _ck() -> String:
 	return "_burn" if _cond == "burning" else ("_pine" if _species == "pine" else "_apple")
 
@@ -311,7 +345,7 @@ func _build() -> void:
 		_foot_yaw.append(yaw)
 		foot.add_child(_mi("Leg", _cached("foot", _build_foot), bark))
 		var toe: Node3D = Node3D.new(); toe.name = "Toes"
-		toe.position = Vector3(1.1, -0.25, 0.0)
+		toe.position = ANKLE
 		foot.add_child(toe); _toes.append(toe)
 		toe.add_child(_mi("Roots", _cached("toes", _build_toes), bark))
 	if _cond == "burning":
