@@ -1,11 +1,11 @@
 shader_type spatial;
-// Brann's Forge VR - portal veil surface (replacement for reference.gdshader; same uniform interface + theme + destination_view).
-// + optional storm rim lightning (storm_amount, storm_phase) + per-destination rim motifs (themes 0-13, near tier).
+// Brann's Forge VR - portal veil surface, "jewel window" rebuild. Drop-in for the previous portal_surface.gdshader:
+// identical uniform names/types/defaults, same varyings, same storm/motif/signature functions (byte-identical).
 // Mesh contract (node "Veil" in every <zone_id>.glb):
 //   COLOR.r = 0 at the aperture rim, 1 at the centre (smoothstepped ring falloff)
 //   UV      = aperture-space 0..1, Godot top-left orientation (UV.y = 0 at the top of the opening)
-// Aperture side = mesh front (+Z, the side the player walks in from). Rear shows a dimmer, mirrored, more veiled view.
-// One pass, unshaded, alpha blend, no depth/screen reads, never writes depth. Mobile-renderer safe.
+// Look: crisp graded destination in a darkened jewel throat, faceted gem bezel, two thin AA filaments with
+// counter-running pulses, slow resonance lens ring. Unshaded alpha blend, no depth/screen reads, Mobile-safe.
 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded, fog_disabled;
 
 uniform vec4 edge_color : source_color = vec4(0.94, 0.78, 0.42, 1.0);
@@ -332,6 +332,30 @@ float signature(int th, vec2 p, float r, float a, float t, float d) {
 	return clamp(s, 0.0, 1.5);
 }
 
+// ---------------- jewel palette (art-directed per destination; edge/deep uniforms blended in lightly) ----------------
+// deep = throat/crevice tone, gem = saturated body colour, hot = thin filament colour (never pure white)
+void palette(int th, out vec3 deep, out vec3 gem, out vec3 hot) {
+	if (th == 0)       { deep = vec3(0.015, 0.075, 0.040); gem = vec3(0.16, 0.60, 0.28); hot = vec3(1.00, 0.84, 0.48); } // pinewood: emerald + canopy gold
+	else if (th == 1)  { deep = vec3(0.120, 0.040, 0.012); gem = vec3(0.92, 0.46, 0.12); hot = vec3(1.00, 0.86, 0.58); } // quarry: fire amber
+	else if (th == 2)  { deep = vec3(0.120, 0.020, 0.030); gem = vec3(0.88, 0.30, 0.20); hot = vec3(1.00, 0.82, 0.62); } // kitchen: garnet + copper
+	else if (th == 3)  { deep = vec3(0.060, 0.015, 0.120); gem = vec3(0.52, 0.26, 0.92); hot = vec3(0.56, 1.00, 0.86); } // mushroom: amethyst + biolume
+	else if (th == 4)  { deep = vec3(0.005, 0.050, 0.110); gem = vec3(0.10, 0.66, 0.88); hot = vec3(0.82, 0.96, 1.00); } // crystal: aquamarine
+	else if (th == 5)  { deep = vec3(0.012, 0.050, 0.160); gem = vec3(0.24, 0.58, 1.00); hot = vec3(0.88, 0.95, 1.00); } // sky: sapphire
+	else if (th == 6)  { deep = vec3(0.140, 0.020, 0.004); gem = vec3(1.00, 0.30, 0.04); hot = vec3(1.00, 0.78, 0.40); } // ember: carnelian
+	else if (th == 7)  { deep = vec3(0.100, 0.040, 0.010); gem = vec3(0.94, 0.58, 0.18); hot = vec3(1.00, 0.88, 0.60); } // forge yard: hearth gold
+	else if (th == 8)  { deep = vec3(0.060, 0.030, 0.030); gem = vec3(0.92, 0.46, 0.50); hot = vec3(1.00, 0.88, 0.72); } // orchard: rose quartz
+	else if (th == 9)  { deep = vec3(0.000, 0.060, 0.045); gem = vec3(0.12, 0.70, 0.46); hot = vec3(0.70, 1.00, 0.78); } // gloamfen: fen jade
+	else if (th == 10) { deep = vec3(0.015, 0.020, 0.120); gem = vec3(0.32, 0.40, 1.00); hot = vec3(0.88, 0.90, 1.00); } // starfall: lapis
+	else if (th == 11) { deep = vec3(0.050, 0.030, 0.140); gem = vec3(0.58, 0.46, 1.00); hot = vec3(1.00, 0.90, 0.70); } // cloudbreak: iolite + sun
+	else if (th == 12) { deep = vec3(0.005, 0.060, 0.045); gem = vec3(0.08, 0.66, 0.48); hot = vec3(1.00, 0.80, 0.44); } // archive: jade + brass
+	else               { deep = vec3(0.110, 0.045, 0.000); gem = vec3(0.98, 0.62, 0.14); hot = vec3(1.00, 0.90, 0.66); } // bellworks: bell gold
+}
+
+// anti-aliased thin line in d-space (fwidth keeps it 1-2 px crisp at any distance; no shimmer in VR)
+float thin_line(float dist, float w, float aa) {
+	return 1.0 - smoothstep(w, w + aa * 1.5, abs(dist));
+}
+
 void fragment() {
 	float t = TIME + time_offset;
 	vec2 p = (UV - vec2(0.5)) * 2.0;
@@ -339,62 +363,140 @@ void fragment() {
 	float a = atan(p.y, p.x);
 	float d = clamp(v_depth, 0.0, 1.0);
 	bool front = FRONT_FACING;
+	bool hi = lod_detail > 0.5;
+	float en = clamp(energy, 0.0, 1.0);
+	float flare = clamp(energy - 1.0, 0.0, 2.0);          // entrance/exit flash: soft-compressed, never a flashbang
+	float awake = smoothstep(0.2, 0.95, energy);          // 0.25 dormant -> ~0.03
+
+	vec3 deep;
+	vec3 gem;
+	vec3 hot;
+	palette(theme, deep, gem, hot);
+	hot = mix(hot, core_color.rgb, 0.12);
+	vec3 ec = edge_color.rgb;
+	float eg = dot(ec, vec3(0.3333));
+	gem = mix(gem, clamp(vec3(eg) + (ec - vec3(eg)) * 1.7, 0.0, 1.0), 0.15);
+	deep = mix(deep, deep_color.rgb * 0.45, 0.15);
 
 	float sig = signature(theme, p, r, a, t, d);
 	float grain = 0.5;
-	if (lod_detail > 0.5) {
+	if (hi) {
 		grain = vnoise(p * 3.0 + vec2(t * 0.15, -t * 0.2)) * 0.65 + vnoise(p * 7.0 - vec2(0.0, t * 0.3)) * 0.35;
 	}
 	float pattern = mix(sig, grain, 0.25 * lod_detail);
 
-	// destination: bounded parallax (looks "deeper" than the surface) + field refraction
+	// ---- window weights from the veil falloff (follows the aperture shape: no rectangle)
+	float aa = max(fwidth(d), 0.0008);
+	float win = smoothstep(0.13, 0.40, d);                // destination fully owns the centre
+	float bezel_m = smoothstep(0.02, 0.05, d) * (1.0 - smoothstep(0.13, 0.20, d));
+
+	// ---- destination: bounded parallax, calm centre, rim-weighted refraction, resonance lens ripple
 	vec3 vd = normalize(v_view_obj);
 	vec2 par = clamp(vd.xy / max(abs(vd.z), 0.35), vec2(-1.0), vec2(1.0)) * parallax_depth * vec2(1.0, -1.0);
-	vec2 refr = (vec2(grain, sig) - 0.5) * refract_amount * (0.4 + 0.6 * (1.0 - d)) * lod_detail;
-	if (lod_detail > 0.5 && (theme == 6 || theme == 5)) {   // kiln heat haze rising / sideways wind ripple, rim-weighted, bounded
+	vec2 refr = (vec2(grain, sig) - 0.5) * refract_amount * (1.0 - 0.85 * win) * lod_detail;
+	if (hi && (theme == 6 || theme == 5)) {               // kiln heat haze rising / sideways wind ripple, rim-weighted, bounded
 		float hz = smoothstep(0.6, 0.15, d);
 		refr += (theme == 6 ? vec2(sin(p.y * 22.0 + t * 5.0 + sin(p.x * 9.0) * 1.5), 0.0) : vec2(0.0, sin(p.x * 9.0 - t * 2.2))) * refract_amount * 0.6 * hz;
 	}
+	float rp = fract(t * 0.14 + float(theme) * 0.071);    // resonance: one slow lens ring drifting inward every ~7 s
+	float res = exp(-pow((d - mix(0.1, 1.05, rp)) * 9.0, 2.0)) * sin(rp * 3.1416);
+	refr += (p / max(r, 0.001)) * res * 0.0045 * lod_detail;
 	vec2 duv = UV + par * (front ? 1.0 : -1.0) + refr;
-	duv = mix(vec2(0.5), duv, 0.94);                    // slight zoom-in hides parallax edges
-	if (!front) duv.x = 1.0 - duv.x;                   // rear: view mirrors as if seen through
-	vec3 dest = texture(destination_view, clamp(duv, vec2(0.002), vec2(0.998))).rgb;
+	duv = mix(vec2(0.5), duv, 0.90 - 0.035 * swell);      // zoom hides parallax edges; swell leans you in
+	if (!front) duv.x = 1.0 - duv.x;                     // rear: view mirrors as if seen through
+	duv = clamp(duv, vec2(0.002), vec2(0.998));
+	vec3 dest = texture(destination_view, duv).rgb;
+	if (hi) {                                             // unsharp mask: crisp read at 4 m without aliasing
+		vec3 soft = texture(destination_view, duv, 2.0).rgb;
+		dest = max(dest + (dest - soft) * 0.6, vec3(0.0));
+	}
+	// fallback: no destination bound (default 1-4 px texture) -> procedural jewel vortex instead of a white card
+	ivec2 vsz = textureSize(destination_view, 0);
+	if (vsz.x < 8) {
+		float tw = a + swirl_twist * (1.0 - r) + t * swirl_speed;
+		float sw = 0.5 + 0.5 * sin(tw * arms + r * 6.0);
+		dest = mix(deep * 1.6, gem * 0.8, sw * 0.6 * smoothstep(1.1, 0.1, r)) + hot * pow(sw, 6.0) * 0.18;
+	}
+	// grade: richer saturation + gentle contrast, shadows pick up the gem tone (jewel depth, not grey haze)
+	float lum = dot(dest, vec3(0.2126, 0.7152, 0.0722));
+	dest = mix(vec3(lum), dest, 1.24);
+	dest = clamp((dest - 0.5) * 1.10 + 0.5 - 0.02, 0.0, 1.0);
+	dest = mix(dest, dest * 0.75 + gem * 0.25 * (0.35 + lum), 0.22 * (1.0 - lum));
+	// throat: the view recedes into a darkened jewel aperture toward the rim
+	float throat = smoothstep(0.12, 0.62, d);
+	dest *= mix(0.38, 1.0, throat);
+	dest = mix(dest, deep * 1.4 + gem * 0.12, (1.0 - throat) * 0.35);
+	// glass: one faint slow sheen band, tinted, view-dependent (reads as a pane, never a white glare)
+	float sheen = smoothstep(0.93, 1.0, sin((p.x * 0.75 - p.y * 0.65) * 2.4 + vd.x * 1.5 + t * 0.12));
+	dest += hot * sheen * 0.045 * win * lod_detail;
 
-	// sculpted rim: bright lip, dark undercut, soft halo
-	float rim = pow(1.0 - d, 2.4);
-	float lip = smoothstep(0.0, 0.06, d) * smoothstep(0.22, 0.06, d);
-	float undercut = smoothstep(0.08, 0.2, d) * smoothstep(0.38, 0.2, d);
-	float core = smoothstep(0.12, 0.66, d);
+	// ---- faceted gem bezel with flowing caustics
+	float an = a / 6.2832 + 0.5;
+	float fid = floor(an * 32.0);
+	float facet = hash21(vec2(fid, float(theme) + 1.0));
+	float toplit = 0.5 - 0.5 * p.y;                        // p.y is down: crown catches more light
+	vec3 bezel = mix(deep * 1.2, gem * 0.9, 0.25 + 0.45 * pattern) * (0.7 + 0.35 * facet) * (0.8 + 0.3 * toplit);
+	float fedge = smoothstep(0.06, 0.0, min(fract(an * 32.0), 1.0 - fract(an * 32.0)));
+	bezel *= 1.0 - 0.35 * fedge;                          // crevices between facets
+	if (hi) {
+		float ca = vnoise(vec2(an * 40.0 + t * 0.25, d * 14.0 - t * 0.6));
+		bezel += mix(gem, hot, 0.4) * pow(ca, 3.0) * 0.55;
+	}
 
-	vec3 field = mix(deep_color.rgb, edge_color.rgb, clamp(pattern * 0.8 + rim * 0.8, 0.0, 1.0));
-	field = mix(field, core_color.rgb, lip * 0.8);
-	field *= 1.0 - undercut * 0.35;
+	// ---- thin luminous rim energies: outer filament with two counter-running pulses, inner breathing filament
+	float run1 = exp(-pow(sin((a - t * 0.55) * 0.5), 2.0) * 22.0);
+	float run2 = exp(-pow(sin((a + t * 0.37 + 2.1) * 0.5), 2.0) * 30.0);
+	float breathe = 0.85 + 0.15 * sin(t * 1.05 + float(theme));
+	float lineA = thin_line(d - 0.032, 0.0035, aa);
+	float haloA = exp(-pow((d - 0.032) * 34.0, 2.0));
+	float wob = 0.008 * sin(a * (arms * 2.0 + 2.0) + t * (0.6 + swirl_speed));
+	float lineB = thin_line(d - 0.148 - wob, 0.0022, aa);
+	float haloB = exp(-pow((d - 0.148 - wob) * 46.0, 2.0));
+	float lift = (1.0 + 0.35 * flare + 0.25 * swell) * en;
+	vec3 energy_rgb = mix(gem, hot, 0.72) * lineA * (0.62 + 0.5 * (run1 + run2)) * breathe
+	                + gem * haloA * (0.22 + 0.25 * (run1 + run2))
+	                + mix(gem, hot, 0.45) * lineB * 0.62 * breathe
+	                + gem * haloB * 0.16;
+	energy_rgb *= lift;
 
-	// veil: destination dominates the centre, energy field dominates the rim
-	float see = view_strength * core * (front ? 1.0 : 0.82);
-	see *= 0.85 + 0.15 * (1.0 - swell);
-	vec3 col = mix(field, dest * (0.9 + 0.2 * pattern) + edge_color.rgb * 0.06, see);
-	col += core_color.rgb * rim * 0.25 + edge_color.rgb * pattern * 0.12 * (1.0 - see);
-	if (!front) col = mix(col, deep_color.rgb + edge_color.rgb * 0.3, 0.25);  // rear reads cooler/denser
+	// ---- compose: crevice shadow at the frame -> bezel -> inner filament -> destination window
+	vec3 rimcol = mix(deep * 0.35, bezel, smoothstep(0.0, 0.028, d));
+	rimcol = mix(rimcol, deep * 0.8 + gem * 0.1, smoothstep(0.13, 0.20, d) * 0.85); // past the bezel: dark velvet throat
+	rimcol *= mix(1.0, 0.75 + 0.25 * bezel_m, smoothstep(0.03, 0.06, d)); // soft crevice where facets meet the throat
+	float see = clamp(view_strength * 1.08, 0.0, 1.0) * (front ? 1.0 : 0.82);
+	vec3 col = mix(rimcol, dest, win * see);
+	col += gem * 0.12 * win * (1.0 - throat) * breathe;   // inner glow spilling just past the filament
+	col += mix(gem, hot, 0.5) * res * 0.05 * win * lod_detail;
+	col += energy_rgb;
+	if (!front) col = mix(col, deep * 1.3 + gem * 0.15, 0.3);  // rear reads cooler/denser
 
-	// entrance swell: centre brightens & clears; exit release: a single soft ring rim-ward then fade
-	col += core_color.rgb * swell * core * 0.35;
+	// entrance swell: centre clears & warms slightly; exit release: a single soft gem ring rim-ward then fade
+	col += hot * swell * win * 0.06;
 	float ring_pos = 1.0 - release;
 	float ring = exp(-pow((d - ring_pos) * 8.0, 2.0)) * (1.0 - release) * step(0.0001, release);
-	col += core_color.rgb * ring * 1.2;
+	col += mix(gem, hot, 0.6) * ring * 0.75;
+	col *= 1.0 + 0.06 * flare * win;
 
-	float boost = energy * (1.0 + 0.6 * swell) + ring * 0.6;
-	ALBEDO = col * mix(boost, 1.0, see * 0.6);          // keep destination colours near natural
-	float a_base = opacity * (0.55 + 0.25 * pattern * (1.0 - see) + 0.35 * rim + lip * 0.3 + see * 0.35);
-	a_base = mix(a_base, 0.94, see);
-	ALPHA = clamp(a_base * clamp(energy, 0.0, 1.0) * (1.0 + 0.2 * swell) + ring * 0.4, 0.0, 1.0) * smoothstep(0.0, 0.03, d + 0.03);
+	// dormant: smoky, desaturated glass with a faint ember of its gem colour
+	float cl = dot(col, vec3(0.299, 0.587, 0.114));
+	vec3 dormant_col = mix(vec3(cl) * 0.32, deep * 1.5, 0.35) + gem * 0.04;
+	col = mix(dormant_col, col, awake);
+
+	ALBEDO = col;
+	float a_rim = mix(opacity, 1.0, 0.55);
+	float a_win = mix(opacity, 1.0, 0.92);
+	float al = mix(a_rim, a_win, win);
+	al = max(al, min(lineA + haloA * 0.5, 1.0) * en);
+	al = al * mix(0.6, 1.0, awake) + ring * 0.3;
+	ALPHA = clamp(al, 0.0, 1.0) * smoothstep(0.0, 0.03, d + 0.03);
 
 	// destination motif: rim-band only, soft-clamped (no whiteout), skipped on the far tier
-	if (lod_detail > 0.5 && d < 0.55) {
+	if (hi && d < 0.55) {
 		vec3 mo = motif(theme, p, r, a, t, d) * smoothstep(0.55, 0.2, d) * clamp(energy, 0.0, 1.5) * (front ? 1.0 : 0.55);
+		mo = mix(mo, mo * (gem * 0.7 + 0.45), 0.4);       // pull pastel motifs into the gate's jewel family
 		float ml = max(mo.r, max(mo.g, mo.b));
-		mo /= 1.0 + ml * 0.5;
-		ALBEDO += mo;
+		mo /= 1.0 + ml * 0.6;
+		ALBEDO += mo * mix(0.35, 1.0, awake);
 		ALPHA = max(ALPHA, min(ml * 0.8, 0.9) * clamp(energy, 0.0, 1.0) * smoothstep(0.0, 0.03, d + 0.03));
 	}
 
@@ -404,8 +506,9 @@ void fragment() {
 		float vis = mix(0.3, 1.0, smoothstep(7.0, 2.5, dist)) * mix(0.55, 1.0, lod_detail);   // calm far, vivid near
 		vis *= front ? 1.0 : 0.6;
 		vec3 st = storm_light(theme, a, d, t, vis) * storm_amount * clamp(energy, 0.0, 1.5);
-		float lum = max(st.r, max(st.g, st.b));
+		float lum2 = max(st.r, max(st.g, st.b));
 		ALBEDO += st;
-		ALPHA = max(ALPHA, clamp(lum * 0.9, 0.0, 1.0) * clamp(energy, 0.0, 1.0));
+		ALPHA = max(ALPHA, clamp(lum2 * 0.9, 0.0, 1.0) * clamp(energy, 0.0, 1.0));
 	}
+	ALBEDO = min(ALBEDO, vec3(1.35));                    // headroom for filaments only; no false white blowouts
 }
