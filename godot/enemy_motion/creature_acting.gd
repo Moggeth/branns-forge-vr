@@ -55,10 +55,11 @@ static func guardian(entry: Dictionary, t: float, gait: float, moving: bool, pha
 	var offset: float = float((actor.get_instance_id() if actor != null else 0) % 997) * 0.53
 	var tt: float = t + offset
 	var cyc: float = gait * TAU
-	var walk: float = 1.0 if moving else 0.0
-	var idle: float = 1.0 - walk
 	var c: float = _combat(phase, progress)
 	var calm: float = 1.0 - c
+	# Fade the additive idle and walk layers with the sampled base clips.
+	var walk: float = float(entry.get("walk_weight", float(moving))) * calm
+	var idle: float = calm - walk
 	var head: Vector3 = Vector3.ZERO
 	var jaw: float = 0.0
 	var torso: Vector3 = Vector3.ZERO

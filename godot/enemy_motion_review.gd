@@ -179,6 +179,18 @@ func run():
 				_look(id, ANGLES.side)
 				await _capture(id + "-side-impact")
 				_look(id, ANGLES.three)
+		if game.guardian_authored.entries.has(actor.get_instance_id()):
+			var entry: Dictionary = game.guardian_authored.entries[actor.get_instance_id()]
+			for beat in ["listen", "call"]:
+				var p := -1.0 if beat == "listen" else 0.744
+				for i in 6: _sample(actor, id, 2.5, p)
+				var sk: Skeleton3D = entry.skeleton
+				var focus: Vector3 = sk.global_transform * sk.get_bone_global_pose(entry.bones.Head).origin
+				focus += Vector3(0, 0.06, 0.06)
+				camera.position = focus + Vector3(-0.49, 0.05, 1.0)
+				camera.look_at(focus)
+				await _capture(id + "-" + beat)
+			_look(id, ANGLES.three)
 		if OS.get_cmdline_user_args().has("--enemy-reel"):
 			for i in 120:
 				var t := i / 24.0
