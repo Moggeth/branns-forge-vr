@@ -1,14 +1,15 @@
 extends Node
 ## A small environmental circuit using the shared surface-fuel field, never another fluid solver.
+const Craft = preload("res://zone_craft/ember_craft.gd")
 const A=preload("res://world_zones.gd")
 const ZONE="ember_creek"
-const CENTER=Vector3(-410,0,120)
+const CENTER=Vector3(-410,0,preload("res://fairy_trails.gd").NIGHT_ROW_Z)
 var game
 var court:Node3D
 var board:Label3D
 var gate:Node3D
 var stream:MeshInstance3D
-var bellows:MeshInstance3D
+var bellows:Node3D
 var reveal:Label3D
 var beacon:OmniLight3D
 var carving_art:Node3D
@@ -27,20 +28,18 @@ func setup(g):
 	game=g; fluid=game.firecraft.fluid; court=Node3D.new(); game.add_child(court); court.position=CENTER; court.name="EmberCreek"
 	game.adventure.zone_groups[ZONE]=court
 	game.scene.zones[ZONE]={"name":"Ember Creek","center":CENTER,"spawn":CENTER+Vector3(0,0,7),"environment":{"ambient_color":"8397b4","ambient_energy":.12,"sun_color":"879abb","sun_energy":.035,"sky_top":"080d20","sky_horizon":"192639","fog_density":.009,"fog_color":"142334"}}
-	solid(Vector3(0,-.25,0),Vector3(14,.5,20),"32464d")
+	solid(Vector3(0,-.25,0),Vector3(14,.5,20),"32464d").set_meta("kind","floor")
 	for x in [-7,7]: solid(Vector3(x,2,0),Vector3(.5,4,20),"34404f")
 	for z in [-10,10]: solid(Vector3(0,2,z),Vector3(14,4,.5),"34404f")
 	# A raised, shallow tray concentrates a visible spill without hidden traps.
-	solid(Vector3(0,.04,1),Vector3(3,.08,4),"687b7a")
+	solid(Vector3(0,.04,1),Vector3(3,.08,4),"687b7a").set_meta("kind","floor")
 	for x in [-1.6,1.6]: solid(Vector3(x,.13,1),Vector3(.15,.26,4.2),"ad8054")
 	for z in [-1.1,3.1]: solid(Vector3(0,.13,z),Vector3(3.3,.26,.15),"ad8054")
-	for i in range(8):
-		A.rock(court,Vector3((-1 if i%2==0 else 1)*5,.4,6-i*1.7),Vector3(1.4,.8,1.5),"3e5360")
-		A.cyl(court,Vector3((-1 if i%2==0 else 1)*5,.95,6-i*1.7),.07,.8,"638379","taper")
+	bellows = Craft.creek(court)
 	gate=Node3D.new(); court.add_child(gate); gate.position=Vector3(0,1.6,-4)
-	A.box(gate,Vector3.ZERO,Vector3(3.5,3.2,.22),"4f5e66"); A.body(gate,Vector3.ZERO,Vector3(3.5,3.2,.22))
+	Craft.gate(gate)
+	A.body(gate,Vector3.ZERO,Vector3(3.5,3.2,.22))
 	for x in [-5,5]: solid(Vector3(x,1.6,-4),Vector3(6,3.2,.3),"344552")
-	for x in [-1.2,-.6,0,.6,1.2]: A.box(gate,Vector3(x,0,.15),Vector3(.07,3,.05),"b58958")
 	A.label(gate,"THE CREEK KEEPER",Vector3(0,.6,.2),24,"bcd2ce").pixel_size=.0035
 	board=A.label(court,"",Vector3(-3.7,2.25,3.7),24,"e1eacb"); board.pixel_size=.0035
 	button(Vector3(-3.7,1.45,3.8),"oil","1 · POUR OIL")
@@ -52,18 +51,10 @@ func setup(g):
 	button(Vector3(3.6,.15,4.7),"comfort","BRIGHTER / MOODY")
 	A.label(court,"EMBER CREEK\nTap signs with trigger; fairy darts work too.\nLight · quench · dry · relight · carry fire beyond.",Vector3(0,3.0,5.5),26,"ffe0a3").pixel_size=.0038
 	A.label(court,"Shallow oil tray\nTouch the spill with your flame.",Vector3(0,.55,3.3),19,"d4e9df").pixel_size=.003
-	A.cyl(court,Vector3(0,1.3,1),.12,2.5,"a18059"); A.cyl(court,Vector3(.25,2.5,1),.08,.7,"bb956b").rotation.z=PI/2
 	stream=A.cyl(court,Vector3(.5,1.25,1),.035,2.3,"d2a759", "cylinder",.1); stream.hide()
-	bellows=A.rock(court,Vector3(-2,.5,1),Vector3(.75,.6,.9),"88593f")
-	A.cyl(court,Vector3(-1.5,.45,1),.12,.6,"ba9768").rotation.z=PI/2
 	reveal=A.label(court,"THE FIREFLY AND THE RIVER\nA small light can change the way.",carving()-CENTER,26,"ffe0a5"); reveal.pixel_size=.004; reveal.hide()
 	carving_art=Node3D.new(); court.add_child(carving_art); carving_art.position=Vector3(0,1.9,-7.3)
-	var plaque=A.cyl(carving_art,Vector3.ZERO,.85,.18,"687a7f","disc"); plaque.rotation.x=PI/2
-	for x in [-1,1]:
-		for y in [-1,1]:
-			var wing=A.rock(carving_art,Vector3(x*.27,y*.22,.13),Vector3(.43,.50,.12),"aabda6"); wing.rotation.z=-x*y*.4
-	A.cyl(carving_art,Vector3(0,0,.18),.055,.55,"d9b675")
-	for x in [-1.7,1.7]: A.cyl(court,Vector3(x,1.3,-7),.18,2.6,"607b86")
+	Craft.carving(carving_art)
 	beacon=OmniLight3D.new(); court.add_child(beacon); beacon.position=Vector3(0,2,-6.5); beacon.light_color=Color("ffca86"); beacon.omni_range=5; beacon.shadow_enabled=false; beacon.light_energy=0
 	preload("res://home/forge_home.gd").trail_button(game.adventure.zone_groups.forge_yard,3,"creek:visit","Ember Creek  ·  K")
 	court.hide(); refresh(); print("EMBER_CREEK_READY shared_fluid=true solo_taps=true session_only=true")
@@ -144,7 +135,8 @@ func tick(dt):
 	if game.adventure.zone!=ZONE: stream.hide(); return
 	if not fluid.fields.has(ZONE):
 		if not fluid.prewarm_region(ZONE,CENTER,3): return
-	stream.visible=clock<pour_until; bellows.scale=Vector3(.75,.6*(.75 if clock<bellows_until else 1),.9)
+	stream.visible=clock<pour_until
+	bellows.scale.y = move_toward(bellows.scale.y, 0.75 if clock < bellows_until else 1.0, dt * 1.6)
 	if stage==0 and basin_fire(): stage=1; refresh()
 	elif stage==2 and basin_fire(): stage=3; refresh(); game.playful_feedback.pulse(basin(),"reward",.7)
 	gate_lift=move_toward(gate_lift,1.0 if stage>=3 else 0.0,dt*.7); gate.position.y=1.6+gate_lift*3.7

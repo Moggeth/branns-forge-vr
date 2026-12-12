@@ -16,7 +16,7 @@ func run():
  game=load("res://main.tscn").instantiate(); root.add_child(game)
  await physics_frame; await physics_frame; await physics_frame
  game.set_process(false); game.smoke=true; game.adventure.test_mode=true; game._start_fairy(); fairy=game.fairy; fairy.test_mode=true; menu=fairy.discoveries
- key(KEY_M)
+ key(KEY_N) # M opens the travel map. N opens the fairy discoveries chooser.
  check(menu.opened and menu.ids.has("forge_yard") and menu.ids.has("ember_creek") and menu.ids.has("moonwater_causeway"),"Chooser includes original and new registered places")
  var zone=game.adventure.zone; pad(JOY_BUTTON_DPAD_DOWN)
  check(game.adventure.zone==zone,"Browsing never travels")

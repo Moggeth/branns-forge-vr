@@ -1,6 +1,10 @@
 extends Node
 ## Three compact light-led places; bounded effects, no progress/save mutation.
+const Night = preload("res://zone_craft/night_walk.gd")
 const A=preload("res://world_zones.gd")
+# Orchard Highlands now reaches z=160. Hidden terrain still participates in
+# fairy sight tests, so the three night rooms and Creek occupy a separate row.
+const NIGHT_ROW_Z := 260.0
 const ZONES=["glowroot_grotto","starlace_archive","moonwater_causeway"]
 const NAMES=["Glowroot Grotto","Starlace Archive","Moonwater Causeway"]
 var game
@@ -35,11 +39,12 @@ func button(parent,pos,action,text,width=2.4):
 	solid(n,Vector3.ZERO,Vector3(width,.32,.12),"304352"); A.label(n,text,Vector3(0,0,.08),23,"cceeff").pixel_size=.003
 	if action in ["leave","next","comfort"]: n.rotation.y=PI
 func build_room(index):
-	var id=ZONES[index]; var root=Node3D.new(); game.add_child(root); root.position=Vector3(-200-index*70,0,120); root.name=NAMES[index]; rooms[id]=root
+	var id=ZONES[index]; var root=Node3D.new(); game.add_child(root); root.position=Vector3(-200-index*70,0,NIGHT_ROW_Z); root.name=NAMES[index]; rooms[id]=root
 	game.adventure.zone_groups[id]=root
 	game.scene.zones[id]={"name":NAMES[index],"center":root.position,"spawn":root.position+Vector3(0,0,8),"environment":{"ambient_color":"697eae","ambient_energy":.11,"sun_color":"85a8cf","sun_energy":.015,"sky_top":"050919","sky_horizon":"101b32","fog_density":.012,"fog_color":"0b1226"}}
 	root.visible=game.adventure.zone==id
-	solid(root,Vector3(0,-.25,0),Vector3(16,.5,24),"273446")
+	Night.dress(root,index)
+	solid(root,Vector3(0,-.25,0),Vector3(16,.5,24),"273446").set_meta("kind","floor")
 	for x in [-8,8]: solid(root,Vector3(x,2.5,0),Vector3(.5,5,24),"29384a")
 	solid(root,Vector3(0,2.5,-12),Vector3(16,5,.5),"273446")
 	solid(root,Vector3(0,2.5,12),Vector3(16,5,.5),"273446")
@@ -53,51 +58,30 @@ func build_room(index):
 		solid(root,Vector3(0,5,0),Vector3(16,.5,24),"243047")
 		for i in range(16):
 			var pos=Vector3(sin(i*1.6)*5,.0,5-i*.9)
-			A.cyl(root,pos+Vector3.UP*.4,.13,.8,"678090")
-			var cap=A.cyl(root,pos+Vector3.UP*.86,.48,.18,"416b86","disc",.1)
-			var dome=SphereMesh.new(); dome.radius=.5; dome.height=1; dome.radial_segments=12; dome.rings=5; cap.mesh=dome; cap.scale.y=.32
-			for dot in range(4): A.rock(root,pos+Vector3(sin(dot*2.4)*.28,1.015,cos(dot*2.4)*.28),Vector3(.065,.025,.065),"96a7b7")
+			var cap=Night.cap(root,pos)
 			flowers.append({"node":cap,"home":cap.scale,"until":0.0,"zone":id,"glow":0.0})
-			A.rock(root,Vector3(cos(i*2.4)*6,.25,4-i*.9),Vector3(.7,.5,.6),"3b5060")
-		for i in range(22):
-			var x=(-1 if i%2==0 else 1)*(6.8+sin(i)*.5); var z=7-i*.85
-			A.rock(root,Vector3(x,1.2,z),Vector3(2,2.8+sin(i),1.7),"384960")
-			A.cyl(root,Vector3(x*.6,4.3,z),.3,1.2,"40526b","cone").rotation.z=PI
 	elif index==1:
 		solid(root,Vector3(0,5,0),Vector3(16,.5,24),"243047")
 		for x in [-6,6]:
 			for z in [-7,-3,1]:
-				solid(root,Vector3(x,1.2,z),Vector3(1.3,2.4,2.5),"354054")
-				for j in range(5): A.box(root,Vector3(x-.45+j*.22,1.3,z+1.27),Vector3(.14,1.6,.12),["52719b","96797b","809384"][j%3])
+				A.body(root,Vector3(x,1.2,z),Vector3(1.3,2.4,2.5))
 		for i in range(3):
 			var rune=Node3D.new(); root.add_child(rune); rune.position=Vector3(-3+i*3,1.5,-2-abs(i-1)*2)
-			A.cyl(rune,Vector3(0,-.8,0),.4,1.1,"3e5262")
-			var jewel=A.rock(rune,Vector3.ZERO,Vector3(.22,.45,.22),"4d5c87")
-			var ring=A.cyl(rune,Vector3(0,.0,-.08),.38,.025,"597a9a","disc",.15); ring.rotation.x=PI/2
-			for spoke in range(3):
-				var rod=A.box(rune,Vector3(0,0,.02),Vector3(.025,.52,.035),"91b9db",.4); rod.rotation.z=spoke*TAU/3
+			var jewel=Night.seal(rune,i)
 			seals.append({"node":rune,"jewel":jewel,"awake":false})
 		archive_gate=Node3D.new(); root.add_child(archive_gate); archive_gate.position=Vector3(0,1.7,-7)
-		gate_body=solid(archive_gate,Vector3.ZERO,Vector3(4,3.4,.3),"31455b")
-		for x in [-5,5]: solid(root,Vector3(x,1.7,-7),Vector3(6,3.4,.3),"31455b")
+		gate_body=A.body(archive_gate,Vector3.ZERO,Vector3(4,3.4,.3))
+		Night.gate(archive_gate)
+		for x in [-5,5]: A.body(root,Vector3(x,1.7,-7),Vector3(6,3.4,.3))
 		A.label(archive_gate,"THE STARLACE VAULT\nWake all three seals",Vector3(0,.2,.18),26,"789eb5").pixel_size=.004
-		for i in range(7): A.cyl(root,Vector3(sin(i*2.4)*2,.5,-10+cos(i*2.4)),.18,1,"9ed9df","taper",.8)
 	else:
-		var water=A.box(root,Vector3(0,.015,0),Vector3(14,.02,19),"122b42",.07)
-		var shader=Shader.new(); shader.code="shader_type spatial; render_mode cull_disabled; void fragment(){float wave=pow(max(0.0,sin(UV.x*85.0+sin(UV.y*32.0+TIME*.5)*2.0-TIME*.7)),22.0); ALBEDO=mix(vec3(.025,.08,.13),vec3(.08,.23,.30),wave*.45); EMISSION=vec3(.025,.08,.10)*wave*.22; ROUGHNESS=.34;}"
-		var material=ShaderMaterial.new(); material.shader=shader; water.material_override=material
 		for i in range(13):
 			var pos=Vector3(sin(i*.6)*2.2,.08,6-i*1.25)
-			solid(root,pos,Vector3(1.35,.16,1.5),"344757")
-			var mark=A.cyl(root,pos+Vector3.UP*.1,.46,.012,"497082","disc",.05)
+			A.body(root,pos,Vector3(1.35,.16,1.5),"floor")
+			var mark=Night.step(root,pos)
 			steps.append({"node":mark,"until":0.0})
-		for i in range(20): A.cyl(root,Vector3((-1 if i%2==0 else 1)*(5+sin(i)),.35,7-i*.9),.035,.7,"436977")
-	if index==2:
-		for i in range(30):
-			var star=A.rock(root,Vector3(sin(i*2.4)*12,9+sin(i)*2,cos(i*1.8)*13),Vector3.ONE*.045,"bedfff"); star.material_override=A.mat("bedfff",1.2)
 	for i in range(6):
-		var mote=A.rock(root,Vector3(sin(i*2.4)*4,1.5,3-i*2),Vector3(.035,.018,.05),"88bfff")
-		mote.material_override=A.mat("88bfff",1.2)
+		var mote=Night.moth(root,Vector3(sin(i*2.4)*4,1.5,3-i*2))
 		moths.append({"node":mote,"home":mote.position,"zone":id,"phase":i*2.4})
 func act(action):
 	if action.begins_with("visit:"): game.adventure.travel(action.trim_prefix("visit:")); return
@@ -121,7 +105,10 @@ func pulse(fairy):
 	if game.adventure.zone!="starlace_archive": return
 	for seal in seals:
 		if not seal.awake and fairy.avatar.global_position.distance_to(seal.node.global_position)<2.4 and fairy._clear(fairy.avatar.global_position,seal.node.global_position):
-			seal.awake=true; seal.jewel.material_override=A.mat("a7eaff",1.5); fairy.art.burst(seal.node.global_position,Color("b3e9ff")); fairy.note("A seal remembers the stars.")
+			seal.awake=true
+			seal.jewel.material_override.emission=Color("a7eaff")
+			seal.jewel.material_override.emission_energy_multiplier=1.5
+			fairy.art.burst(seal.node.global_position,Color("b3e9ff")); fairy.note("A seal remembers the stars.")
 	if not archive_open and seals.all(func(s):return s.awake):
 		archive_open=true; fairy.note("All three seals awake. The vault opens for your friend!")
 		print("FAIRY_TRAILS archive_open=true")
@@ -154,8 +141,12 @@ func tick(dt):
 			if flower.until<game.elapsed: fairy.art.sprinkle(flower.node.global_position,Vector3.UP*.3,Color("c6a4ff"),1.2)
 			flower.until=game.elapsed+8
 		flower.glow=move_toward(flower.glow,1.0 if flower.until>game.elapsed else 0.0,.08)
-		flower.node.scale=flower.home*(1+flower.glow*.35); flower.node.material_override=A.mat("8679c6" if flower.glow>.1 else "416b86",snappedf(flower.glow,.2))
+		flower.node.scale=flower.home*(1+flower.glow*.35)
+		flower.node.material_override.emission=Color("416b86").lerp(Color("8679c6"),flower.glow)
+		flower.node.material_override.emission_energy_multiplier=lerpf(0.16,1.0,flower.glow)
 	for step in steps:
 		if game.adventure.zone!="moonwater_causeway": continue
 		if available and fairy.avatar.global_position.distance_to(step.node.global_position)<2.5 and fairy._clear(fairy.avatar.global_position,step.node.global_position+Vector3.UP*.05): step.until=game.elapsed+12
-		step.node.material_override=A.mat("83dfe6" if step.until>game.elapsed else "497082",1.3 if step.until>game.elapsed else .05)
+		var awake=step.until>game.elapsed
+		step.node.material_override.emission=Color("83dfe6" if awake else "497082")
+		step.node.material_override.emission_energy_multiplier=1.3 if awake else 0.1

@@ -114,14 +114,7 @@ func _button(at,action,title,width):
 	ART.label(n,title,Vector3(0,0,.075),23).pixel_size=.0034
 func _vessel(kind,at):
 	var n=Node3D.new(); court.add_child(n); n.position=at; n.set_meta("kind","ember_vessel"); n.set_meta("display_name", "Emberdew oil can" if kind=="oil" else ("Moonwater luminous channel can" if kind=="glimmer" else "Stillhouse water can")); n.set_meta("fluid",kind); n.set_meta("remaining",CAPACITY); n.set_meta("open",false); n.set_meta("home",n.global_transform); n.set_meta("zone",ZONE)
-	var color="bb7542" if kind=="oil" else ("81c9ff" if kind=="glimmer" else "458a98")
-	ART.cyl(n,Vector3(0,.16,0),.12,.3,color)
-	ART.cyl(n,Vector3(0,.025,0),.13,.035,"bfa36b")
-	ART.cyl(n,Vector3(0,.31,0),.12,.04,"bfa36b")
-	ART.cyl(n,Vector3(0,.35,0),.06,.05,"526160")
-	var spout=ART.cyl(n,Vector3(0,.28,-.19),.022,.28,"d2b77e"); spout.rotation.x=PI/2
-	for x in [-.145,.145]: ART.box(n,Vector3(x,.15,.02),Vector3(.02,.22,.05),"71523b")
-	ART.box(n,Vector3(0,.24,.13),Vector3(.2,.025,.04),"d2b77e")
+	preload("res://zone_craft/ember_craft.gd").vessel(n,kind)
 	var text=ART.label(n,"",Vector3(0,.17,.125),20,"fff2c4"); text.pixel_size=.0017; n.set_meta("label",text)
 	var area=Area3D.new(); n.add_child(area); area.collision_layer=1; area.collision_mask=0
 	var collision=CollisionShape3D.new(); var shape=BoxShape3D.new(); shape.size=Vector3(.34,.42,.38); collision.shape=shape; collision.position.y=.18; area.add_child(collision)
