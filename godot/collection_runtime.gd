@@ -32,6 +32,11 @@ func setup(owner_game):
 	update_directory()
 
 func build_directory() -> void:
+	var entry := Art.place(root, "home/gallery_entry", Layout.ARMORY_ENTRY)
+	entry.name = "Vaulthouse"
+	entry.rotation.y = -PI / 2
+	for side in [-2.84, 2.84]:
+		WorkshopScene.collision(entry, Vector3(side,2.0,-0.16), Vector3(0.84,4,0.94), "stone")
 	var directory := Node3D.new()
 	root.add_child(directory)
 	directory.name = "ArmoryDirectory"
@@ -70,10 +75,6 @@ func ensure_bay(index: int) -> void:
 	for x in [-2.84,2.84]:
 		for z in [-2.84,2.84]:
 			WorkshopScene.collision(bay, Vector3(x,1.45,z), Vector3(0.24,2.9,0.24), "wood")
-	var stones: Array[Transform3D] = []
-	for x in [-2,0,2]:
-		for z in [-2,0,2]: stones.append(Transform3D(Basis.IDENTITY, Vector3(x,0.009,z)))
-	Art.repeat_model(bay, "smithy/court_tile", stones)
 	var cradles: Array[Transform3D] = []
 	for slot in Layout.SLOTS_PER_BAY:
 		var address := index * Layout.SLOTS_PER_BAY + slot
