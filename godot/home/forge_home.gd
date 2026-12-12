@@ -93,7 +93,7 @@ static func _garden(yard: Node3D) -> void:
 		for pocket in [Vector3(2.5,1,14.3),Vector3(1.39,0.75,9.94),Vector3(6.95,1,12.7),Vector3(4.33,0.61,9.23),Vector3(9.60,0.78,9.08)]:
 			var point := Vector3(side*pocket.x,0,pocket.z)
 			flowers.append(Transform3D(Basis(Vector3.UP,atan2(point.x,point.z - 4.0)).scaled(Vector3.ONE*pocket.y),point))
-	for at in [Vector3(-11,0,-9),Vector3(11,0,-9),Vector3(12,0,13.6),Vector3(-10.7,0,13.5),Vector3(-11.6,0,4.15),Vector3(30,0,-10.8),Vector3(25,0,-11.6)]:
+	for at in [Vector3(-11,0,-9),Vector3(11,0,-9),Vector3(12,0,13.6),Vector3(-10.7,0,13.5),Vector3(-14.4,0,3.95),Vector3(30,0,-10.8),Vector3(25,0,-11.6)]:
 		trees.append(Transform3D(Basis(Vector3.UP,at.x).scaled(Vector3.ONE*(1.07+0.11*sin(at.x))),at))
 		WorldZones.body(yard,at+Vector3.UP*1.1,Vector3(0.54,2.2,0.54),"solid","wood")
 	for side in [-1.0,1.0]:
