@@ -27,6 +27,16 @@ func _run() -> void:
 	if FileAccess.file_exists("res://assets/golem/golem.glb"):
 		_check(runtime.entries[enemy.get_instance_id()].art, "installed GLB imported and all six modular parts bound")
 		_check(fixture.animation.actors[enemy.get_instance_id()].homes.size() >= 6, "authored parts feed physical remains")
+		var joints: Dictionary = fixture.animation.actors[enemy.get_instance_id()].joints
+		var forearm: Node3D = runtime.entries[enemy.get_instance_id()].armor_nodes.ForearmL
+		_check(forearm.get_parent() == joints.elbow_l, "forearm plate follows elbow")
+		fixture.animation.pose(enemy, "attack", 0.65)
+		var raised: Vector3 = forearm.global_position
+		var coil: Basis = joints.elbow_l.basis
+		fixture.animation.pose(enemy, "attack", 0.725)
+		_check(raised.y - forearm.global_position.y > 0.85, "gather and contact are distinct")
+		_check(not coil.is_equal_approx(joints.elbow_l.basis), "elbow flexes during slam")
+		fixture.animation.pose(enemy, "idle", 0.0)
 		var core_mesh = runtime.entries[enemy.get_instance_id()].core
 		_check(core_mesh is MeshInstance3D, "authored CoreGlow is a mesh")
 		if core_mesh is MeshInstance3D:

@@ -65,7 +65,7 @@ func _merged_authored_rat() -> ArrayMesh:
 	# MultiMesh while each keeps a cheap, correctly sized physical hit body.
 	var source: Node3D = WorkshopScene.make_rat(0)
 	var buckets: Array[Dictionary] = []
-	for child in source.get_children():
+	for child in source.find_children("*", "MeshInstance3D", true, false):
 		if not child is MeshInstance3D or child.mesh == null: continue
 		var material: Material = child.material_override
 		var index := -1
@@ -79,8 +79,13 @@ func _merged_authored_rat() -> ArrayMesh:
 			buckets.append({"material": material, "surface": surface})
 			index = buckets.size() - 1
 		var tool: SurfaceTool = buckets[index]["surface"]
+		var local: Transform3D = child.transform
+		var pivot: Node3D = child.get_parent()
+		while pivot != source:
+			local = pivot.transform * local
+			pivot = pivot.get_parent()
 		for surface_index in child.mesh.get_surface_count():
-			tool.append_from(child.mesh, surface_index, child.transform)
+			tool.append_from(child.mesh, surface_index, local)
 	var merged := ArrayMesh.new()
 	for bucket in buckets:
 		var tool: SurfaceTool = bucket["surface"]
@@ -347,8 +352,13 @@ func _advance_rats(delta: float) -> void:
 			if distance < 11.0 and _full_count < MAX_FULL_RATS: rat = _promote_near(rat)
 			else: _update_far_slot(rat)
 		if distance < 0.55 and _time >= _bite_at and game.get("adventure") != null:
+			rat.set_meta("god_bite", _time)
 			_bite_at = _time + 1.2
 			game.adventure.take_damage(4.0, "rat")
+		if rat.get_meta("god_role_full", false):
+			var bite_age: float = _time - rat.get_meta("god_bite", -100.0)
+			rat.set_meta("combat_phase", "strike" if bite_age < 0.65 else "idle")
+			rat.set_meta("combat_progress", clampf(bite_age / 0.65, 0.0, 1.0))
 
 func _obstacle_clear(rat: Node3D, destination: Vector3, up: Vector3) -> bool:
 	if game == null or not game.is_inside_tree(): return true

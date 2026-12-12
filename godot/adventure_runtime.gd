@@ -796,6 +796,9 @@ func _step_attack(enemy,distance,type):
 				slam_target.y = enemy.global_position.y
 			game.animation.golem_runtime.begin_slam(enemy,slam_target)
 			game._notice("Golem marks a ground slam — leave the amber circle!",2)
+		elif type == "wisp": game._notice("The wisp is folding for a dive — step back!", 2)
+		elif type == "boss": game._notice("The Cinder Warden lifts both fists — step back!", 2)
+		elif type == "ent": game._notice("The Ent draws back a branch — step back!", 2)
 		else: game._notice(type.capitalize()+" raises its weapon — step back!",2)
 	if phase not in ["windup","strike","recovery"]: return
 	var age=game.elapsed-float(enemy.get_meta("attack_started",game.elapsed))
