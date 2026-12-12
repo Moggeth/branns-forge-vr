@@ -159,13 +159,18 @@ def run(args):
                 neutral = head.rotation_quaternion.copy()
                 axes = (arm.matrix_world @ head.bone.matrix_local).to_3x3().inverted()
                 for ix,(yaw,pitch) in enumerate(((-1,-1),(-1,1),(1,-1),(1,1))):
-                    head.rotation_quaternion = neutral @ Quaternion(axes@Vector((0,0,1)),yaw*0.558) @ Quaternion(axes@Vector((1,0,0)),pitch*0.19)
                     for keys in morphs:
                         for name in ("MouthOpen","MouthWide","MouthRound","LipPress","BrowLift"):
                             keys[name].value = float(name==("MouthOpen","MouthWide","MouthRound","LipPress")[ix] or name=="BrowLift")
-                    bpy.context.view_layer.update()
-                    inspect(clip,f"{frame} gaze {yaw}/{pitch}")
-                    result["tracking_samples"]+=1
+                    # The rig returns to upright at the shoulder. Probe the
+                    # outer turn, both sides of the easing curve and the full
+                    # greeting tilt. Each interval uses its worst-case roll.
+                    for angle,tilt in ((.558,0),(.43,-.08),(.30,-.16),(.17,-.16)):
+                        turn = neutral @ Quaternion(axes@Vector((0,0,1)),yaw*angle) @ Quaternion(axes@Vector((1,0,0)),pitch*.19)
+                        head.rotation_quaternion = turn @ Quaternion(axes@Vector((0,-1,0)),tilt)
+                        bpy.context.view_layer.update()
+                        inspect(clip,f"{frame} gaze {yaw*angle}/{pitch} roll {tilt}")
+                        result["tracking_samples"]+=1
                 head.rotation_quaternion=neutral
                 for keys in morphs:
                     for name in ("MouthOpen","MouthWide","MouthRound","LipPress","BrowLift"): keys[name].value=0

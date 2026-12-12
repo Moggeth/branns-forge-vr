@@ -37,6 +37,7 @@ var mouth_open := 0.0
 var _blink_time := -1.0
 var _clock := 0.0
 var _eye_focus := Vector2.ZERO
+var _head_tilt := 0.0
 var _brow := 0.0
 var _greeting_lift := 0.0
 var _inspect_at := 16.0
@@ -56,6 +57,7 @@ func _ready() -> void:
 		return
 	var model := source.instantiate() as Node3D
 	add_child(model)
+	preload("res://brann_finish.gd").dress(model)
 	var skeletons := model.find_children("*", "Skeleton3D", true, false)
 	if not skeletons.is_empty(): skeleton = skeletons[0] as Skeleton3D
 	player = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
@@ -112,7 +114,7 @@ func _clear_look() -> void:
 	_before_aim.clear()
 
 
-func _aim(bone: int, yaw: float, pitch: float) -> void:
+func _aim(bone: int, yaw: float, pitch: float, tilt := 0.0) -> void:
 	if bone < 0: return
 	var before := skeleton.get_bone_pose_rotation(bone)
 	_before_aim[bone] = before
@@ -121,7 +123,7 @@ func _aim(bone: int, yaw: float, pitch: float) -> void:
 	var axes := _aim_axes[bone]
 	var up := axes.y.normalized()
 	var right := axes.x.normalized()
-	skeleton.set_bone_pose_rotation(bone, before * Quaternion(up,yaw) * Quaternion(right,pitch))
+	skeleton.set_bone_pose_rotation(bone, before * Quaternion(up,yaw) * Quaternion(right,pitch) * Quaternion(axes.z.normalized(),tilt))
 
 
 func _set_face(key: StringName, weight: float) -> void:
@@ -177,7 +179,8 @@ func tick(delta: float, looking_at: Vector3, engaged: bool, responding: bool, sp
 		_aim(_forearm, 0.0, -0.15*_accent)
 		_accent *= exp(-delta*4.8)
 
-		var direction := to_local(looking_at) - Vector3(0,1.62,0)
+		var eye_level := Vector3(0,1.684,0.088)
+		var direction := to_local(looking_at) - eye_level
 		var want_yaw := clampf(atan2(direction.x,direction.z), -0.68, 0.68) if engaged else 0.0
 		var want_pitch := clampf(-atan2(direction.y,Vector2(direction.x,direction.z).length()), -0.25, 0.25) if engaged else 0.0
 		want_yaw = lerpf(want_yaw,-0.37,_glance)
@@ -188,10 +191,27 @@ func tick(delta: float, looking_at: Vector3, engaged: bool, responding: bool, sp
 		var face_blend := 1.0 - exp(-delta * 4.8)
 		gaze_yaw = lerpf(gaze_yaw, want_yaw, face_blend)
 		gaze_pitch = lerpf(gaze_pitch, want_pitch, face_blend)
-		_aim(head_bone, gaze_yaw * 0.82, gaze_pitch * 0.76 + .048*_accent)
+		# Let the greeting carry into the first words, then settle as he turns back to work.
+		var incline := 0.16 if pose == &"Greet" else (0.10 if pose in [&"Present", &"Talk"] else 0.052)
+		_head_tilt = lerpf(_head_tilt, (.045 * _accent - incline) * _welcome * (1.0 - _glance), face_blend)
+		# His beard needs room over the shoulder when he turns to someone
+		# beside the counter. Limit the actual pose after smoothing.
+		var head_yaw := gaze_yaw * .82
+		var head_pitch := clampf(gaze_pitch * .76 + .048*_accent, -.19, .19)
+		var room := 1.0 - smoothstep(.17, .43, absf(head_yaw))
+		_aim(head_bone, head_yaw, head_pitch, _head_tilt * room)
+		# A shared point instead of parallel eye rotations. Account for each
+		# eye's offset, the torso animation and the current head orientation.
+		var sight := Basis(Vector3.UP, _eye_focus.x) * Basis(Vector3.RIGHT, _eye_focus.y)
+		var focus := to_global(eye_level + sight.z * clampf(direction.length(), 0.65, 3.0))
+		var amount := _welcome * (1.0 - _glance)
 		var offset := _eye_focus - Vector2(gaze_yaw*0.82, gaze_pitch*0.76)
 		for eye in eye_bones:
-			_aim(eye, clampf(offset.x,-0.24,0.24), clampf(offset.y,-0.15,0.15))
+			var joint := skeleton.global_transform * skeleton.get_bone_global_pose(eye)
+			var local := (joint.basis * _aim_axes[eye]).orthonormalized().inverse() * (focus - joint.origin)
+			var yaw := lerpf(offset.x, atan2(local.x, local.z), amount)
+			var pitch := lerpf(offset.y, -atan2(local.y,Vector2(local.x,local.z).length()),amount)
+			_aim(eye, clampf(yaw,-0.24,0.24), clampf(pitch,-0.15,0.15))
 
 	_update_face(delta, engaged, speaking_level, mouth)
 
@@ -216,7 +236,14 @@ func _update_face(delta: float, engaged: bool, speaking_level: float, mouth: Arr
 	var level := clampf(speaking_level,0.0,1.0)
 	var face := mouth if mouth.size()==5 else [level,level*0.28,0.0,0.0,0.0]
 	mouth_open = clampf(face[0],0.0,1.0)
-	_set_face(&"MouthOpen", mouth_open)
+	_welcome = move_toward(_welcome, 1.0 if engaged and not forging else 0.0,delta*2.7)
+	# Let his jaw part briefly with the wave. Any audio frame, including
+	# a silent or pressed consonant, takes sole control of the mouth.
+	var grin := 0.0
+	if pose == &"Greet" and mouth.is_empty() and level == 0.0:
+		var phase := player.current_animation_position / maxf(player.current_animation_length, .01)
+		grin = .36 * smoothstep(.04, .34, phase) * (1.0 - smoothstep(.48, .75, phase)) * _welcome
+	_set_face(&"MouthOpen", mouth_open + grin)
 	_set_face(&"MouthWide", maxf(0.0,face[1]))
 	_set_face(&"MouthRound", maxf(0.0,-face[1]))
 	_set_face(&"MouthTeeth", face[2])
@@ -230,24 +257,24 @@ func _update_face(delta: float, engaged: bool, speaking_level: float, mouth: Arr
 		brow_target = 0.11 + 0.44*_greeting_lift + 0.23*mouth_open
 	_brow = lerpf(_brow,brow_target,1.0-exp(-delta*(11.0 if brow_target>_brow else 4.4)))
 	_set_face(&"BrowLift", _brow)
-	_welcome = move_toward(_welcome, 1.0 if engaged and not forging else 0.0,delta*2.7)
 	_pride = move_toward(_pride,1.0 if pose==&"Present" else 0.0,delta*3.7)
 	_attention = move_toward(_attention,1.0 if forging or pose==&"Inspect" else 0.0,delta*5.0)
 	var greeting := float(pose==&"Greet")
 	var questioning := float(pose==&"Listen")
-	var joy := clampf(.08 + _welcome*(.29+.65*greeting) + .59*_pride + .19*_accent - _attention,0.0,1.0)
+	var joy := clampf(.08 + _welcome*(.49+.48*greeting) + .49*_pride + .24*_accent - _attention,0.0,1.0)
 	# Do not leak a smiling vowel into an M/B/P, fricative or pause.
 	var ease_off := 1.0 - maxf(float(face[4]),maxf(float(face[2]),-float(face[1])))
-	var smile := joy * ease_off * (0.34*mouth_open if pose==&"Talk" else 1.0)
+	var speech_smile := .56 * smoothstep(.04,.60,mouth_open) * (1.0 - smoothstep(.25,.90,float(face[1])))
+	var smile := joy * ease_off * (speech_smile if pose==&"Talk" else 1.0)
 	_set_face(&"SmileL", smile)
 	_set_face(&"SmileR", smile*(.59+.27*greeting))
-	_set_face(&"QuestionL", _welcome*(.49*questioning+.80*_greeting_lift+.36*_pride))
+	_set_face(&"QuestionL", _welcome*(.49*questioning+.53*_greeting_lift+.31*greeting+.45*_pride))
 	_set_face(&"QuestionR", _welcome*(.24*greeting+.24*_accent))
 	_set_face(&"CheekL", joy*.91)
 	_set_face(&"CheekR", joy*.73)
 	_set_face(&"FocusL", _attention*(1.0-blink_l))
 	_set_face(&"FocusR", _attention*.82*(1.0-blink_r))
-	var hinge := clampf(mouth_open+.28*smile,0.0,1.0)*(1.0-float(face[4]))
+	var hinge := clampf(mouth_open+grin+.28*smile,0.0,1.0)*(1.0-float(face[4]))
 	_set_face(&"HingeCorrection",hinge)
 	if not forging:
 		_aim(_jaw,0.0,.047*hinge)
