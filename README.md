@@ -280,6 +280,8 @@ remains respected until the next in-game retry. See docs/AUDIO-HOST.md.
 
 ## The adventure
 
+[See the enemy rigs in motion](docs/ADVENTURE-ENEMIES.md) for before-and-after views, encounter lighting, guardian faces and the offline pose checks.
+
 | Zone | What to look for |
 |---|---|
 | Forge Yard | Brann, anvil, tool board, upgrade button, targets and travel gates |
