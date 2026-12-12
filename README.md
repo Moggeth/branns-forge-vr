@@ -280,6 +280,8 @@ remains respected until the next in-game retry. See docs/AUDIO-HOST.md.
 
 ## The adventure
 
+[See all 18 Adventure destinations](docs/ADVENTURE-ZONE-ART.md) with before-and-after captures, a short gameplay loop and offline Godot checks.
+
 | Zone | What to look for |
 |---|---|
 | Forge Yard | Brann, anvil, tool board, upgrade button, targets and travel gates |

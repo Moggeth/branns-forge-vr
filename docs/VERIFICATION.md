@@ -2394,3 +2394,15 @@ Native Adventure, 2 December 2026. The earlier apron intersected Brann during Ta
 Six eyelid views exposed 153 to 199 eye-surface rays while open and zero at full closure. The open mouth exposed the interior on all 299 rays. The rig retained all nine face controls and 42 joints. The seated grip covered 16, 15, 18 and 17 sectors out of 24 in the four finger lanes. The station verifier measured zero millimetres of patch error at the hammer and both billet surfaces. Native smithy checks passed all 1,799 route probes.
 
 The 960 × 640 desktop gameplay film includes the earlier face, the new portrait in the same light, a previously recorded aligned line, the outfit in motion and three contact-timed strikes. Physical VR headset fit and performance were untested. [Watch the comparison](../assets/smithy-source/brann/review/brann-copperpot.mp4)
+
+## Native Adventure world art • 13 December 2026
+
+Use the [zone art checks](ADVENTURE-ZONE-ART.md#run-the-checks) for the twelve original regions, the globe and five side destinations.
+
+- The fixed review skipped six places. Enumerate zones after setup. Side rooms may have no tier. Creek needs the offline fluid field. Preview skips the weather adapter, so start it on the globe. An early 1.8 second capture had almost no flakes. Give snow four seconds to reach eye level.
+- A missing tier, missing fluid or weather state and a duplicate variable in the weather script all produced script errors during testing. A frame limit can still exit with code zero. Use `--check-only --script res://weather_lab.gd` for parser errors. Require the result marker, manifest counts and clean logs before accepting a render.
+- Hidden terrain retained collision and blocked fairy sight in the old night rooms. Test the actual footprints and tag walkable floors. Use N for discoveries and M for the map.
+- The old Forge horizon check expected five meshes under 45,000 triangles. The mountain hall shipped with nine named components totalling 181,939 triangles. Inspect the actual GLB before adjusting per-part limits.
+- Two metal veins crossed the same sector of a quarry rock and left its approach side bare. The chimes needed clearance from both a seal and a pier. Review close views from the path alongside the surveys.
+- Five broad art commissions exceeded their 540 second caps. Resuming each in isolation with its existing source, a short remaining brief and lower reasoning effort on the verified model finished in 23–247 seconds. Validate the finished files in Godot.
+- A fresh import of the combined portal and art changes took 130 seconds. Reuse the imported checkout for repeated captures. Keep generated UID sidecars and import-only changes out of the patch. Windows working copies of the Markdown files may have CRLF even with LF in the index. The README also contains legacy non-UTF-8 bytes. Match the ASCII heading with its local line ending and preserve the surrounding bytes.
