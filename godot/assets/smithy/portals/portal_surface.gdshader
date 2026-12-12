@@ -430,8 +430,12 @@ void fragment() {
 	float awake = smoothstep(0.2, 0.95, energy);
 	vec2 m = vec2(p.x * HALF_W, -p.y * HALF_H);              // metres, y up
 	float L = perim_pos(m);
-	float dfoot = min(L, PERIM - L);
 	float hf = m.y + HALF_H;
+	float dfoot = min(L, PERIM - L);
+	// Let the two currents meet at the sill. Keep the left and right
+	// coordinates distinct only where their crests are actually visible.
+	float side = smoothstep(0.12,0.36,abs(m.x) + hf * 0.38);
+	L = mix(clamp(0.46 - abs(m.x),0.0,0.46) + hf, L, side);
 	float px = max(fwidth(m.x) + fwidth(m.y), 0.0012);
 	float aa = max(fwidth(d), 0.0008);
 	float vdist = length(v_view_obj);
@@ -544,7 +548,7 @@ void fragment() {
 		float wake = 0.5 + 0.5 * st2;
 		vec3 mo = radiance(theme, m, L, d * 0.9, d, t, px, nt, gem, hot);
 		mo *= smoothstep(0.55, 0.22, d) * wake * clamp(energy, 0.0, 1.5) * (front ? 1.0 : 0.55);
-		glow += mo;
+		glow += mo * smoothstep(0.0, 0.45, hf);
 	}
 	if (!front) col = mix(col, deep * 1.3 + gem * 0.15, 0.3);
 	float gl = max(glow.r, max(glow.g, glow.b));

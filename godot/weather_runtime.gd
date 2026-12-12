@@ -40,6 +40,7 @@ func setup(g):
 	yard_sound.name = "YardSound"
 	game.adventure.zone_groups.forge_yard.add_child(yard_sound)
 	yard_sound.setup(self)
+	game.get_tree().call_group_flags(SceneTree.GROUP_CALL_DEFERRED,"gateway_sound","set_sound_muted",engine.muted)
 	engine.visible=false
 	engine.set_overlay_active(false,true)
 	refresh.call_deferred()
@@ -150,6 +151,7 @@ func action(value:String):
 		"auto": engine.automatic=not engine.automatic; engine.automatic_at=engine.elapsed+180
 		"mute":
 			engine.muted=not engine.muted
+			game.get_tree().call_group("gateway_sound","set_sound_muted",engine.muted)
 			if engine.muted:
 				for voice in engine.voices: voice.stop()
 		"enabled":

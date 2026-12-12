@@ -17,15 +17,14 @@ const ZONES := {
 	"ember_foundry": "ff9747", "forge_yard": "e5ad61", "orchard_highlands": "e3c27a",
 	"gloamfen": "8cdaae", "starfall_ridge": "a4dff3", "cloudbreak_keep": "bceef1",
 }
-# The two pocket doors borrow an aperture from a travel frame. Their effects
-# follow the actual door in both directions, independent of the view through it.
+# A pocket door keeps its signature in both directions.
 const POCKET_THEMES := {"museum_gate": 12, "fair_gate": 13}
 
 @export var zone_id := ""
 @export var near_distance := 8.5     # full detail + motes + light inside this
 @export var far_distance := 42.0      # distant gate artwork uses mesh import LOD
 @export var cull_distance := 120.0
-@export var mote_amount := 18
+@export var mote_amount := 40
 @export var light_energy := 0.7
 @export var auto_approach := true     # swell follows the camera's distance in front of the gate
 
@@ -33,11 +32,15 @@ var glow_color := Color("f0c86a")
 var pocket_frame := ""
 var view_id := ""
 
+var rig := preload("res://portal_kit/gate_rig.gd").new()
 var _theme: int
 var _mat_near: ShaderMaterial
 var _motes: GPUParticles3D
 var _burst: GPUParticles3D
 var _light: OmniLight3D
+var _chime: AudioStreamPlayer3D
+var _muted := false
+var _armed := true
 var _tier := -1
 var _dormant := false
 var _tick := 0.0
@@ -63,22 +66,22 @@ func _ready() -> void:
 	var frame := packed.instantiate() as Node3D
 	preload("res://timber_finish.gd").dress_model(frame)
 	add_child(frame)
-	var veil := frame.find_child("Veil", true, false) as MeshInstance3D
-	if not pocket_frame.is_empty():
-		# Fit an existing textured arch opening to the museum and fair masonry.
-		var reference := (load(standard) as PackedScene).instantiate() as Node3D
-		var shaped := reference.find_child("Veil", true, false) as MeshInstance3D
-		veil = MeshInstance3D.new()
-		veil.name = "Veil"
-		veil.mesh = shaped.mesh
-		var aperture := veil.mesh.get_aabb()
-		veil.scale = Vector3(1.34 / aperture.size.x, 2.70 / aperture.size.y, 1.0)
-		frame.add_child(veil)
-		reference.free()
-	if veil == null:
-		push_error("Portal frame is missing its aperture mesh: " + zone_id)
-		set_process(false)
-		return
+	var identity: String = ZONES.keys()[_theme] if _theme < ZONES.size() else ("museum" if _theme == 12 else "bellworks")
+	rig.bind(frame, identity)
+	add_to_group("gateway_sound")
+	_chime = AudioStreamPlayer3D.new()
+	_chime.name = "Resonance"
+	_chime.stream = load(ROOT + "chimes/" + identity + ".wav")
+	_chime.unit_size = 3.2
+	_chime.volume_db = -13.0
+	_chime.max_db = -11.0
+	_chime.max_distance = 8.5
+	_chime.position = Vector3(0,2.0,0.1)
+	add_child(_chime)
+	var veil := MeshInstance3D.new()
+	veil.name = "Veil"
+	veil.mesh = preload("res://portal_kit/arch_window.gd").mesh()
+	frame.add_child(veil)
 	veil.set_meta("portal_translucent_interior", true)
 	veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mat_near = ShaderMaterial.new()
@@ -114,19 +117,19 @@ func _build_effects() -> void:
 	_motes.local_coords = true
 	_motes.fixed_fps = 30
 	_motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_motes.visibility_aabb = AABB(Vector3(-1.6, -1.6, -0.4), Vector3(3.2, 3.2, 2.2))
+	_motes.visibility_aabb = AABB(Vector3(-2, -1.8, -0.8), Vector3(4.0, 4.0, 3.0))
 	var pm := ShaderMaterial.new()
 	pm.shader = MOTES_SHADER
 	pm.set_shader_parameter("theme", _theme)
 	pm.set_shader_parameter("tint", glow_color.lerp(Color.WHITE, 0.35))
 	_motes.process_material = pm
-	_motes.draw_pass_1 = _quad(0.05)
+	_motes.draw_pass_1 = _quad(0.079)
 	add_child(_motes)
-	_motes.position = Vector3(0,1.12,0.04)
+	_motes.position = Vector3(0,1.38,0.04)
 
 	_burst = GPUParticles3D.new()
 	_burst.name = "ExitBurst"
-	_burst.amount = 16
+	_burst.amount = 32
 	_burst.lifetime = 0.8
 	_burst.one_shot = true
 	_burst.emitting = false
@@ -170,7 +173,7 @@ func _build_effects() -> void:
 	_light.light_specular = 0.0
 	_light.omni_attenuation = 1.6
 	add_child(_light)
-	_light.position = Vector3(0,1.26,0.36)
+	_light.position = Vector3(0,1.47,0.76)
 
 # ---- LOD: 0 near (motes + light), 1 mid (full mesh, no extras), 2 far (imported LOD), 3 culled
 func _tier_for(dist: float) -> int:
@@ -186,6 +189,15 @@ func _apply_tier(t: int) -> void:
 	if t == _tier:
 		return
 	_tier = t
+	if t != 0:
+		_chime.stop()
+		_armed = true
+	if t == 3 and auto_approach:
+		_swell = 0.0
+		_swell_target = 0.0
+		_mat_near.set_shader_parameter("swell",0.0)
+		_light.light_energy = light_energy
+		rig.settle()
 	_update_effects()
 	visible = t != 3
 
@@ -215,13 +227,27 @@ func _process(delta: float) -> void:
 			var camera := get_viewport().get_camera_3d()
 			if camera != null:
 				var eye := to_local(camera.global_position)
-				var front := smoothstep(-0.3, 0.0, eye.z) * (1.0 - smoothstep(1.0, 4.5, eye.z))
+				var front := smoothstep(-0.3, 0.0, eye.z) * (1.0 - smoothstep(2.8, 5.85, eye.z))
 				_swell_target = front * (1.0 - smoothstep(0.65, 1.85, absf(eye.x)))
-	if _swell == _swell_target:
-		return
-	_swell = move_toward(_swell, _swell_target, delta * 1.6)
-	_mat_near.set_shader_parameter("swell", _swell)
-	_light.light_energy = light_energy * (1.0 + 0.6 * _swell)
+	if _swell != _swell_target:
+		_swell = move_toward(_swell, _swell_target, delta * 1.6)
+		_mat_near.set_shader_parameter("swell", _swell)
+		_light.light_energy = light_energy * (1.0 + 0.8 * _swell)
+	# A single phrase for an intentional approach. Looking around or
+	# shuffling in the doorway must not retrigger it.
+	if _tier == 0 and auto_approach:
+		if _swell < 0.025 and not _chime.playing:
+			_armed = true
+		elif _armed and _swell >= 0.28:
+			_armed = false
+			var eye := get_viewport().get_camera_3d()
+			if not _muted and eye != null and eye.global_basis.z.dot(global_basis.z) > 0.50:
+				_chime.play()
+	rig.advance(delta, _swell, _tier)
+
+func set_sound_muted(value: bool) -> void:
+	_muted = value
+	if _muted: _chime.stop()
 
 ## Entrance swell: called when the player commits to the gate. Surface bulges and flares, then settles open.
 func play_entrance() -> void:
@@ -271,9 +297,11 @@ func _flash(peak: float, seconds: float) -> void:
 func set_dormant(dormant: bool) -> void:
 	_dormant = dormant
 	if dormant:
+		_chime.stop()
 		if _flash_tween: _flash_tween.kill()
 		if _swell_tween: _swell_tween.kill()
 		if _release_tween: _release_tween.kill()
+		rig.settle()
 		_burst.emitting = false
 		_swell = 0.0
 		_finish_entrance()
