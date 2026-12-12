@@ -38,6 +38,8 @@ func begin(delta: float, moving: bool, cycle_length: float, surface = null):
 		displacement = Vector3.ZERO
 		previous = forward
 	var motion := displacement.slide(up)
+	state.starting = moving and not state.get("walking",false)
+	state.walking = moving
 	walking = moving
 	travel = motion.normalized() if motion.length() > 0.0001 else state.get("travel", forward)
 	state.translating = motion.length() > 0.0001
@@ -55,7 +57,7 @@ func turns(left: String, right: String, balance: bool = false):
 	state.balance = balance
 	for key in [left,right]:
 		var contact: Dictionary = state.get(key,{})
-		if contact.has("turn_elapsed"):
+		if contact.has("turn_elapsed") and not state.starting:
 			turn_side = key
 			return
 		if contact.has("from") and not edge and (state.translating or absf(state.turn) < 0.20): return
@@ -120,11 +122,20 @@ func step(key: String, rest: Vector3, phase: float, duty: float, lift: float, ho
 	var planted := foot.has("anchor")
 	var start := _support(foot) if planted else Transform3D(actor.global_basis.orthonormalized(),neutral)
 	var swing := walking and phase >= duty and not hop and turn_side.is_empty()
+	# On a pivot-to-walk transition, carry the raised foot into the new arc.
+	# Completing a stationary step here could strand it behind the moving hip.
+	if state.starting and foot.has("from"):
+		start = foot.pose
+		foot.clear()
+		planted = true
 	if not foot.has("from") and (swing or key == turn_side):
 		foot.from = start
 		foot.erase("anchor")
 		foot.erase("support")
-		if key == turn_side: foot.turn_elapsed = 0.0
+		if key == turn_side:
+			foot.turn_elapsed = 0.0
+		elif state.starting and phase > duty and kind != "skeleton":
+			foot.release = minf(phase,0.85)
 	var turning := foot.has("turn_elapsed")
 	var u := 1.0
 	var point := start.origin if planted else neutral
@@ -134,15 +145,20 @@ func step(key: String, rest: Vector3, phase: float, duty: float, lift: float, ho
 		facing = forward
 		point = neutral
 		if turning:
-			var seconds := 0.13 if kind == "rat" else (0.34 if kind in ["boss","golem","ent"] else 0.22)
+			var seconds := 0.13 if kind == "rat" else 0.22
 			u = minf(1.0, foot.turn_elapsed / seconds)
 			foot.turn_elapsed += dt
 		elif swing:
-			u = inverse_lerp(duty, 1.0, phase)
+			u = inverse_lerp(foot.get("release",duty), 1.0, phase)
 			if state.translating: point += travel * stride * (1.0 - phase + duty * 0.5)
 		elif not walking:
 			# If travel stops mid-step, finish lowering the raised foot in time.
 			u = minf(1.0, float(foot.get("u",0.0)) + dt / (0.09 if kind == "rat" else 0.22))
+		if not walking and not turning and not foot.has("braked") and foot.has("goal"):
+			# Redirect an interrupted lift to a nearer foothold, unless the
+			# heel is already descending onto the committed target.
+			foot.goal = neutral.lerp(foot.goal,smoothstep(0.12,0.72,foot.u))
+			foot.braked = true
 		if foot.has("goal") and (u > 0.72 or (not walking and not turning)):
 			point = foot.goal
 			facing = foot.facing

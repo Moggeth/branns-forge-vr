@@ -173,6 +173,10 @@ func tick(delta):
 			if debug_states: print("ACTOR_STATE ",rig.type," ",state)
 		var profile=PROFILES.get(rig.type,PROFILES.skeleton)
 		var stride: float = profile.stride * maxf(0.1,game.tuning.value("enemy.stride"))
+		# From a square stance the support leg starts under its hip.
+		# Lead with a short step instead of dragging it through a full stride.
+		if moving and rig.move == 0.0 and rig.type in ["boss","golem","rat"]:
+			rig.distance = 0.30 * stride + travelled
 		var gait=fposmod(rig.distance/stride,1.0)
 		var recoil=maxf(0,1-(game.elapsed-rig.hit_at)/0.3)*game.tuning.value("enemy.recoil")
 		var attacking: bool = state in ["windup", "strike", "recovery"]
