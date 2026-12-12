@@ -82,7 +82,7 @@ func _ground(point: Vector3) -> Dictionary:
 	var reach := 0.16 if kind == "rat" else (0.58 if kind == "boss" else 0.40)
 	var center := point + up * (actor.global_position - point).dot(up)
 	if planet != null:
-		var direction: Vector3 = planet.direction_at(center)
+		var direction: Vector3 = planet.direction_at(point)
 		var normal: Vector3 = planet.normal_at(direction)
 		var on_planet: Vector3 = planet.surface_point(direction)
 		if absf((on_planet-center).dot(up)) > reach or normal.dot(up) < 0.55: return {}
@@ -106,9 +106,32 @@ func _support(foot: Dictionary) -> Transform3D:
 			pose = body.global_transform * foot.local_pose
 	return pose
 
+# Find the part of a long sole that will bear weight across a stair edge.
+# Do this while airborne, then track the chosen point with one stance ray.
+func _edge(point: Vector3, facing: Vector3, hit: Dictionary) -> float:
+	var extent := Vector2(0.14,-0.065)
+	match kind:
+		"boss": extent = Vector2(0.60,-0.42)
+		"golem": extent = Vector2(0.40,-0.40)
+		"rat": extent = Vector2(0.045,-0.028)
+		"ent": return 0.0
+	var selected := 0.0
+	var highest := 0.015
+	for offset in [extent.x,extent.y]:
+		var edge := _ground(point + facing * offset)
+		if edge.is_empty(): continue
+		var difference: float = (edge.position - hit.position).dot(hit.normal)
+		if difference > highest:
+			highest = difference
+			selected = offset
+	return selected
+
 func _lock(foot: Dictionary, pose: Transform3D, hit: Dictionary):
+	var sensor: float = foot.get("sensor",0.0)
 	foot.clear()
+	foot.sensor = sensor
 	foot.anchor = pose.origin
+	if planet != null: foot.revision = planet.fields.revision
 	if hit.has("collider"):
 		var body: Node3D = hit.collider
 		foot.support = body.get_instance_id()
@@ -132,6 +155,7 @@ func step(key: String, rest: Vector3, phase: float, duty: float, lift: float, ho
 		foot.from = start
 		foot.erase("anchor")
 		foot.erase("support")
+		foot.erase("sensor")
 		if key == turn_side:
 			foot.turn_elapsed = 0.0
 		elif state.starting and phase > duty and kind != "skeleton":
@@ -165,11 +189,20 @@ func step(key: String, rest: Vector3, phase: float, duty: float, lift: float, ho
 		foot.goal = point
 		foot.facing = facing
 		foot.u = u
-	var hit := _ground(point)
+	# Keep planetary anchors exact in the distant world coordinate frame.
+	# Terrain edits invalidate them even when the actor is standing still.
+	if planted and not foot.has("from") and planet != null and foot.get("revision",-1) == planet.fields.revision:
+		return foot
+	var sensor := float(foot.get("sensor",0.0))
+	var hit := _ground(point + facing * sensor)
+	if planet == null and foot.has("from") and u >= 0.1 and not foot.has("sensor") and not hit.is_empty():
+		sensor = _edge(point,facing,hit)
+		foot.sensor = sensor
+		if sensor != 0.0: hit = _ground(point + facing * sensor)
 	if hit.is_empty():
 		state[key] = {}
 		return {}
-	var pose := Transform3D(_flat(hit.normal,facing),hit.position)
+	var pose := Transform3D(_flat(hit.normal,facing),hit.position - facing * sensor)
 	if u >= 1.0:
 		_lock(foot,pose,hit)
 	else:
