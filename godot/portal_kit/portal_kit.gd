@@ -17,6 +17,9 @@ const ZONES := {
 	"ember_foundry": "ff9747", "forge_yard": "e5ad61", "orchard_highlands": "e3c27a",
 	"gloamfen": "8cdaae", "starfall_ridge": "a4dff3", "cloudbreak_keep": "bceef1",
 }
+# The two pocket doors borrow an aperture from a travel frame. Their effects
+# follow the actual door in both directions, independent of the view through it.
+const POCKET_THEMES := {"museum_gate": 12, "fair_gate": 13}
 
 @export var zone_id := ""
 @export var near_distance := 8.5     # full detail + motes + light inside this
@@ -30,6 +33,7 @@ var glow_color := Color("f0c86a")
 var pocket_frame := ""
 var view_id := ""
 
+var _theme: int
 var _mat_near: ShaderMaterial
 var _motes: GPUParticles3D
 var _burst: GPUParticles3D
@@ -50,6 +54,9 @@ static func create(zone: String) -> PortalKit:
 
 func _ready() -> void:
 	var standard := "res://assets/smithy/portals/" + zone_id + ".glb"
+	_theme = ZONES.keys().find(zone_id)
+	if not pocket_frame.is_empty():
+		_theme = POCKET_THEMES.get(pocket_frame.get_file().get_basename(), _theme)
 	if pocket_frame.is_empty(): glow_color = Color(ZONES[zone_id])
 	if view_id.is_empty(): view_id = zone_id
 	var packed := load(standard if pocket_frame.is_empty() else pocket_frame) as PackedScene
@@ -76,7 +83,7 @@ func _ready() -> void:
 	veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mat_near = ShaderMaterial.new()
 	_mat_near.shader = SURFACE_SHADER
-	_mat_near.set_shader_parameter("theme", ZONES.keys().find(zone_id))
+	_mat_near.set_shader_parameter("theme", _theme)
 	_mat_near.set_shader_parameter("destination_view", load(ROOT + "views/" + view_id + ".webp"))
 	_mat_near.set_shader_parameter("view_strength", 0.94)
 	if pocket_frame.is_empty() and zone_id in ["sky_garden", "cloudbreak_keep"]:
@@ -84,7 +91,7 @@ func _ready() -> void:
 	_mat_near.set_shader_parameter("edge_color", glow_color)
 	_mat_near.set_shader_parameter("core_color", glow_color.lerp(Color.WHITE, 0.38))
 	_mat_near.set_shader_parameter("deep_color", glow_color.darkened(0.6))
-	_mat_near.set_shader_parameter("time_offset", float(ZONES.keys().find(zone_id)) * 0.97)
+	_mat_near.set_shader_parameter("time_offset", float(_theme) * 0.97)
 	veil.material_override = _mat_near
 	_build_effects()
 	_apply_tier(3)
@@ -94,6 +101,7 @@ func _quad(size: float) -> QuadMesh:
 	q.size = Vector2.ONE
 	var dm := ShaderMaterial.new()
 	dm.shader = DRAW_SHADER
+	dm.set_shader_parameter("theme", _theme)
 	dm.set_shader_parameter("mote_size", size)
 	q.material = dm
 	return q
@@ -109,6 +117,7 @@ func _build_effects() -> void:
 	_motes.visibility_aabb = AABB(Vector3(-1.6, -1.6, -0.4), Vector3(3.2, 3.2, 2.2))
 	var pm := ShaderMaterial.new()
 	pm.shader = MOTES_SHADER
+	pm.set_shader_parameter("theme", _theme)
 	pm.set_shader_parameter("tint", glow_color.lerp(Color.WHITE, 0.35))
 	_motes.process_material = pm
 	_motes.draw_pass_1 = _quad(0.05)
@@ -177,30 +186,38 @@ func _apply_tier(t: int) -> void:
 	if t == _tier:
 		return
 	_tier = t
-	_motes.emitting = t == 0 and not _dormant
-	_light.visible = t == 0 and not _dormant
-	_mat_near.set_shader_parameter("lod_detail", 1.0 if t == 0 else 0.0)
+	_update_effects()
 	visible = t != 3
+
+func _update_effects() -> void:
+	var active := _tier == 0 and not _dormant
+	_motes.emitting = active
+	_motes.visible = active
+	_light.visible = active
+	_mat_near.set_shader_parameter("lod_detail", 1.0 if active else 0.0)
 
 func _process(delta: float) -> void:
 	_tick -= delta
 	if _tick <= 0.0:
 		_tick = 0.25
-		if not get_parent_node_3d().is_visible_in_tree():
+		var parent := get_parent_node_3d()
+		if parent != null and not parent.is_visible_in_tree():
 			_apply_tier(3)
 			return
-		var cam := get_viewport().get_camera_3d()
-		if cam != null:
-			var to_cam := cam.global_position - global_position
-			_apply_tier(_tier_for(to_cam.length()))
-			if auto_approach:
-				var local := global_transform.affine_inverse() * cam.global_position
-				# only in front of the gate (+Z) and roughly within its width
-				var lateral := absf(local.x)
-				var front := local.z
-				var near_gate := 1.0 - smoothstep(1.0, 4.5, sqrt(front * front + lateral * lateral))
-				_swell_target = near_gate if front > -0.3 else 0.0
+		_refresh_tier_now()
 	if _tier == 3 or _dormant:
+		return
+	# Animate the approach from the live eye pose, not the 4 Hz culling tick.
+	# A walk across the court must not open neighbouring gates in sequence.
+	if auto_approach:
+		_swell_target = 0.0
+		if _tier == 0:
+			var camera := get_viewport().get_camera_3d()
+			if camera != null:
+				var eye := to_local(camera.global_position)
+				var front := smoothstep(-0.3, 0.0, eye.z) * (1.0 - smoothstep(1.0, 4.5, eye.z))
+				_swell_target = front * (1.0 - smoothstep(0.65, 1.85, absf(eye.x)))
+	if _swell == _swell_target:
 		return
 	_swell = move_toward(_swell, _swell_target, delta * 1.6)
 	_mat_near.set_shader_parameter("swell", _swell)
@@ -253,7 +270,16 @@ func _flash(peak: float, seconds: float) -> void:
 ## Dormant gates (locked/unavailable): dim surface, no motes.
 func set_dormant(dormant: bool) -> void:
 	_dormant = dormant
-	if _flash_tween: _flash_tween.kill()
+	if dormant:
+		if _flash_tween: _flash_tween.kill()
+		if _swell_tween: _swell_tween.kill()
+		if _release_tween: _release_tween.kill()
+		_burst.emitting = false
+		_swell = 0.0
+		_finish_entrance()
+		_mat_near.set_shader_parameter("swell", 0.0)
+		_mat_near.set_shader_parameter("release", 0.0)
+		_light.light_energy = light_energy
+	_burst.visible = not dormant
 	_mat_near.set_shader_parameter("energy", 0.25 if dormant else 1.0)
-	_motes.emitting = not dormant and _tier == 0
-	_light.visible = not dormant and _tier == 0
+	_update_effects()
