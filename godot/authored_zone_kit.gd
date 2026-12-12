@@ -55,7 +55,9 @@ static func emit(root: Node3D, document: Dictionary, asset_dir: String) -> Dicti
 			for part_index in range(parts.size()):
 				var part: Dictionary = parts[part_index]
 				if not part.mesh is ArrayMesh: return {"error":"vertex-colour GLB needs ArrayMesh: " + scene_path}
-				var copy := (part.mesh as ArrayMesh).duplicate(true) as ArrayMesh
+				# Only the surface assignments change. Embedded GLB textures own GPU handles
+				# and must stay shared when the instance gets a vertex-colour material.
+				var copy := (part.mesh as ArrayMesh).duplicate(false) as ArrayMesh
 				for surface_index in range(copy.get_surface_count()):
 					var source := copy.surface_get_material(surface_index) as StandardMaterial3D
 					if source == null: return {"error":"vertex-colour material missing: " + scene_path}
