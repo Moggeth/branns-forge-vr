@@ -10,7 +10,7 @@ from face_sculpt import sculpt  # noqa: F401  (re-export: PT.sculpt(body.data))
 # ---- landmarks (world metres) -------------------------------------------------------------------------------
 EYE = (0.039, 1.684)
 NOSE_TIP = (0.0, 1.646)
-ALA = (0.017, 1.638)
+ALA = (0.018, 1.642)        # alar corners lifted ~8 mm in face_sculpt third pass
 CHEEK = (0.050, 1.652)
 BROW = (0.040, 1.706)
 MOUTH = (0.052, 0.020, 1.613)       # mirrors widened PA_X/PA_Z
@@ -138,15 +138,13 @@ def face_maps(n=1024):
     # SECOND PASS ---- dropped round bulb (5 mm lower): blush across the bridge, two soft oval nostrils under the ball
     bridge = _blob(xx, zz, 0.0, 1.662, 0.020, 0.007, False)*0.55 + _blob(xx, zz, 0.024, 1.662, 0.012, 0.006)*0.35
     col = col*(1-bridge[..., None]*0.35) + ROSE*bridge[..., None]*0.35
-    nost = _blob(xx, zz, 0.0085, 1.6285, 0.0042, 0.0019)*keep
-    col *= (1 - 0.55*np.clip(nost, 0, 1))[..., None]
     col = col*(1-0.25*_blob(xx, zz, 0.0, 1.627, 0.004, 0.0020, False)[..., None]) \
         + np.array((0.55, 0.20, 0.13))*0.25*_blob(xx, zz, 0.0, 1.627, 0.004, 0.0020, False)[..., None]   # columella warm
     # warm darker eyelids (upper lid skin + lid crease) with fine detail, plus socket depth
     lid = _blob(xx, zz, EYE[0], EYE[1]+0.007, 0.017, 0.006)
     crease = _line(xx, zz, [(0.024, 1.6945), (0.039, 1.6985), (0.055, 1.693)], 0.0014)
     lidc = np.clip(lid*0.55 + crease*0.6 + (TX.pnoise(n, 0.4, 219)-0.5)*0.15*lid, 0, 1)
-    col = col*(1-lidc[..., None]*0.45) + np.array((0.36, 0.15, 0.10))*lidc[..., None]*0.45
+    col = col*(1-lidc[..., None]*0.40) + np.array((0.56, 0.24, 0.15))*lidc[..., None]*0.40   # warm rosy lids
     # chin: natural darker skin around the chin, fading into stubble directly under the mouth (beard goes over it)
     chin = np.clip(_blob(xx, zz, 0.0, 1.578, 0.040, 0.022, False)*keep, 0, 1)
     col = col*(1-chin[..., None]*0.30) + np.array((0.40, 0.21, 0.15))*chin[..., None]*0.30
@@ -158,6 +156,14 @@ def face_maps(n=1024):
     col = col*(1-np.clip(tipred, 0, 1)[..., None]*0.30) + np.array((0.74, 0.24, 0.15))*np.clip(tipred, 0, 1)[..., None]*0.30
     under = _blob(xx, zz, 0.0, 1.626, 0.020, 0.004, False)*keep
     col *= (1 - 0.28*under)[..., None]
+    # HERO PASS: two dark nostril recesses on the lifted bulb underside (above the moustache), alar rim shadow,
+    # and brow shadow pooled over the upper lid for a deeper, warmer gaze.
+    nos = np.clip(_blob(xx, zz, 0.0085, 1.6370, 0.0034, 0.0021) + 0.5*_blob(xx, zz, 0.0100, 1.6390, 0.0048, 0.0030), 0, 1)
+    col = col*(1-0.80*nos[..., None]) + np.array((0.09, 0.030, 0.020))*0.80*nos[..., None]
+    alrim = _line(xx, zz, [(0.012, 1.6345), (0.019, 1.6365), (0.023, 1.6420)], 0.0013)
+    col *= (1 - 0.35*alrim)[..., None]
+    bshade = np.clip(_blob(xx, zz, 0.038, 1.6935, 0.022, 0.0055) + 0.6*_blob(xx, zz, 0.020, 1.690, 0.007, 0.008), 0, 1)
+    col = col*(1-0.38*bshade[..., None]) + np.array((0.24, 0.10, 0.07))*0.38*bshade[..., None]
 
     # ---- freckles: dense on nose bridge and cheek apples, sparse elsewhere; individually sized
     rng = np.random.default_rng(216); fr = np.zeros((n, n)); K = int(4*n/512); yy, kx = np.mgrid[-K:K+1, -K:K+1]
@@ -177,6 +183,13 @@ def face_maps(n=1024):
                 + 0.12*_blob(xx, zz, 0.075, 1.635, 0.012, 0.025)
                 + 0.22*_blob(xx, zz, 0.088, 1.672, 0.006, 0.030))
     col *= ao[..., None]**1.2
+    # under-beard: darker warm-brown skin along the jaw and under the chin so the beard hairline melts in (profile)
+    jaw = np.clip(_line(xx, zz, [(0.0, 1.556), (0.040, 1.566), (0.068, 1.592), (0.080, 1.625)], 0.012)
+                  + 0.8*_blob(xx, zz, 0.0, 1.552, 0.05, 0.012, False), 0, 1)*keep
+    col = col*(1-jaw[..., None]*0.55) + np.array((0.22, 0.10, 0.06))*jaw[..., None]*0.55
+    # neck seam: the bottom rows of the face plane fade to the flat body base tone (no visible paint edge)
+    fade = np.clip((zz - 1.540)/0.022, 0, 1)[..., None]
+    col = col*fade + BASE*(1-fade)
 
     # ---- height (normal map): wrinkles + sculpted pores + soft skin undulation
     h = acc['h']*keep*0.6 + pore*0.30 + pore2*0.18 + mot*0.25 + 0.4*apple

@@ -28,11 +28,11 @@ def _eye_d(p, e):
     return math.sqrt((p.x - e[0]) ** 2 + ((p.z - e[2]) * 1.35) ** 2)
 
 
-def _mask(p):
+def _mask(p, lo=1.15, hi=2.3):
     """1 where the face may move; 0 on the lips, eye apertures and the back of the head."""
     mx, mz, mc = MOUTH
     r = (p.x / mx) ** 2 + ((p.z - mc) / mz) ** 2
-    m = _ss(1.15, 2.3, r)
+    m = _ss(lo, hi, r)
     for e in EYES:
         m *= _ss(0.017, 0.026, _eye_d(p, e))
     m *= _ss(-0.040, -0.075, p.y)        # front of the face only
@@ -53,7 +53,6 @@ def sculpt(mesh, strength=STRENGTH):
     vs = mesh.vertices
     tip = _nose_tip(vs)
     tx, ty, tz = tip
-    bulb = V((0, ty + 0.017, tz - 0.001))   # bulb centre behind the tip: radial inflate -> round potato nose
     n = 0
     moved = []
     for v in vs:
@@ -61,34 +60,10 @@ def sculpt(mesh, strength=STRENGTH):
         m = _mask(p)
         if m <= 1e-4: continue
         d = V((0, 0, 0))
-        # 1. broad, rounded, projecting bulb (much larger radius than before) + upturn (tip lifted, columella shown)
-        w = _g(p, (0, ty + 0.008, tz - 0.001), (0.024, 0.024, 0.020))
-        d += (p - bulb) * 0.62 * w
-        # SECOND PASS: no blade tip. Broad (x-wide) forward fill instead of a narrow spike, then the whole bulb
-        # mass filled ~5 mm downward into a fleshy ball; round off the leading edge so the tip reads as a sphere.
-        d += V((0, -0.0030, 0.0008)) * _g(p, (0, ty, tz - 0.002), (0.022, 0.024, 0.016))   # soft projection
-        fill = _g(p, (0, ty + 0.010, tz - 0.004), (0.022, 0.026, 0.016))
-        d += V((0, -0.0016, -0.0050)) * fill                                                # bulb drops 5 mm
-        d.x += p.x * 0.45 * _g(p, (0, ty + 0.008, tz - 0.006), (0.018, 0.02, 0.012))       # wider lower bulb
-        d.y += 0.0030 * _g(p, (0, ty - 0.002, tz + 0.001), (0.0045, 0.006, 0.006))          # blunt the fin edge
-        d.z += 0.0008 * _g(p, (0, ty + 0.004, tz - 0.012), (0.008, 0.02, 0.006))           # columella
-        # broad fleshy bridge (no blade): widen and round the dorsum, soft hump above the bulb
-        w = _g(p, (0, ty + 0.014, tz + 0.022), (0.013, 0.03, 0.026))
-        d.x += p.x * 0.70 * w
-        d.y -= 0.0022 * _g(p, (0, ty + 0.010, tz + 0.020), (0.008, 0.03, 0.020))
-        # 2. alar wings: round lobes pushed out/forward, crisp crease groove behind each wing
-        for k in (-1, 1):
-            w = _g(p, (k * 0.017, ty + 0.014, tz - 0.006), (0.010, 0.017, 0.009))
-            d += V((k * 0.0120, -0.0050, 0.0012)) * w
-            w = _g(p, (k * 0.029, ty + 0.022, tz - 0.004), (0.004, 0.02, 0.011))
-            d += V((0, 0.0032, 0)) * w
-            # nostril underside tucked back so the openings shade
-            w = _g(p, (k * 0.010, ty + 0.010, tz - 0.012), (0.006, 0.012, 0.004))
-            d += V((0, 0.0020, 0.0010)) * w
         # 3. cheeks: high round apples (push forward/up), stocky mass under, nasolabial fold ridge
         for k in (-1, 1):
             w = _g(p, (k * 0.049, -0.095, 1.654), (0.022, 0.04, 0.017))
-            d += V((k * 0.0035, -0.0115, 0.0028)) * w
+            d += V((k * 0.0045, -0.0135, 0.0032)) * w
             w = _g(p, (k * 0.060, -0.08, 1.628), (0.026, 0.05, 0.022))
             d += V((k * 0.0045, -0.0035, 0)) * w
             # nasolabial fold: bulge on the cheek side, groove on the lip side (laugh line reads in shading)
@@ -119,10 +94,42 @@ def sculpt(mesh, strength=STRENGTH):
         d.y += 0.0016 * _g(p, (0, -0.10, 1.576), (0.0035, 0.05, 0.0040))
         d.y += 0.0014 * _g(p, (0, -0.10, 1.589), (0.015, 0.05, 0.003))
         moved.append((v, d * (m * strength)))
+    # NOSE (third pass): the earlier additive passes flattened the MakeHuman nose into a 78 mm fin. They are gone;
+    # this single pass keeps the base nose's real anatomy and adds only fleshy volume. The bulb is a radial
+    # inflate, the wings are separate lobes behind supra-alar grooves, nostrils are carved up and back, and the
+    # alar corners lift ~8 mm. Width stays near 0.054 (measured in the head probe). Topology is unchanged.
+    for v, d in moved: v.co += d
+    nose = []
+    for v in vs:
+        p = v.co.copy()
+        if abs(p.x) > 0.050 or not (1.612 < p.z < 1.700) or p.y > ty + 0.050: continue
+        nm = _mask(p, 1.02, 1.45)
+        if nm <= 1e-4: continue
+        d = V((0, 0, 0))
+        # round, fleshy, stocky bulb: radial inflate about a centre behind the tip, slight forward-down heft
+        c = V((0, ty + 0.011, tz - 0.002))
+        d += (p - c) * 0.42 * _g(p, (0, ty + 0.004, tz - 0.001), (0.013, 0.013, 0.012))
+        d += V((0, -0.0012, -0.0006)) * _g(p, (0, ty + 0.002, tz - 0.002), (0.009, 0.009, 0.008))
+        # soft rounded dorsum, slightly broader, no ridge
+        d.x += p.x * 0.22 * _g(p, (0, ty + 0.016, tz + 0.016), (0.010, 0.03, 0.015))
+        d.y -= 0.0008 * _g(p, (0, ty + 0.012, tz + 0.014), (0.007, 0.03, 0.010))
+        for k in (-1, 1):
+            # raise alar corners and sides ~8 mm (no change on the centre line)
+            d.z += 0.0080 * _g(p, (k * 0.019, ty + 0.022, tz - 0.007), (0.009, 0.03, 0.011))
+            # alar wing: a rounded lobe out and forward
+            d += V((k * 0.0042, -0.0030, 0.0006)) * _g(p, (k * 0.0155, ty + 0.016, tz - 0.003), (0.0055, 0.009, 0.0060))
+            # supra-alar groove between bulb and wing; alar-facial crease between wing and cheek
+            d.y += 0.0014 * _g(p, (k * 0.0105, ty + 0.009, tz + 0.003), (0.0020, 0.008, 0.0050))
+            d.y += 0.0024 * _g(p, (k * 0.0225, ty + 0.024, tz - 0.001), (0.0024, 0.012, 0.0090))
+            # nostrils: carve up and back into the underside, facing down and forward
+            d += V((0, 0.0032, 0.0042)) * _g(p, (k * 0.0085, ty + 0.011, tz - 0.009), (0.0034, 0.0055, 0.0026))
+        if d.length > 1e-6: nose.append((v, d * (nm * strength)))
+    for v, d in nose: v.co += d
+    moved += nose
     for v, d in moved:
-        v.co += d
         if d.length > 1e-5: n += 1
     mesh.update()
+    print('FACE_SCULPT nose verts', len(nose))
     print('FACE_SCULPT nose_tip', tuple(round(c, 4) for c in tip), 'verts', n,
           'max_mm', round(max((d.length for _, d in moved), default=0) * 1000, 2))
     return tip

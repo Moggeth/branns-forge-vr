@@ -188,10 +188,12 @@ M = {
  'sclera': mat('Sclera', (.34,.285,.235), 0.34), 'iris': mat('IrisTealBlue', (.022,.060,.115), 0.26),
  'iris_inner': mat('IrisInnerTeal', (.085,.090,.075),.28),
  'limbus': mat('IrisLimbus', (.006,.010,.018), 0.32),
- 'glint': mat('CornealReflection', (0.62,0.62,0.58), 0.10, emit=(0.75,0.73,0.66)),
+ 'glint': mat('CornealReflection', (0.80,0.79,0.74), 0.10, emit=(1.10,1.06,0.96)),   # HERO: brighter live catchlight
+ 'sclera_shade': mat('ScleraLidShadow', (.150,.105,.082), 0.40),   # HERO: lid/lash shadow across the top sclera
+ 'lash': mat('LashLine', (.045,.022,.012), 0.62),                   # HERO: warm dark-brown upper lash edge
  'iris_streak': mat('IrisStreak', (.060,.125,.190), 0.26),
  'pupil': mat('Pupil', (0.002,0.002,0.002), 0.20), 'mouth': mat('MouthInterior', (0.040,0.010,0.009), 0.8),
- 'teeth': mat('Teeth', (0.56,0.50,0.41), 0.34), 'lips': mat('Lips', (.33,.130,.085), 0.55),   # muted burnt red
+ 'teeth': mat('Teeth', (0.56,0.50,0.41), 0.34), 'lips': mat('Lips', (.255,.105,.070), 0.52),   # HERO: warm brick-brown, no pink O
  'tongue': mat('Tongue', (0.46,0.12,0.11), 0.45),
  'button': tmat('HornButton', TX.leather(128, (0.20,0.14,0.09), 111), nstr=0.6), 'gem': mat('PresenceGem', (0.25,0.75,0.85), 0.2, 0.0, (0.1,0.4,0.5)),
 }
@@ -549,6 +551,7 @@ for s in 'LR':
         d = (f.calc_center_median() - c).normalized(); fw = -d.y
         # LIKENESS: smaller pupil, wide teal inner collarette, blue iris body, soft dark limbal ring
         f.material_index = 2 if fw > .978 else (5 if fw > .958 else (1 if fw > .870 else (3 if fw > .840 else 0)))
+        if f.material_index == 0 and (d.z > 0.30 or abs(d.x) > 0.80): f.material_index = 7   # HERO: top/corner shade
         if f.material_index == 1:   # SECOND PASS: radial pigment spokes (alternating longitudes) in the iris body
             ang = math.atan2(d.z, d.x); sp = int((ang + math.pi)/(2*math.pi)*48)
             if sp % 3 == 0 or (sp % 7 == 2 and fw > .91): f.material_index = 6
@@ -558,7 +561,7 @@ for s in 'LR':
     # A tiny elliptical corneal highlight rotates with each eye and stays
     # below the closed lid. It reads even in the diffuse light of the smithy.
     # LIKENESS: crisp primary catchlight upper-left plus a small secondary fill sparkle lower-right.
-    for nrm, sx, sz in (((-0.22,-1,0.19), .00085, .00070), ((0.14,-1,-0.11), .00035, .00028)):
+    for nrm, sx, sz in (((-0.22,-1,0.17), .00125, .00105), ((0.14,-1,-0.11), .00040, .00032)):   # HERO: larger catchlight
         normal=V(nrm).normalized()
         centre=c+normal*(ER*1.008)
         glint=bmesh.ops.create_uvsphere(eb,u_segments=12,v_segments=6,radius=1.0)['verts']
@@ -567,14 +570,14 @@ for s in 'LR':
             for f in v.link_faces:f.material_index=4
 em = bpy.data.meshes.new('Eyes'); eb.to_mesh(em); eb.free()
 eyes = bpy.data.objects.new('BrannEyes', em); COL.objects.link(eyes); em.shade_smooth()
-add_mats(eyes, ['sclera','iris','pupil','limbus','glint','iris_inner','iris_streak'])
+add_mats(eyes, ['sclera','iris','pupil','limbus','glint','iris_inner','iris_streak','sclera_shade'])
 skin_obj(eyes, lambda p: [(1, 'EyeL' if p.x > 0 else 'EyeR')])
 
 # ---------------------------------------------------------------- FACE RIG mesh: lids, lips, mouth interior, teeth, brows
 fb = bmesh.new(); PART = {}
 def sph(c, R, a, e):  # forward is -Y
     return V(c) + R*V((math.sin(a)*math.cos(e), -math.cos(a)*math.cos(e), math.sin(e)))
-LID_OPEN, LID_CLOSED, LID_TOP = math.radians(27), math.radians(-48), math.radians(95)   # LIKENESS: weightier lid, less stare
+LID_OPEN, LID_CLOSED, LID_TOP = math.radians(24), math.radians(-48), math.radians(95)   # HERO: lid rests on the iris top, no stare
 lid_info = {}
 # PORTRAIT: heavy hooded upper lids (outer corner droop, R lid slightly lower), rolled lid margin,
 # and a raised, thick lower lid that the smile apples push up at the outer corner.
@@ -587,17 +590,19 @@ for s in 'LR':
     for i in range(na+1):
         a = math.radians(-85 + 170*i/na); row = []
         for j in range(ne+1):
-            t = j/ne; e = lid_open(s, a) + (LID_TOP-lid_open(s, a))*t
+            t = 0.0 if j == 0 else 0.055 + 0.945*(j-1)/(ne-1)   # HERO: thin first row = lash edge band
+            e = lid_open(s, a) + (LID_TOP-lid_open(s, a))*t
             v = fb.verts.new(sph(c, lid_r(R, t), a, e)); row.append(v)
             lid_info[v] = (s, c, lid_r(R, t), a, t)
         grid.append(row)
     for i in range(na):
         for j in range(ne):
             f = fb.faces.new((grid[i][j], grid[i+1][j], grid[i+1][j+1], grid[i][j+1])); f.material_index = 0
+            if j == 0 and 2 <= i <= na-3: f.material_index = 7   # HERO: lash line, faded off at both corners
     lo = []
     for i in range(na+1):   # lower lid: rolled rim + cheek-side band (static), outer corner lifted (smile)
         a = math.radians(-82+164*i/na); outer = math.sin(a)*(1 if s == 'L' else -1)
-        top = math.radians(-27 + 7*max(0.0, outer)**1.5)
+        top = math.radians(-24 + 9*max(0.0, outer)**1.5)   # HERO: smiling lower lid lifted at the outer corner
         lo.append([fb.verts.new(sph(c, R*k2, a, top+math.radians(de))) for k2, de in ((0.94, 0), (1.04, -6), (1.10, -22))])
     for i in range(na):
         for j in range(2):   # LIKENESS: inner rolled strip is the moist pink waterline (lips material)
@@ -732,7 +737,7 @@ lid_i = {idx[v]: d for v, d in lid_info.items()}; role_i = {idx[v]: r for v, r i
 brow_i = {idx[v]: d for v, d in brow.items()}
 fb.to_mesh(fme); fb.free()
 face = bpy.data.objects.new('BrannFace', fme); COL.objects.link(face); fme.shade_smooth()
-add_mats(face, ['faceskin','lips','mouth','teeth','brow','tongue','hair'])
+add_mats(face, ['faceskin','lips','mouth','teeth','brow','tongue','hair','lash'])
 lock_uv = {i: face.data.uv_layers.active.data[i].uv.copy() for poly in face.data.polygons if poly.material_index in (4,6) for i in poly.loop_indices}
 cyl_uv(face)
 portrait_uv(face)
@@ -871,6 +876,8 @@ for v in hand_left.data.vertices:
     ww = wrist_w(v.co, W_L, dL); wf = fingw_L[v.index]*ww
     for nm, w in (('ForearmL', 1-ww), ('HandL', ww-wf), ('FingersL', wf)):
         if w > 0.001: _vgs[nm].add([v.index], w, 'REPLACE')
+import hand_paint   # unify scanned hand skin with forearm Skin + hand-painted smith detail (same material name)
+hand_paint.paint(hands_material, hand_left, W_L, dL, n_L, OUT)
 hand_left.select_set(True)
 body.select_set(True); bpy.context.view_layer.objects.active = body; bpy.ops.object.join()
 from wrist_seam import join_wrists

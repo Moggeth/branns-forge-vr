@@ -45,9 +45,9 @@ def lock(bm, pts, nrm, wid, thk, ridges=3, ridge=0.35, M=10, on_vert=None, mat=0
         n = (nrm[i] - tg*nrm[i].dot(tg)).normalized(); s = n.cross(tg).normalized(); ring = []
         sc = 1.0
         if soft:
-            r = min(1.0, (i/(len(pts)-1))/soft); sc = 0.18 + 0.82*(r*r*(3 - 2*r))
+            r = min(1.0, (i/(len(pts)-1))/soft); sc = 0.03 + 0.97*(r*r*(3 - 2*r))
         for j in range(M):
-            a = 2*math.pi*j/M; u = math.cos(a)*(0.45 + 0.55*sc if soft else 1.0); up = math.sin(a)
+            a = 2*math.pi*j/M; u = math.cos(a)*(0.12 + 0.88*sc if soft else 1.0); up = math.sin(a)
             h = thk[i]*up*sc
             if up > 0: h *= 1 + ridge*math.cos(u*math.pi*ridges)          # ridged outer face
             else: h *= 0.45                                                # flattened under-side
@@ -60,7 +60,7 @@ def lock(bm, pts, nrm, wid, thk, ridges=3, ridge=0.35, M=10, on_vert=None, mat=0
         for j in range(M):
             a, b = rings[i][j], rings[i][(j+1) % M]; c, d = rings[i+1][(j+1) % M], rings[i+1][j]
             f = bm.faces.new((a[0], b[0], c[0], d[0])); fs.append((f, (a[1], (a[1][0] + 1.0/M, a[1][1]), (c[1][0] if (j+1) % M else 1.0, c[1][1]), d[1])))
-    tip = bm.verts.new(pts[-1] + (pts[-1]-pts[-2]).normalized()*wid[-1]*1.5)
+    tip = bm.verts.new(pts[-1] + (pts[-1]-pts[-2]).normalized()*wid[-1]*0.55)
     if on_vert: on_vert(tip, 1.0)
     for j in range(M):
         a, b = rings[-1][j], rings[-1][(j+1) % M]
@@ -319,7 +319,7 @@ def beard_bm(bm, rng, bands):
             cnt = 17 if layer == 0 else 13
             for i in range(cnt):
                 u = k*(0.04 + 0.95*(i + 0.5*layer)/cnt)
-                lo = rng.uniform(0.0, 0.06) + 0.08*layer; hi = rng.uniform(0.84, 1.0)
+                lo = rng.uniform(0.0, 0.03) + 0.02*layer; hi = rng.uniform(0.84, 1.0)
                 phase = rng.uniform(0, math.tau); n = 15
                 pts, normals, widths, depths = [], [], [], []
                 for step in range(n):
@@ -333,7 +333,7 @@ def beard_bm(bm, rng, bands):
                     pts.append(p + nn*lift); normals.append(nn)
                     widths.append(0.0014 + (0.0098 - 0.0012*layer)*full)
                     depths.append(0.0012 + 0.0058*full)
-                lock(bm, pts, normals, widths, depths, M=10, ridges=3, ridge=0.42, v0=phase)
+                lock(bm, pts, normals, widths, depths, M=10, ridges=3, ridge=0.30, v0=phase, soft=0.14)
         # 2) lush sideburn bridge: soft locks from the temple-cheek down over the jaw, overlapping the scalp
         #    sideburns above and the beard mass below so the two read as one continuous growth.
         for j in range(5):
@@ -404,11 +404,14 @@ def beard_bm(bm, rng, bands):
             pts.append(push_out(q + nn*0.002, nn, 0.005 + 0.014*math.sin(math.pi*t))); nrm.append(nn)
         lock(bm, pts, nrm, taper(n, 0.013, 0.003), [0.0052*(1 - 0.65*j/(n-1)) for j in range(n)], ridges=3)
     beard_edges(bm, rng)
+    beard_blanket(bm)
 
 def _grow(bm, pts, nrm, w, th, n, M=6, soft=0.35, v0=0.0, ridges=2):
     """Fine feather stroke: hair-thin at the skin, swelling a little, whisper tip."""
-    wid = [w*(0.35 + 0.65*math.sin(math.pi*min(1.0, 0.15 + 0.85*i/(n-1)))**0.7) for i in range(n)]
+    wid = [w*(0.10 + 0.90*math.sin(math.pi*min(1.0, 0.06 + 0.94*i/(n-1)))**0.7) for i in range(n)]
     thk = [th*(1 - 0.6*i/(n-1)) for i in range(n)]
+    # bury the root: first point sinks ~1mm under the skin along -n so no stub edge shows
+    pts = [pts[0] - nrm[0]*0.0012] + list(pts[1:])
     lock(bm, pts, nrm, wid, thk, ridges=ridges, ridge=0.45, M=M, v0=v0, soft=soft)
 
 def beard_edges(bm, rng):
@@ -418,8 +421,8 @@ def beard_edges(bm, rng):
     U = lambda a, b: float(rng.uniform(a, b)); MZ = G['MZ']
     for k in (1, -1):
         # a) cheek/jaw growth line: two staggered rows of strokes running down into the beard
-        for row in range(2):
-            cnt = 30 if row == 0 else 22
+        for row in range(0):
+            cnt = 0
             for i in range(cnt):
                 u = k*min(1.0, 0.10 + 0.90*(i + 0.5*row + U(-0.3, 0.3))/cnt); a = abs(u)
                 rx = 0.086*u; rz = 1.593 + 0.068*a**1.6 + U(0.0, 0.007) + 0.004*row*(1 - row)
@@ -433,12 +436,12 @@ def beard_edges(bm, rng):
                     pts.append(push_out(q, nn, 0.0005 + 0.0035*f**0.8)); nrm.append(nn)
                 _grow(bm, pts, nrm, U(0.0020, 0.0032), U(0.0011, 0.0017), n, v0=U(0, 3))
         # b) sideburn feathering: fine strokes on the temple-cheek blending scalp sideburn into beard
-        for i in range(16):
-            az0 = k*(70 + U(0, 13)); el0 = 32 - 30*i/15 + U(-2, 2); ln = U(10, 18); n = 8; pts, nrm = [], []
+        for i in range(12):
+            az0 = k*(68 + U(0, 16)); el0 = 34 - 34*(i + U(-0.6, 0.6))/23; ln = U(12, 22); n = 8; pts, nrm = [], []
             for j in range(n):
-                f = j/(n-1); p, nn = scalp(az0 - k*3*f, el0 - ln*f)
-                pts.append(p + nn*(0.0006 + 0.0040*f**0.8)); nrm.append(nn)
-            _grow(bm, pts, nrm, U(0.0022, 0.0034), 0.0013, n, v0=U(0, 3))
+                f = j/(n-1); p, nn = scalp(az0 - k*(2 + U(0, 3))*f, el0 - ln*f)
+                pts.append(p + nn*(0.0004 + 0.0052*f**0.8)); nrm.append(nn)
+            _grow(bm, pts, nrm, U(0.0026, 0.0040), U(0.0013, 0.0019), n, soft=0.45, v0=U(0, 3))
         # c) mouth-corner ground: thick soft locks from beside the corner sweeping down/out into the beard
         #    (roots at |x| >= 0.044 so the 0.035 grin half width stays clear)
         for i in range(9):
@@ -450,20 +453,65 @@ def beard_edges(bm, rng):
                 pts.append(push_out(bez(p0, mid, p1, f), nn, 0.0008 + 0.0055*math.sin(math.pi*min(1, f*1.2))**0.8)); nrm.append(nn)
             _grow(bm, pts, nrm, U(0.0042, 0.0058), U(0.0026, 0.0034), n, M=8, soft=0.25, v0=U(0, 3), ridges=3)
         # d) light flyaways lifting off the cheek fans
-        for i in range(5):
-            u0 = k*U(0.45, 0.92); t0 = U(0.15, 0.45); n = 9; pts, nrm = [], []; ph = U(0, 6.28)
+        for i in range(4):
+            u0 = k*U(0.40, 0.98); t0 = U(0.12, 0.55); n = 9; pts, nrm = [], []; ph = U(0, 6.28)
+            sw = U(0.04, 0.10); ln = U(0.18, 0.30)
             for j in range(n):
-                f = j/(n-1); p, nn = beard_surface(u0 + k*0.06*f, min(0.7, t0 + 0.22*f))
-                pts.append(p + nn*(0.004 + 0.010*f*f) + V((0.002*math.sin(ph + 5*f), 0, 0))); nrm.append(nn)
-            _grow(bm, pts, nrm, 0.0009, 0.0006, n, M=5, soft=0.2, v0=U(0, 3))
+                f = j/(n-1); p, nn = beard_surface(u0 + k*sw*f, min(0.8, t0 + ln*f))
+                pts.append(p + nn*(0.003 + 0.012*f*f) + V((0.0025*math.sin(ph + 5*f), 0, 0))); nrm.append(nn)
+            _grow(bm, pts, nrm, U(0.0008, 0.0013), 0.0006, n, M=5, soft=0.2, v0=U(0, 3))
+    # f) chin/side bulk wisps: soft curled strokes riding just outside the fan exterior (light-catching edge)
+    for i in range(8):
+        u0 = U(-0.95, 0.95); t0 = U(0.35, 0.75); n = 9; pts, nrm = [], []; ph = U(0, 6.28); s = 1 if u0 >= 0 else -1
+        for j in range(n):
+            f = j/(n-1); p, nn = beard_surface(u0 + s*0.05*f, min(0.95, t0 + 0.20*f))
+            pts.append(p + nn*(0.002 + 0.006*math.sin(math.pi*f)) + V((0.002*math.sin(ph + 4*f), 0, 0))); nrm.append(nn)
+        _grow(bm, pts, nrm, U(0.0012, 0.0020), U(0.0008, 0.0012), n, M=5, soft=0.25, v0=U(0, 3))
+    # g) crown flyaways: fine wisps lifting off the swept top, catching rim light
+    for i in range(14):
+        az0 = U(-60, 60); el0 = U(55, 80); n = 9; pts, nrm = [], []; ph = U(0, 6.28); sw = U(18, 34)
+        for j in range(n):
+            f = j/(n-1); az = az0 + sw*f*(1 if az0 >= -8 else -1); el = el0 - 6*f
+            try: h = float(bulk_h(az, el))
+            except Exception: h = 0.02
+            p, nn = scalp(az, el)
+            pts.append(p + nn*(h + 0.002 + 0.007*f*f + 0.0015*math.sin(ph + 6*f))); nrm.append(nn)
+        _grow(bm, pts, nrm, U(0.0007, 0.0012), 0.0005, n, M=5, soft=0.2, v0=U(0, 3))
     # e) ragged lower-lip fringe: little curls from just under the lower lip (<= ~6mm skin gap) into the chin
-    for i in range(13):
+    for i in range(0):
         x = -0.028 + 0.056*i/12 + U(-0.002, 0.002); z0 = MZ - 0.0125 - U(0.0, 0.0025)
         n = 9; pts, nrm = [], []; ph = U(0, 6.28); cl = U(0.002, 0.004)*(1 if x >= 0 else -1)
         for j in range(n):
             f = j/(n-1); z = z0 - (z0 - 1.586)*f; xx = x*(1 + 0.25*f) + cl*math.sin(math.pi*f*1.3 + ph*0.2)*f
             p, nn = facept(xx, z); pts.append(p + nn*(0.0007 + 0.0045*f**0.9 + 0.002*max(0.0, f - 0.7)/0.3)); nrm.append(nn)
         _grow(bm, pts, nrm, U(0.0026, 0.0036), U(0.0015, 0.0020), n, M=6, soft=0.3, v0=U(0, 3))
+
+def beard_blanket(bm, NU=44, NS=9):
+    """Smooth curved underlayer: one continuous sheet from the lower-lip / cheek growth line down over the
+    roots of all the larger locks, so the beard blends up to the lip and cheeks with no stroke seams.
+    Top edge is buried in the skin; grin corridor (|x|<0.046) held below MZ-0.012."""
+    MZ = G['MZ']; uv = bm.loops.layers.uv.verify(); rows = []
+    for j in range(NS):
+        s = j/(NS-1); row = []
+        for i in range(NU+1):
+            u = -1 + 2*i/NU; a = abs(u)
+            root_z = 1.593 + 0.068*a**1.6
+            b = min(1.0, a/0.50); b = b*b*(3 - 2*b)
+            x = 0.086*u*(0.92 + 0.08*b)
+            zt = (MZ - 0.013)*(1 - b) + (root_z + 0.009)*b
+            if abs(x) < 0.046: zt = min(zt, MZ - 0.012)
+            elif abs(x) < 0.056: zt = min(zt, MZ - 0.012 + 1.6*(abs(x) - 0.046))
+            pt, nt = facept(x, zt); pb, nb = beard_surface(u*0.98, 0.34)
+            nn = nt.lerp(nb, s).normalized()
+            q = pt.lerp(pb, s*s*(3 - 2*s)) - nt*0.0008*(1 - s)
+            h = 0.0001 + 0.0062*s**0.75 + 0.0012*math.sin(math.pi*s)*(0.5 + 0.5*math.cos(23*u))
+            row.append(bm.verts.new(push_out(q, nn, h) if s > 0 else q))
+        rows.append(row)
+    for j in range(NS-1):
+        for i in range(NU):
+            f = bm.faces.new((rows[j+1][i], rows[j+1][i+1], rows[j][i+1], rows[j][i])); f.smooth = True
+            for l, (a_, b_) in zip(f.loops, ((i, j+1), (i+1, j+1), (i+1, j), (i, j))):
+                l[uv].uv = (a_*0.35, b_*0.22)
 
 def beard_surface(u,t):
     """Exterior of the paired, full chin fans before the braids are tied: a deep, rounded chin bowl."""
@@ -481,7 +529,7 @@ def beard_surface(u,t):
 def undercoat(bm):
     """Continuous hair mass beneath the combed locks, close to the skin at the hairline."""
     uv = bm.loops.layers.uv.verify()
-    def surface(rows, closed):
+    def surface(rows, closed, us=1.0, vs=1.0):
         count=len(rows[0])
         for j in range(len(rows)-1):
             for i in range(count if closed else count-1):
@@ -490,7 +538,7 @@ def undercoat(bm):
                 f.smooth=True
                 for loop,co in zip(f.loops,((i/count,j/len(rows)),((i+1)/count,j/len(rows)),
                     ((i+1)/count,(j+1)/len(rows)),(i/count,(j+1)/len(rows)))):
-                    loop[uv].uv=co
+                    loop[uv].uv=(co[0]*us,co[1]*vs)
     rows=[]
     for j in range(16):
         t=j/15;row=[]
@@ -503,7 +551,7 @@ def undercoat(bm):
             h=0.0007+0.004*min(1,t*12)+0.0025*wave*math.sin(math.pi*t)
             row.append(bm.verts.new(p+n*h))
         rows.append(row)
-    surface(rows,True)
+    surface(rows,True,10.0,2.5)
     bm.faces.new(rows[-1])
     # The beard grows out of the cheek and chin as one deep mass. The underside now runs well back under
     # the jaw on the flanks, so after performance.fit's forward push the profile reads as a thick
@@ -523,8 +571,8 @@ def undercoat(bm):
             inner.append(bm.verts.new(q))
         rows.append(outer)
         underside.append(inner)
-    surface(rows[::-1],False)
-    surface(underside,False)
+    surface(rows[::-1],False,7.0,2.0)
+    surface(underside,False,7.0,2.0)
     for outer,inner in ((rows[-1],underside[-1]),(underside[0],rows[0]),
                         ([r[0] for r in rows],[r[0] for r in underside]),
                         ([r[-1] for r in underside],[r[-1] for r in rows])):
@@ -550,8 +598,8 @@ def _cr(P, t):
 
 # Bushy copper moustache spine (x, dz above MZ): from under the nose, sweeping diagonally down and out
 # over the mouth corners, then lifting into a soft upturned curl.
-MU_SPINE = [(0.001, 0.0250), (0.014, 0.0235), (0.028, 0.0195), (0.042, 0.0150), (0.054, 0.0118),
-            (0.064, 0.0122), (0.072, 0.0160), (0.077, 0.0215)]
+MU_SPINE = [(0.001, 0.0205), (0.013, 0.0198), (0.027, 0.0170), (0.041, 0.0132), (0.055, 0.0104),
+            (0.067, 0.0106), (0.078, 0.0138), (0.087, 0.0190), (0.092, 0.0250), (0.090, 0.0300)]
 
 def moustache(fb, ROLE, mat):
     made = []
@@ -561,18 +609,20 @@ def moustache(fb, ROLE, mat):
     def place(k, t, fan, depth):
         c = _cr([V((k*x, 0, MZ + z)) for x, z in MU_SPINE], t)
         full = math.sin(math.pi*min(1.0, t*1.02 + 0.02))**0.5
-        vol = math.exp(-((t - 0.32)/0.30)**2)                           # thick volume in the centre sweep
+        vol = math.exp(-((t - 0.30)/0.32)**2)                           # thick volume in the centre sweep
         x = c.x; z = c.z + fan*(0.0034 + 0.00545*vol)*full
-        y = G['SK'](max(-0.06, min(0.06, x)), min(z, MZ + 0.03))
-        nn = V((0.62*k*t, -1, 0.15)).normalized()
-        out = 0.0045 + 0.0075*full + 0.0045*vol*(1 - 0.5*abs(fan)) + depth + 0.016*t*t
+        # Depth from the UPPER-LIP skin band (z <= MZ+0.012), never the nose tip: the stache nestles under
+        # the nose and wraps the muzzle instead of riding forward on top of it.
+        y = G['SK'](max(-0.066, min(0.066, x)), min(z, MZ + 0.011))
+        nn = V((0.70*k*t, -1, 0.05)).normalized()
+        out = 0.0022 + 0.0050*full + 0.0040*vol*(1 - 0.5*abs(fan)) + depth + 0.004*t*t
         return x, y, z, nn, out, full, vol
     for k in (1, -1):
         # 13 overlapping sub-locks per side fanned top->bottom and stacked in depth: a full, bushy mass
         # rather than one tube. Bottom edge held >= MZ+0.009+w inside |x|<0.047 (grin half width 0.035).
         for layer in range(13):
             fan = -1.0 + 2.0*layer/12 + U(-0.06, 0.06); depth = 0.0016*(layer % 3)
-            t_end = U(0.80, 1.0) if abs(fan) > 0.4 else U(0.92, 1.0); t0 = U(0.0, 0.05)
+            t_end = U(0.86, 1.0) if abs(fan) > 0.4 else U(0.94, 1.0); t0 = U(0.0, 0.05)
             n = 22; pts, norms, widths, thickness = [], [], [], []
             for j in range(n):
                 t = t0 + (t_end - t0)*j/(n-1)
@@ -582,7 +632,7 @@ def moustache(fb, ROLE, mat):
                 if abs(x) < 0.047: z = max(z, MZ + 0.009 + w)              # grin clearance
                 pts.append(V((x, y, z)) + nn*out); norms.append(nn)
                 widths.append(w); thickness.append(0.0010 + (0.0040 + 0.0026*vol)*full)
-            lock(fb, pts, norms, widths, thickness, ridges=3, ridge=0.42, M=8, on_vert=rec, mat=mat, v0=layer*0.29)
+            lock(fb, pts, norms, widths, thickness, ridges=2, ridge=0.22, M=8, on_vert=rec, mat=mat, v0=layer*0.29)
         # tiny wisps curling off the body and the upturned end
         for w_i in range(4):
             t0 = 0.35 + 0.17*w_i + U(-0.04, 0.04); fan = U(-0.8, 0.8); n = 9; pts, norms = [], []
@@ -755,9 +805,9 @@ def _strand_map(n, seed):
     warp = (_smooth_noise(rng, n, 4, 3) - 0.5)*0.09 + (_smooth_noise(rng, n, 11, 8) - 0.5)*0.022
     wave = 0.010*np.sin(2*np.pi*(vv*3.0 + _smooth_noise(rng, n, 6, 2)*1.5))   # gentle S-wave along the lock
     U0 = (uu + warp + wave) % 1.0
-    clump = 0.5 - 0.5*np.cos(2*np.pi*7*U0)
+    clump = 0.5 - 0.5*np.cos(2*np.pi*3*U0)
     h = 0.30*clump**0.8; tone = np.zeros((n, n)); cov = np.zeros((n, n))
-    for Nf, amp, wob in ((150, 0.36, 0.006), (330, 0.26, 0.010), (610, 0.16, 0.014)):
+    for Nf, amp, wob in ((22, 0.36, 0.006), (46, 0.26, 0.010), (90, 0.16, 0.014)):
         Uf = (U0 + wob*np.sin(2*np.pi*(vv*rng.uniform(4, 9) + rng.random()))) % 1.0
         fx = Uf*Nf; fid = np.floor(fx).astype(np.int64) % Nf; fr = fx - np.floor(fx)
         prof = np.clip(1 - np.abs(2*fr - 1), 0, 1)**0.55                       # rounded single hair
@@ -770,14 +820,16 @@ def _strand_map(n, seed):
     h = (h - h.min())/(np.ptp(h) + 1e-9)
     tone = np.clip(tone/(cov + 1e-6), 0, 1)                                     # per-hair colour pick
     drift = _smooth_noise(rng, n, 5, 2)
-    deep = np.array((.13, .035, .016)); auburn = np.array((.27, .068, .035))
-    chest = np.array((.36, .150, .065)); copper = np.array((.58, .24, .070)); hi = np.array((.74, .38, .13))
+    deep = np.array((.16, .062, .022)); auburn = np.array((.40, .165, .055))
+    chest = np.array((.50, .245, .085)); copper = np.array((.70, .340, .100)); hi = np.array((.88, .58, .24))
     t3 = tone[..., None]; d3 = drift[..., None]
     body = auburn*(1 - t3) + chest*t3
     body = body*(1 - 0.55*d3*t3) + copper*0.55*d3*t3                            # copper lowlight bands
     col = deep + (body - deep)*(h[..., None]**0.75)
     col += (h[..., None]**5)*(hi - body)*0.55                                   # amber sheen on crowns
-    col *= 0.55 + 0.45*clump[..., None]**0.45                                   # clump crevices
+    gold = (tone > 0.86)[..., None]*h[..., None]                                 # sparse golden strands
+    col += gold*(np.array((.86, .62, .28)) - col)*0.55
+    col *= 0.62 + 0.38*clump[..., None]**0.45                                   # clump crevices
     rough = 0.60 + 0.22*(1 - h) + 0.04*drift
     return np.clip(col, 0, 1), np.clip(rough, 0.45, 0.85), G['TX'].normal_from(h, 4.2)
 
