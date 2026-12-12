@@ -406,10 +406,82 @@ def build_workpiece():
         if x > 0.03:
             k = (x - 0.03) / (X1 - 0.03)
             kv.co = Vector((0.03 + (x - 0.03) * 1.25, y * (1 - 0.12 * k), BOT + (z - BOT) * (1 - 0.22 * k)))
+    # optional morph: Struck (subtle upset around the blow: shoulders spread, rim settles; patch + underside fixed)
+    sk2 = ob.shape_key_add(name='Struck')
+    for v, kv in zip(me.vertices, sk2.data):
+        x, y, z = v.co
+        if abs(x) <= 0.03 and abs(y) <= 0.03 and abs(z - TOP) < 1e-7:
+            continue
+        g = math.exp(-(x / 0.06) ** 2)
+        lift = (z - BOT) / (TOP - BOT)
+        kv.co = Vector((x, y * (1 + 0.05 * g * lift), z - 0.0012 * g * max(lift - 0.6, 0) / 0.4))
     return ob
 
 
 def make_hot_material():
+    """Painterly forge heat: white-gold heart -> orange -> cherry -> dull red, temper-oxide root,
+    glowing fresh hammer facets with dark scale-ridged boundaries, dark flake oxide + normal map."""
+    R = 512
+    v, u = np.mgrid[0:R, 0:R] / R + 0.5 / R
+    x = X0 + v * (X1 - X0)
+    Y = np.zeros_like(u); Z = np.zeros_like(u); NY = np.zeros_like(u); NZ = np.zeros_like(u)
+    for r in range(R):
+        Y[r], Z[r], NY[r], NZ[r] = wp_point(x[r, 0], u[r])
+    dtop, rtop = dish(x, Y, TOP_SEEDS)
+    ds, rs = dish(x, Z, SIDE_SEEDS)
+    top = np.clip(NZ, 0, 1); sidew = np.clip(np.abs(NY), 0, 1)
+    ridge = np.clip(1 - rtop / 0.00035, 0, 1) * (dtop < 0.0009) * top
+    ridge = np.maximum(ridge, np.clip(1 - rs / 0.00035, 0, 1) * (ds < 0.0007) * sidew * 0.8)
+    facet = np.clip(dtop / 0.0012, 0, 1) * top + np.clip(ds / 0.0009, 0, 1) * sidew  # fresh blow marks
+    corner = np.clip(1 - np.maximum(np.abs(NY), np.abs(NZ)) * 1.25 + 0.25, 0, 1) * 1.6
+    nA = tnoise(R, R, 1.0, 51); nB = tnoise(R, R, 0.7, 52); nC = tnoise(R, R, 0.35, 54)
+    flow = tnoise(R, R, 1.3, 55, aniso=(6.0, 1.0))  # drawn-grain streaks along the bar
+    heat = 0.30 + 0.62 * np.exp(-(x / 0.095) ** 2) + 0.16 * np.clip((x - 0.05) / 0.11, 0, 1)
+    heat += 0.08 * (nA - 0.5) + 0.05 * (flow - 0.5) - 0.30 * corner - 0.30 * ridge
+    heat += 0.16 * facet * np.clip(heat, 0, 1)
+    heat -= 0.20 * np.clip(-NZ, 0, 1) + 0.30 * np.clip((-x - 0.07) / 0.09, 0, 1)
+    rr = np.hypot(x, Y)
+    heat = np.maximum(heat, 0.97 * np.exp(-(rr / 0.036) ** 4) * (NZ > 0.5))
+    patch = (rr < 0.028) & (NZ > 0.9)
+    heat = np.clip(heat, 0, 1)
+    # dark oxide: thin flake skin where cooler, on edges/ridges; knocked off on struck facets + patch
+    sk = nB + 0.4 * corner + 0.4 * ridge + 0.35 * np.clip((-x - 0.05) / 0.1, 0, 1) - 0.65 * heat - 0.25 * facet
+    scale = (sk > 0.36) & ~patch
+    flake_edge = scale & ~((sk - 0.04) > 0.36)
+    crack = (np.abs(tnoise(R, R, 1.25, 53) - 0.5) < 0.014) & scale
+    e_heat = np.where(scale, heat * 0.30, heat)
+    e_heat = np.where(crack | flake_edge, np.minimum(heat * 1.05 + 0.12, 1), e_heat)
+    # vivid blackbody ramp, capped at warm gold so bloom never bleaches the bar
+    ramp_t = [0.0, 0.28, 0.45, 0.62, 0.78, 0.90, 1.0]
+    ramp_c = np.array([[0, 0, 0], [0.0, 0.0, 0.0], [0.24, 0.012, 0.0], [0.70, 0.07, 0.005],
+                       [1.0, 0.25, 0.02], [1.0, 0.50, 0.08], [1.0, 0.72, 0.30]])
+    emis = np.stack([np.interp(e_heat, ramp_t, ramp_c[:, k]) for k in range(3)], 2)
+    emis *= (0.92 + 0.16 * nC)[..., None]
+    # base: heat-tinted steel; cool root picks up straw / bronze / peacock temper oxide bands
+    base_hot = np.stack([0.30 + 0.30 * heat, 0.12 + 0.08 * heat, 0.07 + 0.03 * heat], 2)
+    root = np.clip((-x - 0.075) / 0.07, 0, 1)
+    tb = np.clip(root + 0.15 * (nA - 0.5), 0, 1)
+    temper = np.stack([np.interp(tb, [0, .3, .55, .8, 1], c) for c in
+                       ([0.30, 0.55, 0.42, 0.22, 0.20], [0.12, 0.40, 0.22, 0.20, 0.24], [0.07, 0.16, 0.20, 0.38, 0.40])], 2)
+    base_hot = base_hot * (1 - 0.8 * root[..., None]) + temper * 0.8 * root[..., None]
+    base_scale = np.stack([0.075 + 0.05 * nA] * 3, 2) * np.array([0.95, 0.96, 1.10])
+    base = np.where(scale[..., None], base_scale, base_hot)
+    rough = np.where(scale, 0.62 + 0.25 * nB, 0.36 + 0.10 * nA + 0.08 * ridge - 0.08 * facet)
+    met = np.where(scale, 0.55, 0.80)
+    # normal map: scale flakes stand proud, facets dimple, grain streaks
+    hgt = 0.6 * scale + 0.15 * flow - 0.25 * facet + 0.1 * nC
+    gy, gx = np.gradient(hgt)
+    nrm = np.stack([-gx * 6, -gy * 6, np.ones_like(hgt)], 2)
+    nrm /= np.linalg.norm(nrm, axis=2, keepdims=True)
+    m = mk_mat('HotSteel', mk_img('T_HotSteel_BC', base), mk_img('T_HotSteel_ORM', orm(rough, met), True),
+               mk_img('T_HotSteel_E', emis), 2.6)
+    nt = m.node_tree; tn = nt.nodes.new('ShaderNodeTexImage'); tn.image = mk_img('T_HotSteel_N', nrm * 0.5 + 0.5, True)
+    nm = nt.nodes.new('ShaderNodeNormalMap'); nm.inputs['Strength'].default_value = 0.7
+    nt.links.new(tn.outputs['Color'], nm.inputs['Color']); nt.links.new(nm.outputs['Normal'], nt.nodes['Principled BSDF'].inputs['Normal'])
+    return m
+
+
+def make_hot_material_v1():
     R = 256
     v, u = np.mgrid[0:R, 0:R] / R + 0.5 / R
     x = X0 + v * (X1 - X0)
@@ -565,13 +637,15 @@ def render_sheet():
 
 def main():
     os.makedirs(os.path.join(OUT, '_tmp'), exist_ok=True)
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    root, hm = build_hammer()
-    export([root, hm] + list(root.children), os.path.join(OUT, 'hammer.glb'))
+    hp = os.path.join(OUT, 'hammer.glb')
+    if os.environ.get('SMITH_SKIP_HAMMER') != '1' or not os.path.exists(hp):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        root, hm = build_hammer()
+        export([root, hm] + list(root.children), hp)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     wp = build_workpiece()
     export([wp], os.path.join(OUT, 'workpiece.glb'))
-    rep = [validate(os.path.join(OUT, 'hammer.glb'), 'hammer'), validate(os.path.join(OUT, 'workpiece.glb'), 'wp')]
+    rep = [validate(hp, 'hammer'), validate(os.path.join(OUT, 'workpiece.glb'), 'wp')]
     with open(os.path.join(OUT, 'validation.json'), 'w') as fh:
         json.dump(rep, fh, indent=1)
     print('VALIDATION', json.dumps(rep, indent=1))

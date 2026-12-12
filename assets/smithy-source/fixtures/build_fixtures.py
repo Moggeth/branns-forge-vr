@@ -114,6 +114,116 @@ def tex_hot(seed):
     emis = lerp((0.0, 0.0, 0.0), (1.0, 0.42, 0.08), heat) + np.array((0.25, 0.05, 0.0)) * (heat[..., None] ** 3)
     return base, emis, 1 - heat
 
+# ---------------------------------------------------------------- v2 motif textures (commission props only)
+def motif(s=S, tiles=2):
+    """Smith's compass stars alternating with flame tongues, as an etched line mask + recess mask."""
+    u, v = uv(s); tu = np.mod(u * tiles, 1.0) - 0.5; tv = np.mod(v * tiles, 1.0) - 0.5
+    odd = (np.floor(u * tiles) + np.floor(v * tiles)) % 2 == 1
+    a = np.arctan2(tv, tu); r = np.hypot(tu, tv)
+    sr = 0.07 + 0.22 * np.abs(np.cos(2 * a)) ** 14 + 0.12 * np.abs(np.sin(2 * a)) ** 14
+    star_line = (np.abs(r - sr) < 0.012) | (np.abs(r - 0.36) < 0.008) | (r < 0.025)
+    t = np.clip((tv + 0.3) / 0.62, 0, 1); off = 0.05 * np.sin(t * 7.0)
+    w = 0.16 * np.sin(np.pi * t) ** 0.8 * (1 - t) ** 0.35
+    inner = 0.07 * np.sin(np.pi * t) ** 0.8 * (1 - t) ** 0.6
+    inside = (tv > -0.3) & (tv < 0.32)
+    flame_line = inside & ((np.abs(np.abs(tu - off) - w) < 0.012) | ((np.abs(np.abs(tu - off * 1.3) - inner) < 0.009) & (t < 0.8)))
+    line = np.where(odd, flame_line, star_line).astype(float)
+    return line
+
+def tex_copper2(seed, etched=True):
+    n = noise(S, 1.4, seed); f = noise(S, 0.7, seed + 3); fine = noise(S, 0.3, seed + 4)
+    edge, _ = voronoi(S, 70, seed + 5); dimple = np.clip(edge / 0.06, 0, 1) ** 0.5  # planished hammer facets
+    col = lerp((0.50, 0.21, 0.09), (0.93, 0.52, 0.30), np.clip(n * 0.55 + f * 0.3 + dimple * 0.25, 0, 1))
+    line = motif() if etched else np.zeros_like(n)
+    pat = np.clip((n - 0.6) * 4, 0, 1) * np.clip((f - 0.4) * 3, 0, 1) + line * 0.55
+    pat = np.clip(pat, 0, 1)
+    col = col * (1 - pat[..., None]) + np.array((0.22, 0.50, 0.42)) * pat[..., None]
+    col *= (1 - 0.35 * line)[..., None]
+    h = dimple * 0.35 + fine * 0.08 - line * 0.6
+    rough = 0.24 + 0.12 * (1 - dimple) + 0.4 * pat; metal = 1.0 - 0.7 * pat
+    return col, h, rough, metal
+
+def tex_iron2(seed):
+    n = noise(S, 1.2, seed); f = noise(S, 0.5, seed + 5); sc = noise(S, 0.9, seed + 7)
+    edge, _ = voronoi(S, 40, seed + 8); ham = np.clip(edge / 0.05, 0, 1)
+    col = lerp((0.07, 0.07, 0.08), (0.30, 0.29, 0.30), np.clip(n * 0.5 + f * 0.3 + ham * 0.2, 0, 1))
+    flake = (sc > 0.6).astype(float)
+    col = col * (1 - 0.4 * flake[..., None]) + np.array((0.04, 0.045, 0.06)) * 0.4 * flake[..., None]
+    rust = np.clip((noise(S, 1.8, seed + 9) - 0.68) * 4, 0, 1)
+    col = col * (1 - rust[..., None]) + lerp((0.30, 0.12, 0.05), (0.55, 0.26, 0.10), f) * rust[..., None]
+    return col, ham * 0.3 + flake * 0.25 + rust * 0.2, 0.42 + 0.25 * flake + 0.3 * rust, 0.9 - 0.7 * rust
+
+def tex_wood2(seed, dark, light, planks=6):
+    u, v = uv(S); w = noise(S, 1.6, seed); fine = noise(S, 0.8, seed + 1); pore = noise(S, 0.1, seed + 2)
+    g = 0.5 + 0.5 * np.sin(2 * np.pi * (u * 22 + w * 1.6 + v * 0.3))
+    late = np.clip((g - 0.75) * 4, 0, 1)
+    seam = (np.mod(u * planks, 1.0) < 0.02).astype(float)
+    wear = np.clip((noise(S, 1.9, seed + 3) - 0.55) * 3, 0, 1)  # hand-polished highs
+    t = np.clip(0.2 + 0.45 * g + 0.3 * fine + 0.25 * wear - 0.4 * late, 0, 1)
+    col = lerp(dark, light, t) * (1 - 0.6 * seam[..., None]) * (1 - 0.12 * (pore > 0.8))[..., None]
+    h = g * 0.1 + fine * 0.1 - seam * 0.6 - (pore > 0.8) * 0.1
+    return col, h, 0.62 - 0.25 * wear + 0.1 * late, np.zeros_like(g)
+
+def tex_leather2(seed):
+    n = noise(S, 1.3, seed); f = noise(S, 0.15, seed + 2)
+    edge, _ = voronoi(S, 180, seed + 3); grain = np.clip(edge / 0.02, 0, 1)
+    scuff = np.clip((noise(S, 1.7, seed + 4) - 0.6) * 3, 0, 1)
+    col = lerp((0.16, 0.075, 0.035), (0.50, 0.28, 0.13), np.clip(n * 0.6 + f * 0.2 + scuff * 0.3, 0, 1)) * (0.8 + 0.2 * grain)[..., None]
+    return col, grain * 0.4 + n * 0.2, 0.55 + 0.2 * (1 - grain) - 0.2 * scuff, np.zeros_like(n)
+
+def tex_hot2(seed):
+    edge, _ = voronoi(S, 16, seed); n = noise(S, 1.2, seed + 1); line = motif(S, 2)
+    crack = np.clip(1 - edge / 0.045, 0, 1) ** 1.4
+    heat = np.clip(crack + (n - 0.55) * 1.3 + 0.0 * line, 0, 1)
+    base = lerp((0.05, 0.035, 0.03), (0.22, 0.09, 0.04), n)
+    emis = np.stack([np.interp(heat, [0, .3, .6, .85, 1], c) for c in
+                     ([0, .25, .85, 1, 1], [0, .01, .14, .40, .66], [0, 0, .01, .05, .24])], 2)
+    return base, emis, (1 - heat) * 0.5, 0.75 - 0.3 * heat, np.full_like(n, 0.3)
+
+def pbr(name, col, h, rough, metal, emis_tex=None, strength=0.0, nk=4.0):
+    if name in MATS: return MATS[name]
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]
+    t = nt.nodes.new("ShaderNodeTexImage"); t.image = save_img(name + "_col", col)
+    nt.links.new(t.outputs["Color"], b.inputs["Base Color"])
+    o = nt.nodes.new("ShaderNodeTexImage"); o.image = save_img(name + "_orm", np.dstack([np.ones_like(rough), np.clip(rough, 0.05, 1), np.clip(metal, 0, 1)]), True)
+    sp = nt.nodes.new("ShaderNodeSeparateColor"); nt.links.new(o.outputs["Color"], sp.inputs["Color"])
+    nt.links.new(sp.outputs["Green"], b.inputs["Roughness"]); nt.links.new(sp.outputs["Blue"], b.inputs["Metallic"])
+    t2 = nt.nodes.new("ShaderNodeTexImage"); t2.image = save_img(name + "_nrm", normal_from(h, nk), True)
+    nm = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(t2.outputs["Color"], nm.inputs["Color"]); nt.links.new(nm.outputs["Normal"], b.inputs["Normal"])
+    if emis_tex is not None:
+        t3 = nt.nodes.new("ShaderNodeTexImage"); t3.image = save_img(name + "_emi", emis_tex)
+        nt.links.new(t3.outputs["Color"], b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = strength
+    MATS[name] = m; return m
+
+def M2(key):
+    if key == "oak2": return pbr(key, *tex_wood2(111, (0.20, 0.10, 0.045), (0.66, 0.40, 0.19), 8))
+    if key == "walnut2": return pbr(key, *tex_wood2(113, (0.10, 0.05, 0.025), (0.40, 0.22, 0.10), 4))
+    if key == "cu_star": return pbr(key, *tex_copper2(121), nk=5.0)
+    if key == "cu_plain2": return pbr(key, *tex_copper2(122, False))
+    if key == "iron2": return pbr(key, *tex_iron2(131))
+    if key == "steel2":
+        c, h, r, mt = tex_iron2(132); return pbr(key, c * 1.7 + 0.08, h * 0.6, r * 0.7, np.full_like(r, 1.0))
+    if key == "leather2": return pbr(key, *tex_leather2(141), nk=6.0)
+    if key == "brass2":
+        c, h, r, mt = tex_copper2(161, False); return pbr(key, np.clip(c * np.array((1.05, 1.3, 0.7)), 0, 1), h, r, mt)
+    if key == "stone2":
+        c, h, r = tex_stone(181); return pbr(key, c * 0.85, h, r, np.zeros_like(r))
+    if key == "hot2":
+        b, e, h, r, mt = tex_hot2(191); return pbr(key, b, h, r, mt, emis_tex=e, strength=4.0)
+    raise KeyError(key)
+
+# remap old material keys -> v2 PBR set while a commission prop is being built (door/lamp/ground untouched)
+REMAP = {}
+V2 = {"oak": "oak2", "oak_carved": "oak2", "walnut": "walnut2", "copper": "cu_star", "copper_plain": "cu_plain2",
+      "iron": "iron2", "steel": "steel2", "leather": "leather2", "brass": "brass2", "stone": "stone2", "hot": "hot2"}
+
+def v2(fn):
+    def w():
+        REMAP.update(V2)
+        try: fn()
+        finally: REMAP.clear()
+    w.__name__ = fn.__name__; return w
+
 # ---------------------------------------------------------------- materials
 MATS = {}
 def mat(name, col=None, h=None, rough=0.5, metal=0.0, emis=None, emis_tex=None, strength=0.0, flat=None):
@@ -139,7 +249,9 @@ def mat(name, col=None, h=None, rough=0.5, metal=0.0, emis=None, emis_tex=None, 
     MATS[name] = m; return m
 
 def M(key):
+    key = REMAP.get(key, key)
     if key in MATS: return MATS[key]
+    if key in V2.values(): return M2(key)
     if key == "oak": c, h = tex_wood(11, (0.22, 0.11, 0.05), (0.62, 0.36, 0.17), 8); return mat(key, c, h, 0.45)
     if key == "oak_carved": c, h = tex_wood(12, (0.3, 0.15, 0.06), (0.7, 0.42, 0.2), 1); return mat(key, c, h, 0.4)
     if key == "walnut": c, h = tex_wood(13, (0.12, 0.06, 0.03), (0.38, 0.2, 0.09), 4); return mat(key, c, h, 0.5)
@@ -273,6 +385,38 @@ def parent_to(objs, empty):
 def empty(name, loc):
     e = bpy.data.objects.new(name, None); e.location = loc; scene.collection.objects.link(e); return e
 
+def star(name, R, loc, m, t=0.004, rot=(math.pi / 2, 0, 0), points=8):
+    """Smith's compass star: long cardinal / short ordinal rays, domed centre, bevelled edges. Front = -Y at default rot."""
+    vs = []
+    for k in range(points * 2):
+        a = math.pi * k / points; rr = R if k % 4 == 0 else (R * 0.62 if k % 2 == 0 else R * 0.22)
+        vs.append((rr * math.cos(a), rr * math.sin(a)))
+    n = len(vs)
+    verts = [(x, y, 0) for x, y in vs] + [(x, y, t) for x, y in vs] + [(0, 0, t * 1.9)]
+    faces = [tuple(range(n))[::-1]] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)] + [(n + i, n + (i + 1) % n, 2 * n) for i in range(n)]
+    me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces); me.update()
+    o = bpy.data.objects.new(name, me); scene.collection.objects.link(o)
+    o.location = loc; o.rotation_euler = rot
+    ensure_uv(o, 6.0); link(o, name, m); bevel(o, t * 0.3, 2); return o
+
+def pins(name, pts, r, m, flat=0.55):
+    return link(merge([sph("p", r, p, None, 10, (1, 1, 1)) for p in pts], name), name, m)
+
+def flame(name, h, loc, m, t=0.004, rot=(math.pi / 2, 0, 0)):
+    """Flat flame tongue badge (three licks), extruded and bevelled."""
+    outline = []
+    for i in range(25):
+        s = i / 24; w = 0.42 * h * math.sin(math.pi * s) ** 0.8 * (1 - s) ** 0.35
+        outline.append((w + 0.06 * h * math.sin(s * 9), s * h))
+    pts = outline + [(-x + 0.05 * h * math.sin(y / h * 7), y) for x, y in reversed(outline[1:-1])]
+    n = len(pts)
+    verts = [(x, y - h * 0.4, 0) for x, y in pts] + [(x * 0.9, (y - h * 0.4) * 0.95, t) for x, y in pts]
+    faces = [tuple(range(n))[::-1], tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+    me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces); me.update()
+    o = bpy.data.objects.new(name, me); scene.collection.objects.link(o)
+    o.location = loc; o.rotation_euler = rot
+    ensure_uv(o, 6.0); link(o, name, m); bevel(o, t * 0.3, 2); return o
+
 def export(fname):
     bpy.ops.object.select_all(action="SELECT")
     path = os.path.join(OUT, fname)
@@ -303,6 +447,13 @@ def build_bucket():
     cs = [cyl("c", 0.016, 0.003, (math.cos(a) * d, math.sin(a) * d, 0.024 + 0.003 * k), "copper_plain", v=16)
           for k, (a, d) in enumerate([(0.3, 0.05), (1.9, 0.09), (3.3, 0.03), (4.4, 0.12), (5.6, 0.07)])]
     merge(cs, "pail_coins")
+    # v2: rolled copper lip, compass-star medallion, riveted copper repair patch on a split stave
+    torus("pail_rolled_lip", 0.281, 0.0075, (0, 0, 0.301), "copper", seg=64, mseg=10)
+    star("pail_medallion_star", 0.036, (0, -0.272, 0.1408), "copper", 0.003, rot=(math.radians(78.7), 0, 0))
+    a = math.radians(215); r = 0.266; tz = 0.17
+    box("pail_repair_patch", (0.07, 0.005, 0.06), (r * math.cos(a), r * math.sin(a), tz), "copper_plain", 0.002, rot=(math.radians(-11.3) * 0, 0, a - math.pi / 2))
+    t = (-math.sin(a), math.cos(a)); rp = r + 0.004
+    pins("pail_repair_pins", [(rp * math.cos(a) + dx * t[0], rp * math.sin(a) + dx * t[1], tz + dz) for dx in (-0.028, 0.028) for dz in (-0.022, 0.022)], 0.0045, "brass")
     export("bucket.glb")
 
 def build_lever():
@@ -318,6 +469,13 @@ def build_lever():
     link(merge(rs, "lever_grip_wraps"), "lever_grip_wraps", "iron")
     rv = [sph("r", 0.006, (x, -0.051, -0.005), None, 8) for x in (-0.12, -0.04, 0.04, 0.12)]
     link(merge(rv, "lever_base_rivets"), "lever_base_rivets", "brass")
+    # v2: compass stars on pivot caps, flame on base, copper ferrules, brazed repair sleeve on the left arm
+    for s in (-1, 1):
+        star(f"lever_pivot_star_{'LR'[s > 0]}", 0.018, (s * 0.1025, 0, 0.03), "copper", 0.002, rot=(0, s * math.pi / 2, 0))
+        torus(f"lever_grip_ferrule_{'LR'[s > 0]}", 0.0175, 0.0045, (s * 0.106, -0.015, 0.5), "copper_plain", rot=(0, math.pi / 2, 0), seg=24, mseg=8)
+    flame("lever_base_flame", 0.021, (0, -0.0505, -0.0125), "copper", 0.002)
+    cyl("lever_repair_sleeve", 0.0155, 0.045, (-0.0675, -0.009, 0.19), "copper_plain", rot=(0.05, -0.016, 0), v=20, bev=0.002)
+    pins("lever_repair_pins", [(-0.0675, -0.0245, 0.175), (-0.0675, -0.0245, 0.205)], 0.0035, "brass")
     export("lever.glb")
 
 def build_pouch():
@@ -336,6 +494,12 @@ def build_pouch():
     box("pouch_belt_stub", (0.36, 0.012, 0.045), (0, 0.086, 0.02), "leather", 0.004)
     stitches("pouch_stitches_flap", [(-0.12, -0.0735, 0.025), (-0.12, -0.0735, -0.08), (0.12, -0.0735, -0.08), (0.12, -0.0735, 0.025)])
     stitches("pouch_stitches_body", [(-0.135, -0.062, -0.21), (0.135, -0.062, -0.21)])
+    # v2: copper compass-star concho, flap corner rivets, riveted side repair patch
+    star("pouch_star_concho", 0.03, (0, -0.0725, 0.0), "copper", 0.004)
+    pins("pouch_flap_rivets", [(sx * 0.115, -0.0735, -0.08) for sx in (-1, 1)] + [(sx * 0.115, -0.0735, 0.02) for sx in (-1, 1)], 0.005, "copper_plain")
+    box("pouch_repair_patch", (0.006, 0.07, 0.08), (0.151, 0.0, -0.14), "leather", 0.002)
+    pins("pouch_repair_rivets", [(0.155, dy, -0.14 + dz) for dy in (-0.028, 0.028) for dz in (-0.032, 0.032)], 0.004, "copper_plain")
+    stitches("pouch_stitches_repair", [(0.155, -0.03, -0.175), (0.155, 0.03, -0.105)])
     export("pouch.glb")
 
 def gauntlet(side):
@@ -373,6 +537,10 @@ def gauntlet(side):
     objs.append(tube(p + "thumb", [(cx - 0.055 * s, 0, 0.17), (cx - 0.075 * s, -0.012, 0.22), (cx - 0.08 * s, -0.025, 0.26)], 0.013, "leather"))
     for k, z in enumerate((0.0, 0.035, 0.07)):  # bomb canisters on the outer side of the cuff
         objs.append(cyl(p + f"canister_{k}", 0.011, 0.028, (cx + s * 0.076, 0.0, z + 0.0), "brass", rot=(0, 0, 0), v=12, bev=0.002))
+    # v2: copper star on the back plate, stitched leather repair patch on the back of the hand
+    objs.append(star(p + "plate_star", 0.011, (cx, -0.0375, 0.134), "copper", 0.002))
+    objs.append(box(p + "repair_patch", (0.045, 0.005, 0.055), (cx + 0.015 * s, 0.0285, 0.15), "leather", 0.002))
+    objs.append(stitches(p + "repair_stitches", [(cx + 0.015 * s - 0.022, 0.0315, 0.124), (cx + 0.015 * s - 0.022, 0.0315, 0.176), (cx + 0.015 * s + 0.022, 0.0315, 0.176)], 0, 0.006, 0.01))
     e = empty("gauntlet_" + side, (cx, 0, 0.035)); parent_to(objs, e)
 
 def build_gloves():
@@ -383,49 +551,10 @@ def build_gloves():
         t = torus(f"stand_cradle_{'LR'[s > 0]}", 0.05, 0.005, (s * 0.14, 0, -0.018), "copper", seg=24, half=True)
         t.rotation_euler = (math.pi / 2, 0, 0); t.data.transform(Matrix.Rotation(math.pi, 4, "Z"))
     box("stand_nameplate", (0.12, 0.006, 0.022), (0, -0.112, -0.14), "copper", 0.002)
+    star("stand_nameplate_star", 0.014, (0, -0.1155, -0.14), "brass", 0.002)
+    for s in (-1, 1):
+        flame(f"stand_flame_{'LR'[s > 0]}", 0.026, (s * 0.1, -0.1105, -0.14), "copper", 0.002)
     export("gloves.glb")
-
-def build_door():
-    W, H, T = 2.9, 2.8, 0.12
-    for s, side in ((-1, "L"), (1, "R")):
-        cx = s * (0.01 + 0.72)
-        box(f"door_leaf_{side}", (1.44, T, H), (cx, 0, H / 2), "oak", 0.012)
-        for k, (z0, z1) in enumerate(((0.25, 1.15), (1.65, 2.55))):
-            pnl = box(f"door_{side}_carved_panel_{k}", (1.1, 0.014, z1 - z0), (cx, -T / 2 - 0.005, (z0 + z1) / 2), "oak_carved", 0.012)
-            pnl.modifiers["bevel"].segments = 3
-        # steel diamond straps
-        dcx, dcz, hw, hh = cx, 1.4, 0.55, 0.95
-        pts = [(dcx, dcz + hh), (dcx + hw, dcz), (dcx, dcz - hh), (dcx - hw, dcz), (dcx, dcz + hh)]
-        ds = [strap("d", pts[i], pts[i + 1], 0.07, 0.016, -T / 2 - 0.012, None) for i in range(4)]
-        for d in ds: d.modifiers.clear()
-        for z in (0.32, 2.48):
-            ds.append(box("h", (1.38, 0.016, 0.09), (cx, -T / 2 - 0.012, z), None, 0))
-        link(merge(ds, f"door_{side}_steel_straps"), f"door_{side}_steel_straps", "steel")
-        rv = []
-        for (x, z) in pts[:4]:
-            rv.append(sph("r", 0.016, (x, -T / 2 - 0.022, z), None, 10))
-        for z in (0.32, 2.48):
-            for x in np.linspace(cx - 0.62, cx + 0.62, 6):
-                rv.append(sph("r", 0.013, (x, -T / 2 - 0.022, z), None, 8))
-        link(merge(rv, f"door_{side}_rivets"), f"door_{side}_rivets", "iron")
-        # pull ring near the seam
-        rx = s * 0.12
-        cyl(f"door_{side}_ring_boss", 0.04, 0.012, (rx, -T / 2 - 0.02, 1.15), "iron", rot=(math.pi / 2, 0, 0), bev=0.003)
-        torus(f"door_{side}_pull_ring", 0.055, 0.009, (rx, -T / 2 - 0.03, 1.1), "iron", rot=(math.pi / 2 - 0.15, 0, 0), seg=24)
-        # back braces
-        box(f"door_{side}_back_brace", (1.3, 0.02, 0.12), (cx, T / 2 + 0.01, 1.4), "walnut", 0.004, rot=(0, 0.6 * s, 0))
-    # copper dwarven maker mark on the left leaf diamond centre
-    mx, mz, my = -0.73, 1.4, -T / 2 - 0.016
-    cyl("door_maker_mark", 0.12, 0.012, (mx, my, mz), "copper", rot=(math.pi / 2, 0, 0), v=6, bev=0.004)
-    rn = [box("m", (0.11, 0.008, 0.022), (mx, my - 0.01, mz + 0.03), None, 0),          # anvil face
-          box("m", (0.05, 0.008, 0.05), (mx, my - 0.01, mz - 0.01), None, 0),           # anvil waist
-          box("m", (0.09, 0.008, 0.018), (mx, my - 0.01, mz - 0.045), None, 0),         # anvil foot
-          box("m", (0.012, 0.008, 0.09), (mx + 0.03, my - 0.01, mz + 0.09 - 0.03), None, 0, rot=(0, 0.7, 0)),  # hammer
-          box("m", (0.04, 0.008, 0.02), (mx + 0.055, my - 0.01, mz + 0.085), None, 0, rot=(0, 0.7, 0))]
-    link(merge(rn, "door_maker_mark_rune"), "door_maker_mark_rune", "brass")
-    torus("door_maker_mark_ring", 0.105, 0.005, (mx, my - 0.007, mz), "brass", rot=(math.pi / 2, 0, 0), seg=6, mseg=4)
-    cyl("door_R_diamond_boss", 0.07, 0.014, (0.73, my, mz), "iron", rot=(math.pi / 2, 0, 0), v=24, bev=0.004)
-    export("foundry_door.glb")
 
 def build_plaque():
     box("plaque_writeable_face", (1.0, 0.012, 1.0), (0, 0.006, 0), "enamel", 0.0)
@@ -442,6 +571,11 @@ def build_plaque():
                 fas.append(sph("s", 0.0065, (sx * fx, -0.02, sz * fz), None, 8, (1, 0.6, 1)))
     link(merge(bands, "plaque_copper_corner_bands"), "plaque_copper_corner_bands", "copper_plain")
     link(merge(fas, "plaque_brass_fasteners"), "plaque_brass_fasteners", "brass")
+    # v2: compass-star crest + flanking flames on the top rail, copper pins on the side rails (outside the writeable face)
+    star("plaque_crest_star", 0.028, (0, -0.016, 0.53), "copper", 0.004)
+    for sx in (-1, 1):
+        flame(f"plaque_crest_flame_{'LR'[sx > 0]}", 0.045, (sx * 0.1, -0.016, 0.53), "copper", 0.003)
+    pins("plaque_rail_pins", [(sx * 0.53, -0.016, z) for sx in (-1, 1) for z in (-0.2, 0.0, 0.2)], 0.007, "copper_plain")
     # The live ledger owns all lettering on this panel.
     export("furniture_plaque.glb")
 
@@ -458,6 +592,7 @@ def build_billet():
         v.co.x = max(-0.115, min(0.115, v.co.x)); v.co.y = max(-0.07, min(0.07, v.co.y)); v.co.z = max(-0.035, min(0.035, v.co.z))
     bm.to_mesh(o.data); bm.free()
     link(o, "coal_billet", "hot"); bevel(o, 0.004, 2); smooth(o)
+    star("coal_billet_maker_inlay", 0.022, (0.04, 0.0, 0.0325), "copper", 0.0025, rot=(0, 0, 0.2))
     export("coal_billet.glb")
 
 def build_lamp():
@@ -493,6 +628,7 @@ def build_ground():
 def plinth(n):
     box(f"mini{n}_plinth", (0.78, 0.55, 0.05), (0, 0, 0.025), "walnut", 0.01)
     box(f"mini{n}_plinth_trim", (0.74, 0.51, 0.012), (0, 0, 0.056), "copper_plain", 0.003)
+    star(f"mini{n}_plinth_star", 0.019, (0, -0.2755, 0.025), "copper", 0.002)
 
 def anvil(p, x, y, z, s=1.0, m="iron"):
     a = [box("a", (0.12 * s, 0.07 * s, 0.035 * s), (x, y, z + 0.018 * s), None, 0),
@@ -566,8 +702,8 @@ def build_mini4():
     anvil("mini4_", 0.25, 0.15, 0.062, 0.8)
     export("mini_4.glb")
 
-JOBS = [build_bucket, build_lever, build_pouch, build_gloves, build_door, build_plaque, build_billet, build_lamp, build_ground,
-        build_mini1, build_mini2, build_mini3, build_mini4]
+JOBS = [v2(build_bucket), v2(build_lever), v2(build_pouch), v2(build_gloves), v2(build_plaque), v2(build_billet), build_lamp, build_ground,
+        v2(build_mini1), v2(build_mini2), v2(build_mini3), v2(build_mini4)]
 only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for job in JOBS:
     if only and job.__name__ not in only: continue
