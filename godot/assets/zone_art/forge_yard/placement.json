@@ -63,7 +63,7 @@
     {
       "asset": "garden_bed_a",
       "position": [
-        -12.8,
+        -12.75,
         0.0,
         3.2
       ],
@@ -78,7 +78,7 @@
     {
       "asset": "garden_planter_b",
       "position": [
-        -12.9,
+        -12.3,
         0.0,
         -10.6
       ],
@@ -93,7 +93,7 @@
     {
       "asset": "garden_planter_b",
       "position": [
-        -14.1,
+        -13.5,
         0.0,
         13.3
       ],
@@ -110,7 +110,7 @@
       "position": [
         -9.1,
         0.0,
-        -13.2
+        -13
       ],
       "yaw_degrees": 90.0,
       "scale": [
@@ -138,52 +138,52 @@
     {
       "asset": "path_edge_stones",
       "position": [
-        -3.05,
+        -2.0,
         0.0,
-        1.0
+        11.24
       ],
-      "yaw_degrees": 90.0,
+      "yaw_degrees": 0.0,
       "scale": [
-        1.0,
-        1.0,
-        1.0
+        0.58,
+        0.86,
+        0.68
       ],
       "collision": "none"
     },
     {
       "asset": "path_edge_stones",
       "position": [
-        -7.0,
+        -6,
         0.0,
-        6.3
+        4.76
       ],
       "yaw_degrees": 0.0,
       "scale": [
         1.0,
-        1.0,
-        1.0
+        0.86,
+        0.68
       ],
       "collision": "none"
     },
     {
       "asset": "path_edge_stones",
       "position": [
-        -3.05,
+        -8,
         0.0,
-        7.0
+        7.25
       ],
-      "yaw_degrees": 90.0,
+      "yaw_degrees": 0.0,
       "scale": [
-        1.0,
-        1.0,
-        1.0
+        0.58,
+        0.86,
+        0.68
       ],
       "collision": "none"
     },
     {
       "asset": "garden_bed_a",
       "position": [
-        33.9,
+        33.74,
         0.0,
         3.2
       ],
@@ -191,14 +191,14 @@
       "scale": [
         1.0,
         1.0,
-        1.0
+        0.36
       ],
       "collision": "asset_default"
     },
     {
       "asset": "garden_planter_b",
       "position": [
-        12.9,
+        12.3,
         0.0,
         -10.6
       ],
@@ -230,7 +230,7 @@
       "position": [
         9.1,
         0.0,
-        -13.2
+        -13
       ],
       "yaw_degrees": 90.0,
       "scale": [
@@ -258,45 +258,45 @@
     {
       "asset": "path_edge_stones",
       "position": [
-        3.05,
+        2.0,
         0.0,
-        1.0
-      ],
-      "yaw_degrees": 90.0,
-      "scale": [
-        1.0,
-        1.0,
-        1.0
-      ],
-      "collision": "none"
-    },
-    {
-      "asset": "path_edge_stones",
-      "position": [
-        7.0,
-        0.0,
-        6.3
+        11.24
       ],
       "yaw_degrees": 0.0,
       "scale": [
-        1.0,
-        1.0,
-        1.0
+        0.58,
+        0.86,
+        0.68
       ],
       "collision": "none"
     },
     {
       "asset": "path_edge_stones",
       "position": [
-        3.05,
+        14.1,
         0.0,
-        7.0
+        2.6
       ],
-      "yaw_degrees": 90.0,
+      "yaw_degrees": 0.0,
       "scale": [
-        1.0,
-        1.0,
-        1.0
+        0.58,
+        0.86,
+        0.68
+      ],
+      "collision": "none"
+    },
+    {
+      "asset": "path_edge_stones",
+      "position": [
+        8,
+        0.0,
+        7.25
+      ],
+      "yaw_degrees": 0.0,
+      "scale": [
+        0.58,
+        0.86,
+        0.68
       ],
       "collision": "none"
     },
