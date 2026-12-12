@@ -94,6 +94,9 @@ func _run() -> void:
 		if view.get_texture().get_image().save_png(output.path_join(str(frame[0]) + ".png")) != OK:
 			failures.append(str(frame[0]))
 	print("FORGE_YARD_ART_REVIEW ", JSON.stringify({"views": frames.size(), "failures": failures, "draw_calls_and_primitives":counts}))
+	# The final strike can outlive this diagnostic with the dummy audio driver.
+	for player in game.workshop_delivery.audio_players: player.stop()
+	for i in 4: await process_frame
 	quit(0 if failures.is_empty() else 1)
 
 ## Use --fixed-fps 24 to record the same simulation cadence as the encoded clip.

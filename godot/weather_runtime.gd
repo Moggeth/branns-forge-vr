@@ -36,6 +36,10 @@ func setup(g):
 			engine.muted=bool(data.get("muted",false)); engine.cycle=bool(data.get("cycle",true)); engine.automatic=bool(data.get("automatic",true)); enabled=bool(data.get("enabled",true))
 			var mode=str(data.get("weather","clear")); engine.set_weather(mode if mode in ["clear","rain","snow"] else "clear")
 			if data.get("zones") is Dictionary: zone_states=data.zones
+	var yard_sound := preload("res://home/yard_sound.gd").new()
+	yard_sound.name = "YardSound"
+	game.adventure.zone_groups.forge_yard.add_child(yard_sound)
+	yard_sound.setup(self)
 	engine.visible=false
 	engine.set_overlay_active(false,true)
 	refresh.call_deferred()

@@ -49,6 +49,21 @@ static func repeat_model(parent: Node3D, asset: String, poses: Array[Transform3D
 				finish.shader = preload("res://smithy_breeze.gdshader")
 				colored.surface_set_material(index,finish)
 			batch.mesh = colored
+		elif asset in ["home/verge","home/bower","home/orchard_tree"]:
+			var garden := (part.mesh as ArrayMesh).duplicate() as ArrayMesh
+			var wind := ShaderMaterial.new()
+			wind.shader = preload("res://home/bower.gdshader")
+			if asset == "home/orchard_tree":
+				wind.set_shader_parameter("sway_amplitude",0.09)
+				wind.set_shader_parameter("flutter_amplitude",0.02)
+				wind.set_shader_parameter("sway_speed",0.7)
+			for index in garden.get_surface_count():
+				var paint := garden.surface_get_material(index) as StandardMaterial3D
+				if paint.resource_name in ["BW_Foliage","BW_Bloom","VG_Foliage","VG_Bloom","TR_Leaf","TR_Bloom"]:
+					garden.surface_set_material(index,wind)
+				else:
+					paint.vertex_color_use_as_albedo = true
+			batch.mesh = garden
 		batch.instance_count = poses.size()
 		for i in poses.size(): batch.set_instance_transform(i, poses[i] * part.pose)
 		var holder := MultiMeshInstance3D.new()
@@ -56,39 +71,6 @@ static func repeat_model(parent: Node3D, asset: String, poses: Array[Transform3D
 		holder.material_override = part.material
 		holder.multimesh = batch
 		parent.add_child(holder)
-
-static func paved_court(parent: Node3D) -> void:
-	var center := Vector3(0,0,4)
-	var lanes := [[Layout.SPAWN, center], [center, Vector3(16,0,4)], [Vector3(-8,0,1), Vector3(8,0,1)]]
-	for i in Layout.DESTINATIONS.size(): lanes.append([center, Layout.gate_position(i)])
-	var squares := {}
-	for lane in lanes:
-		var start: Vector3 = lane[0]
-		var finish: Vector3 = lane[1]
-		var steps := ceili(start.distance_to(finish) / 0.5)
-		for step in steps + 1:
-			var point := start.lerp(finish, float(step) / maxi(1,steps))
-			squares[Vector2i(roundi(point.x / 2.0),roundi(point.z / 2.0))] = true
-	var poses: Array[Transform3D] = []
-	# The cross-aisle ends where the armory's own slabs begin. The previous
-	# last slab overlapped them by 1.6 m and flickered when approaching.
-	var seam := Layout.ARMORY_ENTRY.x
-	var joint := (seam - 13.0) / 2.0
-	for cell: Vector2i in squares:
-		var quarter := posmod(cell.x * 7 + cell.y, 4)
-		var position := Vector3(cell.x * 2, 0.006, cell.y * 2)
-		var orientation := Basis(Vector3.UP, quarter * PI/2)
-		if cell.x >= 7 and cell.y == 2:
-			orientation = orientation.scaled(Vector3(joint * 0.5,1,1))
-			position.x = seam - (8.5 - cell.x) * joint
-		poses.append(Transform3D(orientation,position))
-	# The covered workshop floor ends at z=.10. Cut a half course to close
-	# the strip of exposed grass between it and the broad entry paving.
-	for col in range(-4,5):
-		var apron := Basis(Vector3.UP, PI * posmod(col,2)).scaled(Vector3(1,1,0.45))
-		poses.append(Transform3D(apron,Vector3(col*2,0.004,0.55)))
-	repeat_model(parent, "smithy/court_tile", poses)
-	plant_borders(parent)
 
 ## Keep new plants outside every walking route. Heights follow the two raised
 ## masonry bed profiles and all stems are batched together for the whole yard.
@@ -115,12 +97,6 @@ static func plant_borders(parent: Node3D) -> void:
 		for j in 4:
 			var ring := Basis(Vector3.UP,j*PI*0.5)
 			drifts.append(Transform3D(ring.scaled(Vector3.ONE*0.83),tree+ring*Vector3(0,0,0.58)))
-	# Plant the isolated squares between the long portal paths and flank the
-	# gallery entrance. Keep the full two-metre approach to each gate open.
-	for bed in [Vector3(-8,0,8),Vector3(8,0,8),Vector3(-2,0,12),Vector3(2,0,12),Vector3(14.2,0,2),Vector3(14.2,0,6),Vector3(-5,0,4),Vector3(-7,0,4)]:
-		for j in 3:
-			var angle := rng.randf_range(-0.33,0.33) + (j%2)*PI
-			drifts.append(Transform3D(Basis(Vector3.UP,angle),bed+Vector3(0,0,(j-1)*0.46)))
 	repeat_model(parent, "landscape/meadow_edge", drifts)
 
 ## Pocket doors work with the existing trigger or click action. The ray target leaves feet free.

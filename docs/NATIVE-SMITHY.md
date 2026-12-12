@@ -2,7 +2,7 @@
 
 Choose **Adventure** in **Brann’s Forge Launcher**, then desktop or VR. Start in Forge Yard. Walk toward Brann for the starter hammer and the commission ledger, east to the armory, or across the courtyard to the gateways. A home gate or Forge Yard on the travel map brings you back. The launcher’s Stop and Logs controls apply to Adventure. Native logs also live in `user://logs/game.log`.
 
-[Before and after, Brann and the armory](../assets/smithy-source/review/smithy.jpg) · [All nine courtyard gateways](../assets/smithy-source/review/gates.jpg) · [11-second in-game film](../assets/smithy-source/review/smithy-motion.mp4)
+[Current in-game views, source, import settings and walkthrough capture](../assets/smithy-source/home/README.md)
 
 [Brann’s rig, animation and verification](BRANN-CHARACTER.md)
 
@@ -10,7 +10,7 @@ The approach frames Brann against two copper flues and a bronze anvil crest. The
 
 ## The yard and the collection
 
-The central paths connect Brann’s anvil, the seven expedition gates and the eastern armory. The western practice lane, Living Museum and Bellworks Fair each have their own approach. Foliage, cradles and the quarry backdrop leave those routes clear. The 206 m valley is scenery. Traversal uses a separate walkable floor.
+The central paths connect Brann’s anvil, the seven expedition gates and the eastern armory. The western practice lane, Living Museum and Bellworks Fair each have their own approach. Foliage, cradles and the quarry backdrop leave those routes clear. The mountain valley is scenery. Traversal uses a separate walkable floor.
 
 There are nine armory bays with six numbered stands each. Bays open as the collection grows. Beyond 54 addresses, use the directory beside the entrance to turn the folio. Numbers continue across folios. Held, belted and dropped equipment stays in the world. A recalled weapon goes back to its original address, and the starter hammer keeps its own handoff bench beside Brann. Existing `user://collection_homes.json` files preserve item order. The resource guide and Brann’s completion notice also give the stand and folio.
 
@@ -18,7 +18,7 @@ The commission ledger provides talk, voice, workshop upgrades and invention. On 
 
 ## Art and destination windows
 
-The runtime kit has 43 GLBs, including Brann and his hammer, workshop buildings, fixtures, training equipment, stands, valley scenery and gateway frames. The corresponding Blender scripts and art handoffs live under [assets/smithy-source](../assets/smithy-source/). Embedded material textures stay inside the imported assets. The grounds artwork also supplies the two side-door frames.
+The runtime kit includes Brann and his hammer, workshop buildings, fixtures, training equipment, stands, valley scenery and gateway frames. The corresponding Blender scripts and art handoffs live under [assets/smithy-source](../assets/smithy-source/). Embedded material textures stay inside the imported assets. The grounds artwork also supplies the two side-door frames.
 
 Twelve core destinations have individually modeled frames and their own moving veil patterns. Real views of those destinations and both side rooms are baked into 14 small WebPs. The windows use bounded parallax and respond to approach, crossing and arrival. The nearest gates add light and particles. The 22 core travel links retain their original walk-through and ray actions. Sky Garden carries a blue-white forked arc around its rim. Cloudbreak Keep carries a gold-violet variant. Both build and decay over roughly four seconds. The middle stays open to the view.
 

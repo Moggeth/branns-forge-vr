@@ -68,6 +68,7 @@ func _build_table():
 	table=Node3D.new(); root.add_child(table); table.name="WorkshopTable"; table.position=Vector3(5.4,0.95,-4.7)
 	preload("res://smithy_art.gd").place(table, "smithy/bench", Vector3(0,-0.95,0), Vector3(2.3,1.06,1.90))
 	WorkshopScene.collision(table,Vector3(0,-0.44,0),Vector3(4.8,1.04,1.7))
+	preload("res://smithy_art.gd").place(table, "home/easel", Vector3(0,0.05,-0.828), Vector3(2.7,0.53,0.57))
 	preload("res://smithy_art.gd").place(table, "fixtures/furniture_plaque", Vector3(0,1.0,-0.78), Vector3(4.6,0.43,0.8))
 	labels.title=ART.text(table,"Workshop",Vector3(0,1.1,-0.72),42)
 	labels.status=ART.text(table,"Pouch → buckets → lever",Vector3(0,0.93,-0.72),25)

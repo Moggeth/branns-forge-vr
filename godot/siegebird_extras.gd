@@ -29,14 +29,16 @@ func _build_rack():
 	belt_label=WorkshopScene.label(system.supply,"∞ bolts",Vector3(0,0.30,0),16); belt_label.pixel_size=0.0014
 	# Supply racks belong at the workshop's west porch, with a walking gap to
 	# the outdoor collection homes instead of sharing their sign plane.
-	rack=Node3D.new(); game.adventure.zone_groups.forge_yard.add_child(rack); rack.position=Vector3(-3.4,0,1.35)
-	WorldZones.box(rack,Vector3(0,0.85,0),Vector3(1.5,0.1,0.65),"775738")
+	rack=Node3D.new(); game.adventure.zone_groups.forge_yard.add_child(rack); rack.position=Vector3(-3.47,0,-0.85)
+	var art := preload("res://smithy_art.gd")
+	art.place(rack,"smithy/bench",Vector3.ZERO,Vector3(0.95,0.93,0.79))
+	art.place(rack,"home/easel",Vector3(0,0,-0.32),Vector3(0.87,0.88,0.72))
+	art.place(rack,"fixtures/furniture_plaque",Vector3(0,1.43,-0.275),Vector3(1.55,0.66,0.72))
 	WorldZones.body(rack,Vector3(0,0.85,0),Vector3(1.5,0.1,0.65))
-	for x in [-0.6,0.6]: WorldZones.box(rack,Vector3(x,0.4,0),Vector3(0.1,0.8,0.48),"44352b")
-	WorldZones.box(rack,Vector3(0,1.4,-0.1),Vector3(1.7,0.66,0.06),"34483e")
-	WorldZones.label(rack,"SIEGEBIRD · FIELD SUPPLIES",Vector3(0,1.6,-0.05),20)
-	stock_label=WorldZones.label(rack,"BOLTS · FREE REFILLS\nTake one from your belt anytime",Vector3(0,1.38,-0.05),16)
-	WorldZones.label(rack,"Grip reel · place on side socket\nFlip brass tab: bolt / grapple",Vector3(0,1.14,-0.05),13)
+	WorldZones.label(rack,"FIELD SUPPLIES",Vector3(0,1.63,-0.245),20).visibility_range_end=4.5
+	stock_label=WorldZones.label(rack,"BOLTS · FREE REFILLS\nTake one from your belt anytime",Vector3(0,1.44,-0.245),15)
+	stock_label.visibility_range_end=2.6
+	WorldZones.label(rack,"Grip reel · place on side socket\nFlip brass tab: bolt / grapple",Vector3(0,1.24,-0.245),12).visibility_range_end=2.6
 	var pack=Node3D.new(); rack.add_child(pack); pack.position=Vector3(-0.35,0.97,0); pack.set_meta("kind","siege_pack")
 	WorldZones.box(pack,Vector3.ZERO,Vector3(0.3,0.12,0.27),"bd9767")
 	for i in range(6): WorldZones.cyl(pack,Vector3(-0.10+i*0.04,0.075,0),0.009,0.3,"bec9c2")

@@ -21,8 +21,8 @@ var next_chime=0.0
 func setup(g):
 	game=g
 	for index in range(3): build_room(index)
-	for i in range(3): button(game.adventure.zone_groups.forge_yard,Vector3(-7.0,1.9-i*.42,5),"visit:"+ZONES[i],NAMES[i],2.8)
-	A.label(game.adventure.zone_groups.forge_yard,"LITTLE WING · AFTER DARK\nClick a sign / fairy: J cycles places\nH: shoulder perch · R: shared pulse\nRest together to lend a little light",Vector3(-7,2.6,5),23,"b9e7ff").pixel_size=.003
+	for i in range(3):
+		preload("res://home/forge_home.gd").trail_button(game.adventure.zone_groups.forge_yard,i,"fairytrail:visit:"+ZONES[i],NAMES[i])
 	for i in range(8):
 		var n=MeshInstance3D.new(); game.add_child(n); var mesh=TorusMesh.new(); mesh.inner_radius=.46; mesh.outer_radius=.50; mesh.rings=20; mesh.ring_segments=6; n.mesh=mesh
 		var mat=StandardMaterial3D.new(); mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED; mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA; mat.emission_enabled=true; n.material_override=mat; n.hide(); rings.append({"node":n,"age":2.0,"zone":""})

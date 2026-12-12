@@ -1,5 +1,5 @@
 shader_type spatial;
-// Destination-shaped billboard for portal motes AND the exit-release burst. Additive, unshaded, no depth write.
+// (jewel rebuild: hot core tinted by particle colour) Destination-shaped billboard for portal motes AND the exit-release burst. Additive, unshaded, no depth write.
 // Reads INSTANCE_CUSTOM in the ParticleProcessMaterial layout (x = spin rad, y = age 0..1), so it works for both
 // portal_motes.gdshader and the stock burst material. Per-axis particle scale = width/height (streaks).
 render_mode blend_add, unshaded, depth_draw_never, cull_disabled, fog_disabled, particle_trails_disabled;
@@ -65,6 +65,6 @@ void fragment() {
 		shape = pow(clamp(1.0 - d, 0.0, 1.0), 1.8);
 		hot = exp(-d * d * 30.0) * 0.35;
 	}
-	ALBEDO = COLOR.rgb + vec3(hot);
+	ALBEDO = COLOR.rgb + mix(COLOR.rgb, vec3(1.0), 0.45) * hot * 0.8;   // tinted hot core: no false white pops
 	ALPHA = clamp(shape + hot, 0.0, 1.0) * COLOR.a;
 }

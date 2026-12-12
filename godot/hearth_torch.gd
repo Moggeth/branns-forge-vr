@@ -37,16 +37,19 @@ func setup(g):
 func create_stand(parent:Node3D,local_position:Vector3)->Node3D:
 	var stand=Node3D.new(); parent.add_child(stand); stand.position=local_position
 	stand.set_meta("kind","hearth_torch_stand")
-	WorldZones.cyl(stand,Vector3(0,-.15,0),.23,.09,"574437")
-	WorldZones.body(stand,Vector3(0,-.15,0),Vector3(.46,.09,.46))
-	WorldZones.cyl(stand,Vector3(0,-.21,0),.27,.045,"283835")
-	WorldZones.box(stand,Vector3(0,-.64,0),Vector3(.14,.83,.14),"694a30")
-	WorldZones.cyl(stand,Vector3(0,-1,0),.31,.08,"283835")
+	var art := preload("res://smithy_art.gd")
+	art.place(stand,"smithy/bench",Vector3(0,-1.05,0),Vector3(.56,.93,.80))
+	art.place(stand,"home/easel",Vector3(0,-1.05,-.32),Vector3(.49,.95,.55))
+	WorldZones.body(stand,Vector3(0,-.17,0),Vector3(.80,.09,.61))
 	var area=Area3D.new(); stand.add_child(area); area.collision_layer=1; area.collision_mask=0
 	var col=CollisionShape3D.new(); area.add_child(col); var shape=BoxShape3D.new(); shape.size=Vector3(.5,.75,.5); col.shape=shape
-	WorldZones.box(stand,Vector3(0,.66,-.04),Vector3(.62,.25,.035),"283835")
-	WorldZones.label(stand,"HEARTHLIGHT",Vector3(0,.72,-.015),21).pixel_size=.0022
-	WorldZones.label(stand,"Grip to carry · Trigger: light / snuff\nTouch flame to fuel",Vector3(0,.62,-.015),12).pixel_size=.0016
+	art.place(stand,"fixtures/furniture_plaque",Vector3(0,.50,-.285),Vector3(.79,.45,.55))
+	var title := WorldZones.label(stand,"HEARTHLIGHT",Vector3(0,.59,-.25),21)
+	title.pixel_size=.0028
+	title.visibility_range_end=4.4
+	var caption := WorldZones.label(stand,"Grip to carry · Trigger to toggle",Vector3(0,.44,-.25),14)
+	caption.pixel_size=.0020
+	caption.visibility_range_end=2.6
 	stands.append(stand)
 	return stand
 

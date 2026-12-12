@@ -63,10 +63,14 @@ func _run() -> void:
 	var gate_count := 0
 	var crossing := Vector3(0,0,4)
 	walk_segment(Layout.SPAWN, crossing, "spawn to courtyard")
+	for x in [-1.3,1.3]:
+		walk_segment(Vector3(x,0,1.2),Vector3(x,0,4.0),"open porch")
+	_check_yard(collection)
 	for portal in game.scene.portals:
 		if portal.get_meta("zone") != "forge_yard": continue
 		gate_count += 1
 		var approach: Vector3 = portal.to_global(Vector3(0,0,1.35))
+		walk_segment(crossing, portal.global_position * Vector3(1,0,1), "radial path")
 		walk_segment(crossing, approach, str(portal.get_meta("target_zone")))
 		walk_segment(approach, portal.to_global(Vector3(0,0,-0.7)), "through " + str(portal.get_meta("target_zone")))
 	check(gate_count == Layout.DESTINATIONS.size(), "Every destination must have a hub gate")
@@ -136,12 +140,42 @@ func _run() -> void:
 	quit(0 if failures.is_empty() else 1)
 
 
+func _check_yard(collection: Node) -> void:
+	var yard: Node3D = game.adventure.zone_groups.forge_yard
+	for feature in ["SunCourt","Hearthroom","Vaulthouse","HomeSkyClouds","PortalFireflies","ForgeShafts"]:
+		check(yard.find_child(feature,true,false) != null,feature+" present in home scene")
+	for i in 4:
+		var trail := yard.get_node("GardenTrails/Trail%d" % i) as Node3D
+		var ray := PhysicsRayQueryParameters3D.create(trail.to_global(Vector3(0,0,1.1)),trail.global_position,1)
+		var hit := game.get_world_3d().direct_space_state.intersect_ray(ray)
+		check(not hit.is_empty() and game._owner(hit.collider) == trail, "Player ray reaches " + str(trail.get_meta("action")))
+	var wheel := yard.find_child("Wheel",true,false) as Node3D
+	check(wheel != null, "Mill axle survived import")
+	if wheel != null:
+		var old := wheel.basis
+		yard.find_child("HighMill",true,false)._process(0.08)
+		check(not wheel.basis.is_equal_approx(old),"Waterwheel turns")
+	check(collection.end_walls.size()==3,"One window per full gallery aisle")
+	for row in collection.end_walls:
+		var end: Node3D = collection.end_walls[row]
+		check(is_equal_approx(end.position.x,Layout.ARMORY_ENTRY.x+3.0*Layout.BAY_SIZE+0.16),"Aisle end follows final bay")
+	var fabrics := 0
+	for part: MeshInstance3D in yard.find_children("*","MeshInstance3D",true,false):
+		if part.mesh == null: continue
+		for surface in part.mesh.get_surface_count():
+			var material := part.get_surface_override_material(surface) as ShaderMaterial
+			if material != null and material.shader == preload("res://home/festival.gdshader"):
+				fabrics += 1
+				check(part.mesh.surface_get_format(surface) & Mesh.ARRAY_FORMAT_TEX_UV2 != 0, "Cloth has pin data")
+				check(material.get_shader_parameter("albedo_texture") != null, "Woven fabric has an albedo map")
+	check(fabrics == 6, "Four banners and two garlands use the fabric shader, found %s" % fabrics)
+
 func _check_forge_station() -> void:
 	var forge = game.workshop_delivery
 	check(forge.workpiece_mesh != null and forge.draw_shape >= 0, "Heated billet has an imported drawing-out shape")
 	var arch: Node = game.adventure.zone_groups.forge_yard.find_child("ForgeReredos",true,false)
 	check(arch != null, "The rear arch is in the starting workshop")
-	var hall := game.adventure.zone_groups.forge_yard.find_child("Shell_Posts",true,false) as MeshInstance3D
+	var hall := game.adventure.zone_groups.forge_yard.find_child("MainHall_Lodge",true,false) as MeshInstance3D
 	var dressed := false
 	if hall != null:
 		for index in hall.mesh.get_surface_count():

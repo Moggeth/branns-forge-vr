@@ -516,18 +516,14 @@ static func _register_decorative_timber(data: Dictionary, zone: String) -> void:
 static func forge(p: Node3D) -> void:
 	# The authored shell keeps Brann, the boards and all upgrade anchors where
 	# they are.  Only broad architectural members receive simple collision.
-	var working_floor := box(p,Vector3(0,-0.01,-3.8),Vector3(17,0.08,7.8),"bca47e")
-	var floor_finish := StandardMaterial3D.new()
-	floor_finish.albedo_texture = preload("res://assets/smithy/fixtures/ground_path_color.png")
-	floor_finish.normal_enabled = true
-	floor_finish.normal_texture = preload("res://assets/smithy/fixtures/ground_path_normal.png")
-	floor_finish.roughness_texture = preload("res://assets/smithy/fixtures/ground_path_roughness.png")
-	floor_finish.uv1_triplanar = true
-	floor_finish.uv1_world_triplanar = true
-	floor_finish.uv1_scale = Vector3.ONE * 0.55
-	working_floor.material_override = floor_finish
 	var smithy = preload("res://smithy_art.gd")
 	smithy.place(p, "grounds/main_hall")
+	var room: Node3D = smithy.place(p, "home/hearthroom")
+	room.name = "Hearthroom"
+	smithy.use_authored_colors(room)
+	for side in [-1.0,1.0]:
+		body(p, Vector3(side*5.425,1.28,-6.995), Vector3(4.85,2.56,0.69), "solid", "wood")
+
 	smithy.place(p, "smithy/forge_reredos", Vector3(0,0,-7.32)).name = "ForgeReredos"
 	for x in [-2.15, 2.15]: body(p, Vector3(x,1.4,-7.26), Vector3(1.18,2.8,0.32), "solid", "stone")
 	smithy.place(p, "fixtures/armory_lamp", Vector3(1.9,4.0,-4.72))
@@ -537,7 +533,6 @@ static func forge(p: Node3D) -> void:
 	for x in [-8.3,8.3]: body(p,Vector3(x,2.0,-3.9),Vector3(0.45,4.0,0.45),"solid")
 	for x in [-5.5,5.5]: body(p,Vector3(x,1.5,-7.58),Vector3(5.0,3.0,0.35),"solid")
 	body(p,Vector3(0,3.42,-7.58),Vector3(3.0,0.62,0.35),"solid")
-	for x in [-1.3,1.3]: body(p,Vector3(x,1.3,2.7),Vector3(0.34,2.6,0.36),"solid")
 	# A real rear doorway lets the final foundry connect to the original forge.
 	var gate=Node3D.new(); p.add_child(gate); gate.name="FoundryGate"; gate.add_to_group("foundry_gate")
 	smithy.place(gate, "fixtures/foundry_door", Vector3(0,0,-7.6))
@@ -561,21 +556,14 @@ static func forge(p: Node3D) -> void:
 			var wall_x := -14.0 if side < 0 else 34.4
 			wall_poses.append(Transform3D(Basis(Vector3.UP,PI if side > 0 else 0.0),Vector3(wall_x,0,-11+j*3)))
 			body(p,Vector3(wall_x,0.56,-11+j*3),Vector3(0.56,1.12,2.96),"solid","stone")
-		for j in range(3):
-			if j!=1 and (side < 0 or j == 0): tree(p,Vector3(side*(11.0+j%2),0,-9+j*6),4.5+j*0.5,false,j==2) # Keep the future workshop wings clear.
-		flowers(p,Vector3(side*12,0,-10),35,1.8)
 	smithy.repeat_model(p, "grounds/garden_wall", wall_poses)
 	var borders: Array[Transform3D] = []
 	for position in [Vector3(-12,0,-9),Vector3(-13,0,-6),Vector3(-12.3,0,4.8),Vector3(12.4,0,-9.2),Vector3(32.5,0,11.7),Vector3(30.6,0,-6.7),Vector3(-9.2,0,13.3),Vector3(8.8,0,13.5)]:
 		borders.append(Transform3D(Basis(Vector3.UP,position.x),position))
 	smithy.repeat_model(p, "landscape/meadow_edge", borders)
-	smithy.paved_court(p)
-	smithy.place(p, "grounds/medallion", Vector3(0,0.045,4))
-	var sign := smithy.place(p, "grounds/signpost", Vector3(7.05,0,2.6)) as Node3D
-	sign.rotation.y = -0.6
-	var writing := label(sign,"ARMORY  →",Vector3(0.40,1.33,0.037),18)
-	writing.pixel_size = 0.0027
-	writing.visibility_range_end = 8.0
+	smithy.place(p, "home/courtyard").name = "SunCourt"
+	smithy.plant_borders(p)
+	preload("res://home/forge_home.gd").dress(p)
 	smithy.place(p, "grounds/yard_dressing", Vector3(-9.4,0,3.6))
 
 	# The seven authored gates carry their own destination names; a second

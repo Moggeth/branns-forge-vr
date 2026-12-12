@@ -465,6 +465,8 @@ func tick(delta):
 	demo.env.fog_light_color=sky.sky_horizon_color; demo.env.fog_density=.004 if weather=="clear" else .014
 	if native_mode and demo.zone=="orchard_highlands":
 		preload("res://atmosphere_pipeline.gd").apply(demo.env,demo.sun,sky,hour,weather,demo.game.orchard_atmosphere.quality)
+	elif native_mode and demo.zone=="forge_yard":
+		preload("res://home/home_light.gd").apply(demo.env, demo.sun, sky, hour, weather)
 	stars.global_position=demo.camera.global_position; stars.visible=daylight<.15 and weather=="clear"
 	ambience.volume_db=-80 if weather!="rain" or muted else -25
 	var particles=rain if weather=="rain" else flakes

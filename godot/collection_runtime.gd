@@ -13,6 +13,7 @@ var next_status=0.0
 var current_folio := 0
 var folios := {}
 var bays := {}
+var end_walls := {}
 var ledger: Label3D
 var page_buttons: Array[Node3D] = []
 
@@ -32,6 +33,11 @@ func setup(owner_game):
 	update_directory()
 
 func build_directory() -> void:
+	var entry := Art.place(root, "home/gallery_entry", Layout.ARMORY_ENTRY)
+	entry.name = "Vaulthouse"
+	entry.rotation.y = -PI / 2
+	for side in [-2.84, 2.84]:
+		WorkshopScene.collision(entry, Vector3(side,2.0,-0.16), Vector3(0.84,4,0.94), "stone")
 	var directory := Node3D.new()
 	root.add_child(directory)
 	directory.name = "ArmoryDirectory"
@@ -39,6 +45,8 @@ func build_directory() -> void:
 	directory.rotation.y = -PI / 2
 	var backing := Art.place(directory, "fixtures/furniture_plaque", Vector3(0,1.52,0), Vector3(1.82,0.94,1.0))
 	backing.name = "LedgerBoard"
+	Art.place(directory, "home/easel", Vector3(0,0,-0.06))
+	WorkshopScene.collision(directory, Vector3(0,0.51,-0.12), Vector3(1.58,1.0,0.21), "wood")
 	WorkshopScene.collision(directory, backing.position, Vector3(1.82, 0.94, 0.16), "wood")
 	var title := WorkshopScene.label(directory, "THE ARMORY", Vector3(0,1.80,0.10), 35)
 	title.pixel_size = 0.0039
@@ -55,7 +63,25 @@ func build_directory() -> void:
 		caption.pixel_size = 0.0026
 		WorkshopScene.collision(button, Vector3.ZERO, Vector3(0.76,0.20,0.08))
 		page_buttons.append(button)
-	WorkshopScene.label(game.scene.rack, "ARMORY  →", Vector3(0,0.35,0.43),19).pixel_size = 0.0032
+	var direction := WorkshopScene.label(game.scene.rack, "ARMORY  →", Vector3(0,0.35,0.43),19)
+	direction.pixel_size = 0.0032
+	direction.visibility_range_end = 3.2
+
+## The rose window and its collider follow the last bay of each aisle,
+## including when old saves restore stands out of order.
+func _extend_aisle(middle: Vector3) -> void:
+	var row := roundi(middle.z)
+	if not end_walls.has(row):
+		var wall := Node3D.new()
+		wall.name = "GalleryWindow%d" % row
+		root.add_child(wall)
+		wall.rotation.y = -PI / 2
+		Art.place(wall, "home/apse")
+		WorkshopScene.collision(wall,Vector3(0,1.8,0),Vector3(5.36,3.65,0.30),"wood")
+		end_walls[row] = wall
+	var window: Node3D = end_walls[row]
+	var end := middle + Vector3.RIGHT * (Layout.BAY_SIZE * 0.5 + 0.16)
+	if end.x > window.position.x: window.position = end
 
 func ensure_bay(index: int) -> void:
 	if bays.has(index): return
@@ -64,16 +90,13 @@ func ensure_bay(index: int) -> void:
 	root.add_child(bay)
 	bay.position = Layout.bay_center(index)
 	bays[index] = bay
+	_extend_aisle(bay.position)
 	Art.place(bay, "smithy/hall_bay")
 	WorkshopScene.light(bay, Vector3(0,3.28,0), Color("ffbd78"), 0.62, 3.5)
 	# Corner posts flank the cross-aisles. The case and its collision are shared by every folio.
 	for x in [-2.84,2.84]:
 		for z in [-2.84,2.84]:
 			WorkshopScene.collision(bay, Vector3(x,1.45,z), Vector3(0.24,2.9,0.24), "wood")
-	var stones: Array[Transform3D] = []
-	for x in [-2,0,2]:
-		for z in [-2,0,2]: stones.append(Transform3D(Basis.IDENTITY, Vector3(x,0.009,z)))
-	Art.repeat_model(bay, "smithy/court_tile", stones)
 	var cradles: Array[Transform3D] = []
 	for slot in Layout.SLOTS_PER_BAY:
 		var address := index * Layout.SLOTS_PER_BAY + slot

@@ -65,7 +65,7 @@ func setup(g):
 	A.cyl(carving_art,Vector3(0,0,.18),.055,.55,"d9b675")
 	for x in [-1.7,1.7]: A.cyl(court,Vector3(x,1.3,-7),.18,2.6,"607b86")
 	beacon=OmniLight3D.new(); court.add_child(beacon); beacon.position=Vector3(0,2,-6.5); beacon.light_color=Color("ffca86"); beacon.omni_range=5; beacon.shadow_enabled=false; beacon.light_energy=0
-	var n=Node3D.new(); game.adventure.zone_groups.forge_yard.add_child(n); n.position=Vector3(-7,0.6,5); n.set_meta("kind","button"); n.set_meta("action","creek:visit"); A.box(n,Vector3.ZERO,Vector3(2.8,.32,.12),"674d39"); A.body(n,Vector3.ZERO,Vector3(2.8,.32,.12)); A.label(n,"EMBER CREEK · K",Vector3(0,0,.08),23,"ffe0b5").pixel_size=.003
+	preload("res://home/forge_home.gd").trail_button(game.adventure.zone_groups.forge_yard,3,"creek:visit","Ember Creek  ·  K")
 	court.hide(); refresh(); print("EMBER_CREEK_READY shared_fluid=true solo_taps=true session_only=true")
 func solid(pos,size,color): A.box(court,pos,size,color); return A.body(court,pos,size)
 func button(pos,action,text):
