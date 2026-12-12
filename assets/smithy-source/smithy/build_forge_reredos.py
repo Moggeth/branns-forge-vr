@@ -116,7 +116,7 @@ def tex_node(nt, img, x, y):
     return t
 
 def make_mat(name, base=(0.5, 0.5, 0.5), base_tex=None, normal_tex=None, nstr=1.0,
-             orm=None, metallic=0.0, rough=0.5, emis_tex=None, emis=0.0):
+             orm=None, metallic=0.0, rough=0.5, emis_tex=None, emis=0.0, emis_col=None):
     m = bpy.data.materials.new(name); m.use_nodes = True
     nt = m.node_tree; b = nt.nodes["Principled BSDF"]; L = nt.links.new
     if base_tex:
@@ -137,6 +137,8 @@ def make_mat(name, base=(0.5, 0.5, 0.5), base_tex=None, normal_tex=None, nstr=1.
         nm = nt.nodes.new("ShaderNodeNormalMap"); nm.location = (-300, -300)
         nm.inputs["Strength"].default_value = nstr
         L(t.outputs["Color"], nm.inputs["Color"]); L(nm.outputs["Normal"], b.inputs["Normal"])
+    if emis_col:
+        b.inputs["Emission Color"].default_value = (*emis_col, 1); b.inputs["Emission Strength"].default_value = emis
     if emis_tex:
         L(tex_node(nt, emis_tex, -600, -600).outputs["Color"], b.inputs["Emission Color"])
         b.inputs["Emission Strength"].default_value = emis
@@ -144,7 +146,7 @@ def make_mat(name, base=(0.5, 0.5, 0.5), base_tex=None, normal_tex=None, nstr=1.
     return m
 
 # ---------------------------------------------------------------- geometry kit
-MATS = ["stone", "soot", "bronze", "iron", "enamel", "ember"]
+MATS = ["stone", "soot", "bronze", "iron", "enamel", "ember", "amber"]
 GEO = {k: {"v": [], "f": [], "s": []} for k in MATS}
 
 def add(mat, verts, faces, smooth):
@@ -371,27 +373,66 @@ def build():
                       0.01, 0.065)
             prev = phi
 
-    # ---- crown medallion: rising sun over anvil, with crown rays
+    # ---- amber seam glints: thin warm strips recessed deep in every voussoir joint
+    for i in range(1, nv):
+        a = a0 + i * step; ca, sa = math.cos(a), math.sin(a); w = 0.0045
+        q = [(AC[0] + r * ca - sg * w * sa, AC[1] + r * sa + sg * w * ca)
+             for r, sg in ((RI + 0.05, -1), (RO - 0.04, -1), (RO - 0.04, 1), (RI + 0.05, 1))]
+        prism("amber", q, -0.02, 0.135)
+
+    # ---- crown: the Copperpot heirloom smith mark, one readable copper relief.
+    # Forged iron heater shield, deep enamel field, raised copper pot with a sledge standing in it,
+    # leaf crest above and acanthus scrolls rolling out over the extrados.
     mx, my = MED
-    for k, phi in enumerate([math.radians(a) for a in range(10, 171, 20)]):
-        r1 = 0.60 if k % 2 == 0 else 0.53
-        dx, dy = math.cos(phi), math.sin(phi)
-        ribbon("bronze", [(mx + dx * 0.38, my + dy * 0.38), (mx + dx * r1, my + dy * r1)], 0.07, 0.03, 0.15, 0.19)
-    ring("bronze", mx, my, 0.335, 0.42, 0.15, 0.235, 32)
-    disc("enamel", mx, my, 0.34, 0.15, 0.19, 32)
-    for k in range(8):
-        a = math.pi / 8 + k * math.pi / 4
-        disc("iron", mx + 0.378 * math.cos(a), my + 0.378 * math.sin(a), 0.016, 0.235, 0.247, 6)
-    sx, sy = mx + 0.03, my + 0.04
-    prism("bronze", arcpts(sx, sy, 0.15, 0, math.pi, 14), 0.19, 0.215)
-    for k in range(7):
-        phi = math.radians(12 + k * 26)
-        dx, dy = math.cos(phi), math.sin(phi)
-        ribbon("bronze", [(sx + dx * 0.185, sy + dy * 0.185), (sx + dx * 0.29, sy + dy * 0.29)], 0.04, 0.012, 0.19, 0.212)
-    anvil = [(-0.30, 0.06), (-0.14, 0.085), (0.22, 0.085), (0.22, 0.02), (0.12, 0.0), (0.08, -0.08),
-             (0.17, -0.15), (0.17, -0.19), (-0.15, -0.19), (-0.15, -0.15), (-0.06, -0.08), (-0.10, 0.0),
-             (-0.18, 0.02)]
-    prism("iron", [(mx + x * 0.95, sy - 0.005 + y * 0.95) for x, y in anvil], 0.19, 0.245)
+    def shield(sc, dy=0.0):
+        loc = [(-0.40 + 0.80 * i / 12, 0.30 + 0.035 * math.sin(math.pi * i / 6) ** 2) for i in range(13)]
+        loc += bez((0.40, 0.30), (0.42, -0.10), (0.22, -0.36), (0.0, -0.50), 10)[1:]
+        loc += bez((0.0, -0.50), (-0.22, -0.36), (-0.42, -0.10), (-0.40, 0.30), 10)[1:-1]
+        return [(mx + x * sc, my + dy + y * sc) for x, y in loc]
+    prism("iron", shield(1.0), 0.12, 0.215)                   # forged rim
+    prism("enamel", shield(0.90, 0.012), 0.215, 0.222)        # deep blue-green field
+    for x, y in shield(0.95, 0.006)[::3]:
+        disc("iron", x, y, 0.014, 0.215, 0.23, 6)
+    py = my - 0.07                                            # pot: bowl, rolled rim, ears, feet
+    bowl = [(mx + 0.20 * math.cos(a), py + 0.17 * math.sin(a)) for a in np.linspace(math.pi * 1.03, math.pi * 1.97, 14)]
+    prism("bronze", bowl + [(mx + 0.19, py + 0.02), (mx - 0.19, py + 0.02)], 0.222, 0.243)
+    prism("bronze", [(mx - 0.235, py + 0.02), (mx + 0.235, py + 0.02), (mx + 0.215, py + 0.065), (mx - 0.215, py + 0.065)], 0.222, 0.247)
+    for sx_ in (-1, 1):
+        ring("bronze", mx + sx_ * 0.235, py - 0.02, 0.028, 0.045, 0.222, 0.24, 12)
+        box("bronze", mx + sx_ * 0.08 - 0.022, mx + sx_ * 0.08 + 0.022, py - 0.205, py - 0.15, 0.222, 0.24)
+    box("bronze", mx - 0.022, mx + 0.022, py - 0.205, py - 0.15, 0.222, 0.24)
+    def rot(pts, a):
+        c, s_ = math.cos(a), math.sin(a)
+        return [(mx + (x - mx) * c - (y - py) * s_, py + (x - mx) * s_ + (y - py) * c) for x, y in pts]
+    cant = math.radians(-14)                                  # the sledge, canted like a signature
+    prism("iron", rot([(mx - 0.018, py + 0.06), (mx + 0.018, py + 0.06), (mx + 0.018, py + 0.30), (mx - 0.018, py + 0.30)], cant), 0.222, 0.24)
+    prism("iron", rot([(mx - 0.12, py + 0.29), (mx + 0.12, py + 0.29), (mx + 0.14, py + 0.31), (mx + 0.14, py + 0.37),
+                       (mx + 0.12, py + 0.39), (mx - 0.12, py + 0.39), (mx - 0.14, py + 0.37), (mx - 0.14, py + 0.31)], cant), 0.222, 0.246)
+    prism("bronze", rot([(mx - 0.06, py + 0.31), (mx + 0.06, py + 0.31), (mx + 0.06, py + 0.37), (mx - 0.06, py + 0.37)], cant), 0.246, 0.25)
+    for cx_, cy_ in ((mx - 0.24, py + 0.30), (mx - 0.27, py + 0.20), (mx + 0.25, py + 0.33)):   # inlaid amber sparks
+        prism("amber", [(cx_, cy_ - 0.028), (cx_ + 0.009, cy_), (cx_, cy_ + 0.028), (cx_ - 0.009, cy_)], 0.218, 0.224)
+    for k, ang in enumerate((62, 90, 118)):                   # forged leaf crest
+        a = math.radians(ang); ln = 0.22 if k == 1 else 0.16; bx, by = mx, my + 0.30
+        tip = (bx + ln * math.cos(a), by + ln * math.sin(a))
+        ribbon("bronze", bez((bx, by), (bx + 0.4 * ln * math.cos(a) - 0.03 * math.sin(a), by + 0.4 * ln * math.sin(a)),
+                             (bx + 0.8 * ln * math.cos(a) + 0.03 * math.sin(a), by + 0.8 * ln * math.sin(a)), tip, 8),
+               0.075, 0.004, 0.14, 0.205)
+    def scroll(s):
+        path = bez((s * 0.30, 3.98), (s * 0.62, 3.90), (s * 0.84, 4.28), (s * 0.68, 4.42), 20)
+        ribbon("bronze", path, 0.09, 0.045, 0.13, 0.19)
+        cxs, cys = s * 0.61, 4.355
+        pts = [(cxs + s * (0.075 - 0.055 * i / 16) * math.cos(math.pi * 0.25 + 2 * math.pi * 0.95 * i / 16),
+                cys + (0.075 - 0.055 * i / 16) * math.sin(math.pi * 0.25 + 2 * math.pi * 0.95 * i / 16)) for i in range(17)]
+        ribbon("bronze", pts, 0.045, 0.016, 0.14, 0.195)
+        disc("iron", cxs, cys, 0.02, 0.18, 0.2, 8)
+        ribbon("iron", bez((s * 0.42, 3.97), (s * 0.80, 3.86), (s * 1.10, 3.90), (s * 1.20, 4.05), 10), 0.04, 0.018, 0.15, 0.185)
+        for t, sd in ((7, 1), (12, -1), (16, 1)):             # acanthus leaflets along the scroll
+            p = path[t]; a = sd * 0.9
+            prism("bronze", [(p[0] + s * u * math.cos(a) - s * v * math.sin(a) * 0, p[1] + u * math.sin(a) + v)
+                             for u, v in ((0, 0), (0.04, 0.018), (0.09, 0.012), (0.12, 0), (0.09, -0.01), (0.04, -0.012))],
+                  0.15, 0.205)
+    mirror(scroll)
+
 
     # ---- whiplash tendrils: flue head sweeping to the medallion (art-nouveau silhouette)
     def tendril(s):
@@ -446,12 +487,13 @@ def main():
         "iron": make_mat("M_Reredos_ForgedIron", base=(0.075, 0.08, 0.09), normal_tex=T["metal_n"], nstr=0.6, orm=T["orm"]),
         "enamel": make_mat("M_Reredos_Enamel", base=(0.04, 0.22, 0.21), normal_tex=T["metal_n"], nstr=0.15, rough=0.28),
         "ember": make_mat("M_Reredos_Embers", emis_tex=T["ember"], emis=2.2, rough=0.9),
+        "amber": make_mat("M_Reredos_AmberSeam", base=(0.9, 0.5, 0.16), rough=0.35, emis_col=(1.0, 0.55, 0.16), emis=3.0),
     }
     build()
     root = bpy.data.objects.new("ForgeReredos", None); bpy.context.scene.collection.objects.link(root)
     parts = [("Reredos_Stone", ["stone", "soot"], [1.2, 1.2], 0.014),
              ("Reredos_Metal", ["bronze", "iron", "enamel"], [0.6, 0.6, 0.6], 0.0),
-             ("Reredos_Embers", ["ember"], [0.4], 0.0)]
+             ("Reredos_Embers", ["ember", "amber"], [0.4, 0.4], 0.0)]
     for name, keys, sc, bev in parts:
         ob = mesh_obj(name, keys, [M[k] for k in keys], sc)
         ob.parent = root
@@ -517,12 +559,15 @@ def render_preview():
     plane("ctx_wall", [(-6, 0, -0.26), (6, 0, -0.26), (6, 6, -0.26), (-6, 6, -0.26)], (0.33, 0.27, 0.21))
     plane("ctx_door", [(-1.50, 0, -0.25), (1.50, 0, -0.25), (1.50, 2.84, -0.25), (-1.50, 2.84, -0.25)], (0.035, 0.03, 0.03))
     plane("ctx_floor", [(-8, 0, -0.3), (8, 0, -0.3), (8, 0, 14), (-8, 0, 14)], (0.32, 0.31, 0.29))
-    for eng in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
-        try: sc.render.engine = eng; break
-        except TypeError: pass
-    try: sc.eevee.taa_render_samples = 48
-    except Exception: pass
-    sc.render.resolution_x, sc.render.resolution_y = 960, 960
+    door = os.path.join(OUT, "foundry_door.glb")      # composite the sibling door, set into the reveal
+    if os.path.exists(door):
+        before = set(bpy.context.scene.objects)
+        bpy.ops.import_scene.gltf(filepath=door)
+        for o in set(bpy.context.scene.objects) - before:
+            if o.parent is None: o.location.y += 0.12
+    sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = 3
+    sc.cycles.use_denoising = True
+    sc.render.resolution_x, sc.render.resolution_y = 640, 640
     sc.view_settings.view_transform = "AgX"
     w = bpy.data.worlds.new("W"); sc.world = w; w.use_nodes = True
     w.node_tree.nodes["Background"].inputs["Color"].default_value = (0.32, 0.42, 0.6, 1)
