@@ -13,7 +13,7 @@ NOSE_TIP = (0.0, 1.646)
 ALA = (0.017, 1.638)
 CHEEK = (0.050, 1.652)
 BROW = (0.040, 1.706)
-MOUTH = (0.045, 0.0185, 1.613)
+MOUTH = (0.052, 0.020, 1.613)       # mirrors widened PA_X/PA_Z
 
 # ---- palette (linear) ---------------------------------------------------------------------------------------
 BASE = np.array((0.62, 0.33, 0.21))        # sun-and-forge tanned ruddy skin, warmer than the old pale peach
@@ -50,12 +50,19 @@ def _line(xx, zz, pts, width, mirror=True):
     return np.exp(-(d/width)**2)*taper
 
 
-def face_maps(n=512):
+def _soft(a, n):
+    """Cheap separable blur (~6 px at 1024) for colour halos around painted creases."""
+    k = max(2, int(6*n/1024)); g = np.exp(-(np.arange(-2*k, 2*k+1)/k)**2); g /= g.sum()
+    a = np.apply_along_axis(lambda r: np.convolve(r, g, 'same'), 0, a)
+    return np.apply_along_axis(lambda r: np.convolve(r, g, 'same'), 1, a)
+
+
+def face_maps(n=1024):
     """Returns (colour, roughness, height, ao) arrays for the face skin."""
     xx, zz = _grid(n)
     warm = TX.pnoise(n, 2.2, 211); cool = TX.pnoise(n, 1.9, 212); mot = TX.pnoise(n, 1.4, 213)
-    pore = TX.pnoise(n, 0.55, 214, lo=40); sweat = np.clip((TX.pnoise(n, 1.6, 215) - 0.5)*2.4, 0, 1)
-    brush = TX.pnoise(n, 1.1, 217, lo=6)                      # painterly mid-frequency mottling
+    pore = TX.pnoise(n, 0.55, 214, lo=40*n/512); pore2 = TX.pnoise(n, 0.35, 218, lo=120*n/512); sweat = np.clip((TX.pnoise(n, 1.6, 215) - 0.5)*2.4, 0, 1)
+    brush = TX.pnoise(n, 1.1, 217, lo=6*n/512)                     # painterly mid-frequency mottling
     mx, mz, mc = MOUTH
     mouth_r = (xx/mx)**2 + ((zz-mc)/mz)**2
     keep = np.clip((mouth_r - 1.0)/0.8, 0, 1)                # nothing painted inside the lip aperture
@@ -111,17 +118,55 @@ def face_maps(n=512):
     # alar crease and nostril accent, nose-bridge side shading
     stroke([(0.013, 1.645), (0.021, 1.643), (0.024, 1.636), (0.019, 1.631)], 0.0016, 0.70, 1.0)
     stroke([(0.004, 1.632), (0.011, 1.633), (0.016, 1.635)], 0.0018, 0.80, 0.4)              # nostril shadow
+    # LIKENESS pass (matches the resculpted broad bulb + flared alae): wing rim, nostril openings, deep smile folds,
+    # chin dimple, extra crow's-feet fan and fine under-eye texture.
+    stroke([(0.020, 1.648), (0.030, 1.644), (0.032, 1.636), (0.026, 1.629)], 0.0020, 0.75, 1.3)    # alar crease
+    stroke([(0.005, 1.629), (0.012, 1.630), (0.019, 1.632)], 0.0020, 0.35, 0.6)                    # nostril rim (soft)
+    stroke([(0.031, 1.638), (0.040, 1.626), (0.049, 1.612), (0.055, 1.596)], 0.0024, 0.65, 1.4)    # laugh line
+    stroke([(0.0, 1.570), (0.0, 1.580)], 0.0020, 0.35, 1.0, mirror=False)                            # chin dimple
+    stroke([(0.012, 1.588), (0.022, 1.590)], 0.0022, 0.25, 0.6)                                     # mentolabial
+    for a, ln in ((-0.35, 0.021), (0.0, 0.024), (0.35, 0.020), (0.70, 0.014)):
+        x0, z0 = 0.063, 1.683 + 0.004*a
+        stroke([(x0, z0), (x0+ln*np.cos(a)*0.5, z0+ln*np.sin(a)*0.45), (x0+ln*np.cos(a), z0+ln*np.sin(a)*0.7)], 0.0011, 0.45, 1.0)
+    for z0 in (1.676, 1.6715):                                                                     # lower-lid fine lines
+        stroke([(0.027, z0), (0.040, z0-0.003), (0.053, z0+0.001)], 0.0009, 0.25, 0.5)
     lines = np.clip(acc['l'], 0, 1)*keep
     col = col*(1-lines[..., None]*0.70) + CREASE*lines[..., None]*0.70
+    # crease warmth: blood-red halo around every fold (living skin, not ink lines)
+    halo = np.clip(acc['l']*0.0 + _soft(np.clip(acc['l'], 0, 1), n), 0, 1)*keep
+    col = col*(1-halo[..., None]*0.25) + ROSE*halo[..., None]*0.25
+    # SECOND PASS ---- dropped round bulb (5 mm lower): blush across the bridge, two soft oval nostrils under the ball
+    bridge = _blob(xx, zz, 0.0, 1.662, 0.020, 0.007, False)*0.55 + _blob(xx, zz, 0.024, 1.662, 0.012, 0.006)*0.35
+    col = col*(1-bridge[..., None]*0.35) + ROSE*bridge[..., None]*0.35
+    nost = _blob(xx, zz, 0.0085, 1.6285, 0.0042, 0.0019)*keep
+    col *= (1 - 0.55*np.clip(nost, 0, 1))[..., None]
+    col = col*(1-0.25*_blob(xx, zz, 0.0, 1.627, 0.004, 0.0020, False)[..., None]) \
+        + np.array((0.55, 0.20, 0.13))*0.25*_blob(xx, zz, 0.0, 1.627, 0.004, 0.0020, False)[..., None]   # columella warm
+    # warm darker eyelids (upper lid skin + lid crease) with fine detail, plus socket depth
+    lid = _blob(xx, zz, EYE[0], EYE[1]+0.007, 0.017, 0.006)
+    crease = _line(xx, zz, [(0.024, 1.6945), (0.039, 1.6985), (0.055, 1.693)], 0.0014)
+    lidc = np.clip(lid*0.55 + crease*0.6 + (TX.pnoise(n, 0.4, 219)-0.5)*0.15*lid, 0, 1)
+    col = col*(1-lidc[..., None]*0.45) + np.array((0.36, 0.15, 0.10))*lidc[..., None]*0.45
+    # chin: natural darker skin around the chin, fading into stubble directly under the mouth (beard goes over it)
+    chin = np.clip(_blob(xx, zz, 0.0, 1.578, 0.040, 0.022, False)*keep, 0, 1)
+    col = col*(1-chin[..., None]*0.30) + np.array((0.40, 0.21, 0.15))*chin[..., None]*0.30
+    stub_mask = np.clip(_blob(xx, zz, 0.0, 1.586, 0.034, 0.014, False)*keep, 0, 1)
+    stub = np.clip((TX.pnoise(n, 0.18, 220, lo=160*n/512) - 0.45)*3.0, 0, 1)*stub_mask
+    col = col*(1-stub[..., None]*0.45) + np.array((0.17, 0.085, 0.055))*stub[..., None]*0.45
+    # bulb form shading: warm sub-surface red on the tip and wings, soft terminator under the bulb
+    tipred = _blob(xx, zz, 0.0, 1.641, 0.022, 0.014, False) + 0.9*_blob(xx, zz, 0.021, 1.634, 0.010, 0.008)
+    col = col*(1-np.clip(tipred, 0, 1)[..., None]*0.30) + np.array((0.74, 0.24, 0.15))*np.clip(tipred, 0, 1)[..., None]*0.30
+    under = _blob(xx, zz, 0.0, 1.626, 0.020, 0.004, False)*keep
+    col *= (1 - 0.28*under)[..., None]
 
     # ---- freckles: dense on nose bridge and cheek apples, sparse elsewhere; individually sized
-    rng = np.random.default_rng(216); fr = np.zeros((n, n)); yy, kx = np.mgrid[-4:5, -4:5]
+    rng = np.random.default_rng(216); fr = np.zeros((n, n)); K = int(4*n/512); yy, kx = np.mgrid[-K:K+1, -K:K+1]
     dens = 0.25 + 1.6*np.clip(apple*1.2 + _blob(xx, zz, 0.0, 1.660, 0.03, 0.02, False), 0, 1)
     cdf = (dens/dens.sum()).ravel().cumsum()
-    for idx in np.searchsorted(cdf, rng.random(900)):
-        y, x = divmod(int(min(idx, n*n-1)), n); r = rng.uniform(0.9, 2.4)
-        fr[np.ix_((y+np.arange(-4, 5)) % n, (x+np.arange(-4, 5)) % n)] += np.exp(-(kx*kx+yy*yy)/(r*r))*rng.uniform(0.25, 0.8)
-    fr = np.clip(fr, 0, 1)*0.55*keep
+    for idx in np.searchsorted(cdf, rng.random(520)):   # restrained, like the hero face
+        y, x = divmod(int(min(idx, n*n-1)), n); r = rng.uniform(0.9, 2.4)*n/512
+        fr[np.ix_((y+np.arange(-K, K+1)) % n, (x+np.arange(-K, K+1)) % n)] += np.exp(-(kx*kx+yy*yy)/(r*r))*rng.uniform(0.25, 0.8)
+    fr = np.clip(fr, 0, 1)*0.40*keep
     col = col*(1-fr[..., None]) + FRECK*fr[..., None]
 
     # ---- subtle painted AO: under brow, nose sides, alar groove, mouth corners, under cheeks, around ears
@@ -134,13 +179,13 @@ def face_maps(n=512):
     col *= ao[..., None]**1.2
 
     # ---- height (normal map): wrinkles + sculpted pores + soft skin undulation
-    h = acc['h']*keep*0.6 + pore*0.35 + mot*0.25 + 0.4*apple
+    h = acc['h']*keep*0.6 + pore*0.30 + pore2*0.18 + mot*0.25 + 0.4*apple
     rough = 0.58 + 0.08*pore - 0.14*sweat - 0.10*_blob(xx, zz, 0.0, NOSE_TIP[1], 0.014, 0.012, False) \
         - 0.06*_blob(xx, zz, 0.0, 1.74, 0.06, 0.02, False) + 0.08*lines           # oily nose tip & forehead sheen
     return np.clip(col, 0, 1), np.clip(rough, 0.32, 0.9), h, ao
 
 
-def face_skin(n=512):
+def face_skin(n=1024):
     """Painterly warm face skin: (base colour, roughness, normal) for tmat(). Signature unchanged."""
     col, rough, h, _ = face_maps(n)
     return col, rough, TX.normal_from(h, 2.6)

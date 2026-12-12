@@ -15,22 +15,37 @@ def ss(t):
     t = max(0.0, min(1.0, t)); return t*t*(3-2*t)
 
 # ------------------------------------------------------------------ fabric
-def twill_maps(TX, n=1024, col=(.081,.215,.210)):   # concept: deep blue-green teal, not seafoam
-    """Herringbone twill: ~5 mm diagonal ribs reversing in ~17 mm columns, low contrast, soft slubs."""
+def twill_maps(TX, n=1024, col=(.062,.185,.182)):   # concept: deep blue-green teal, not seafoam
+    """Thick nubby herringbone (concept swatch): ~12 mm chevron columns of plied ribs (~5 mm) on the body
+    cylinder UV (2 tiles round, 1.5/m tall). Each rib is a chain of yarn nubs; columns break with a sunk
+    'reversal' line. Pale-teal yarn tips over deep teal valleys, rubbed lighter on the macro high points,
+    grime in the low ones. Bold enough to survive to 64 px mips."""
     np = TX.np
-    u, v = TX.grid(n); cols, ribs = 36, 108
-    sgn = np.where((np.floor(u*cols) % 2) == 0, 1.0, -1.0)
-    h = 0.5 + 0.5*np.sin(2*np.pi*(u*ribs + sgn*v*ribs))
-    slub = TX.pnoise(n, 1.3, 91); fine = TX.pnoise(n, 0.4, 92, lo=60)
-    c = np.array(col)[None, None, :]*(0.95 + 0.05*h[..., None])*(0.90 + 0.15*slub[..., None])*(0.97 + 0.05*fine[..., None])
-    rough = 0.80 + 0.05*(1 - h) + 0.05*slub
-    return c, rough, TX.normal_from(h*0.55 + fine*0.25, 1.1)
+    u, v = TX.grid(n); cols, ribs, nubs = 44, 120, 240
+    ci = np.floor(u*cols); sgn = np.where((ci % 2) == 0, 1.0, -1.0)
+    fu = u*cols - ci                                                   # position across the column 0..1
+    slub = TX.pnoise(n, 1.3, 91); fine = TX.pnoise(n, 0.4, 92, lo=60); macro = TX.pnoise(n, 2.3, 93)
+    ph = 2*np.pi*(u*ribs*0.5 + sgn*v*ribs) + slub*2.0
+    rib = (0.5 + 0.5*np.sin(ph))**0.8                                  # fat diagonal ribs
+    along = 2*np.pi*(sgn*u*nubs*0.5 - v*nubs*0.5)
+    nub = 0.5 + 0.5*np.sin(along + fine*3)                             # ply twist nubs along each rib
+    rev = TX.sstep(0.0, 0.07, np.minimum(fu, 1-fu))                    # chevron reversal groove
+    h = rib*(0.65 + 0.35*nub)*rev*(0.8 + 0.4*slub)
+    rng = np.random.default_rng(94); yr = rng.random(ribs*4)
+    ry = yr[(np.floor((u*ribs*0.5 + sgn*v*ribs)).astype(int)) % len(yr)]   # per-yarn dye variation
+    tip = np.array((0.16, 0.33, 0.31)); deep = np.array(col)*0.68
+    c = deep[None, None, :]*(1-h[..., None]) + (np.array(col)*(0.9 + 0.25*ry[..., None]))*h[..., None]
+    c = c + (tip - np.array(col))[None, None, :]*(h[..., None]**3)*0.55
+    wear = TX.sstep(0.55, 0.85, macro)
+    c = c*(1 + 0.25*wear[..., None]*h[..., None])*(1 - 0.25*(1 - macro[..., None])**2)*(0.95 + 0.1*fine[..., None])
+    rough = 0.84 + 0.10*(1 - h) - 0.06*wear
+    return c, rough, TX.normal_from(TX.blur(h*1.0 + fine*0.12 + macro*0.4, 1), 4.0)
 
 _LINEN = {}
 def shirt_material(tmat, TX):
-    # cream linen lining shows on the rolled turnbacks (strong value break against the dark teal)
-    _LINEN['m'] = tmat('CuffLinenCream', TX.weave(256, (0.55, 0.47, 0.31), 96, 23), nstr=0.6)
-    return tmat('ShirtHerringboneTwill', twill_maps(TX), nstr=0.6)
+    # cream ribbed/nubby lining on the rolled turnbacks (strong value break against the dark teal, concept cuffs)
+    _LINEN['m'] = tmat('CuffLinenCream', TX.weave(512, (0.70, 0.60, 0.42), 92, 23), nstr=0.68)
+    return tmat('ShirtHerringboneTwill', twill_maps(TX), nstr=0.74)
 
 # ------------------------------------------------------------------ cutting helpers
 def _cut(bm, faces, co, no):

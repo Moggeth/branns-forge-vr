@@ -21,16 +21,23 @@ def aperture(mesh):
 
 def expression(g):
     roles, brows, lids, key = (g[n] for n in ('role_i','brow_i','lid_i','key'))
-    smile = g['PRM'](W=.031, gu=.0055, gl=.0048, tk=.87, smile=.0104, jaw=.0045,
-                     mdz=.0038, msx=1.055, mdy=-.002, bagx=1.27)
+    # LIKENESS: the concept grin is wide, open and toothy, pulled up into the cheeks, and lopsided (Brann's left
+    # corner climbs higher). Each side regenerates the whole mouth from its own parameter set and keeps its half,
+    # so SmileL/SmileR at 0.7 already read as an open grin with the upper teeth showing.
+    # SECOND PASS: a little more lower-lip drop + jaw so a dark band of mouth interior shows under the upper teeth.
+    smiles = {'L': g['PRM'](W=.0385, gu=.0072, gl=.0088, tk=.78, smile=.0128, jaw=.0074,
+                            mdz=.0044, msx=1.08, mdy=-.0022, bagx=1.42, fwd=-.0006),
+              'R': g['PRM'](W=.0365, gu=.0064, gl=.0082, tk=.78, smile=.0108, jaw=.0072,
+                            mdz=.0038, msx=1.07, mdy=-.0020, bagx=1.38, fwd=-.0006)}
     for side,sign in (('L',1),('R',-1)):
-        def corner(i,co):
+        smile = smiles[side]
+        def corner(i,co,smile=smile,sign=sign):
             if i not in roles: return
             kind, data = roles[i]
             weight = ease(-.010,.010,sign*co.x)
             target = g['gen'](kind,data,smile)
             if kind == 'mu':
-                target.z += .013*ease(.013,.063,abs(co.x))
+                target.z += .014*ease(.013,.063,abs(co.x))
             return co.lerp(target,weight)
         def question(i,co):
             if i in brows and co.x*sign>0:
@@ -102,4 +109,4 @@ def fit(g):
             if y>-.054 or not 1.635<z<1.684: continue
             w = ease(.032,.012,abs(x/width-sign*.043))*ease(-.054,-.092,y)
             w *= ease(1.635,1.660,z)*ease(1.684,1.677,z)
-            cheek.data[v.index].co += Vector((.0015*sign,-.0035,.0042))*w
+            cheek.data[v.index].co += Vector((.0018*sign,-.0045,.0030))*w   # SECOND PASS: apple rounds, lid not squeezed

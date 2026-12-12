@@ -139,7 +139,7 @@ SK0 = SK(0, MZ)
 # MOUTH PERFORATION (replaces the old dent): the static body skin around the mouth is cut out. BrannFace rebuilds it as a
 # keyed skin patch from the hole boundary to the back of the lip tube, and the dark lining runs from the inner lip rim
 # into the cavity. No static skin is left behind the aperture, and nothing is clamped per key.
-PA_X, PA_Z, PA_C = 0.045, 0.0185, MZ - 0.002
+PA_X, PA_Z, PA_C = 0.052, 0.020, MZ - 0.002     # LIKENESS: wider aperture for the broad grin (mirrored in face_sculpt.MOUTH)
 def pa_r(x, z): return (x/PA_X)**2 + ((z-PA_C)/PA_Z)**2
 bmp = bmesh.new(); bmp.from_mesh(body.data)
 from mouth_opening import cut_mouth
@@ -160,37 +160,49 @@ def mat(name, col, rough=0.7, metal=0.0, emit=None, spec=0.5):
     if emit: p.inputs['Emission Color'].default_value = (*emit,1); p.inputs['Emission Strength'].default_value = 1.0
     return m
 def tmat(name, maps, metal=0.0, nstr=1.0):
-    col, rough, nrm = maps; m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; p = nt.nodes['Principled BSDF']
+    # maps: (col, rough, nrm) or (col, rough, nrm, metal_map). With a metal map, ORM.B is wired to Metallic
+    # (glTF metallicFactor stays `metal`, texture multiplies it) so patina reads dielectric and scratches bright.
+    col, rough, nrm = maps[:3]; mmap = maps[3] if len(maps) > 3 else None
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; p = nt.nodes['Principled BSDF']
     ib = nt.nodes.new('ShaderNodeTexImage'); ib.image = TX.img(name+'_BaseColor', col); nt.links.new(ib.outputs['Color'], p.inputs['Base Color'])
-    io = nt.nodes.new('ShaderNodeTexImage'); io.image = TX.img(name+'_ORM', TX.orm(rough, metal), True)
+    io = nt.nodes.new('ShaderNodeTexImage'); io.image = TX.img(name+'_ORM', TX.orm(rough, metal if mmap is None else mmap*metal), True)
     sep = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(io.outputs['Color'], sep.inputs['Color'])
     nt.links.new(sep.outputs['Green'], p.inputs['Roughness']); p.inputs['Metallic'].default_value = metal  # explicit metallicFactor
+    if mmap is not None: nt.links.new(sep.outputs['Blue'], p.inputs['Metallic'])
     inn = nt.nodes.new('ShaderNodeTexImage'); inn.image = TX.img(name+'_Normal', nrm, True)
     nm = nt.nodes.new('ShaderNodeNormalMap'); nm.inputs['Strength'].default_value = nstr
     nt.links.new(inn.outputs['Color'], nm.inputs['Color']); nt.links.new(nm.outputs['Normal'], p.inputs['Normal'])
     return m
 M = {
- 'skin': tmat('Skin', TX.skin(512), nstr=0.5), 'shirt': tmat('ShirtTealWeave', TX.weave(512, (0.15,0.34,0.34), 128, 21), nstr=0.35),   # fine cotton, not knit
- 'trousers': tmat('TrousersDark', TX.weave(256, (0.11,0.10,0.095), 30, 31, twill=True)),
- 'boots': tmat('BootLeather', TX.leather(256, (0.13,0.075,0.045), 41)),
- 'apron': tmat('ApronOiledLeather', TX.leather(512, (.235,.118,.062), 51, seams=True)),
- 'patch': tmat('ApronPocketLeather', TX.leather(256, (.315,.175,.092), 61, seams=True)),
- 'copper': mat('DarkCopper', (.50,.235,.08), 0.45, 1.0), 'glass': mat('LensGlass', (0.05,0.08,0.075), 0.28, 0.0, spec=0.2),
- 'band': tmat('GoggleBandLeather', TX.leather(256, (0.12,0.08,0.055), 71)),
- 'faceskin': tmat('FaceSkin', PT.face_skin(512), nstr=0.45),
- 'sclera': mat('Sclera', (.53,.49,.40), 0.32), 'iris': mat('IrisGlacierBlue', (.035,.14,.20), 0.25),
- 'iris_inner': mat('IrisAmber', (.28,.21,.09),.32),
- 'limbus': mat('IrisLimbus', (.015,.036,.05), 0.3),
- 'glint': mat('CornealReflection', (0.72,0.70,0.58), 0.12, emit=(.84,.8,.68)),
- 'pupil': mat('Pupil', (0.006,0.005,0.005), 0.15), 'mouth': mat('MouthInterior', (0.05,0.012,0.012), 0.7),
- 'teeth': mat('Teeth', (0.66,0.61,0.52), 0.35), 'lips': mat('Lips', (.245,.068,.043), 0.55),
+ 'skin': tmat('Skin', TX.skin(1024), nstr=0.7), 'shirt': tmat('ShirtTealWeave', TX.weave(512, (0.075,0.20,0.20), 40, 21), nstr=1.0),   # replaced by ST herringbone
+ 'trousers': tmat('TrousersDark', TX.weave(512, (0.15,0.105,0.075), 40, 31, twill=True), nstr=0.9),   # dusty brown-black wool twill
+ 'boots': tmat('BootLeather', TX.leather(512, (0.20,0.105,0.055), 41), nstr=1.0),
+ 'apron': tmat('ApronOiledLeather', TX.leather(1024, (.27,.135,.068), 51, seams=True), nstr=1.0),       # oiled walnut
+ 'patch': tmat('ApronPocketLeather', TX.leather(512, (.31,.165,.085), 61, seams=True), nstr=1.0),
+ 'copper': tmat('DarkCopper', TX.hammered_metal(512, 101), metal=1.0, nstr=0.9),   # name kept: gear, apron, beard bands
+ 'glass': mat('LensGlass', (0.05,0.08,0.075), 0.28, 0.0, spec=0.2),
+ 'band': tmat('GoggleBandLeather', TX.leather(512, (0.16,0.09,0.05), 71, seams=True), nstr=1.0),
+ 'faceskin': tmat('FaceSkin', PT.face_skin(1024), nstr=0.6),
+ # SECOND PASS eyes: warm ivory sclera (no white paper), deep slate-blue iris with lighter radial streaks,
+ # amber-grey collarette, near-black limbus, softer catchlight.
+ 'sclera': mat('Sclera', (.34,.285,.235), 0.34), 'iris': mat('IrisTealBlue', (.022,.060,.115), 0.26),
+ 'iris_inner': mat('IrisInnerTeal', (.085,.090,.075),.28),
+ 'limbus': mat('IrisLimbus', (.006,.010,.018), 0.32),
+ 'glint': mat('CornealReflection', (0.62,0.62,0.58), 0.10, emit=(0.75,0.73,0.66)),
+ 'iris_streak': mat('IrisStreak', (.060,.125,.190), 0.26),
+ 'pupil': mat('Pupil', (0.002,0.002,0.002), 0.20), 'mouth': mat('MouthInterior', (0.040,0.010,0.009), 0.8),
+ 'teeth': mat('Teeth', (0.56,0.50,0.41), 0.34), 'lips': mat('Lips', (.33,.130,.085), 0.55),   # muted burnt red
  'tongue': mat('Tongue', (0.46,0.12,0.11), 0.45),
- 'button': mat('HornButton', (0.16,0.12,0.08), 0.45), 'gem': mat('PresenceGem', (0.25,0.75,0.85), 0.2, 0.0, (0.1,0.4,0.5)),
+ 'button': tmat('HornButton', TX.leather(128, (0.20,0.14,0.09), 111), nstr=0.6), 'gem': mat('PresenceGem', (0.25,0.75,0.85), 0.2, 0.0, (0.1,0.4,0.5)),
 }
 def cyl_uv(o, us=2.0, vs=1.5):
     me = o.data; uvl = me.uv_layers[0] if me.uv_layers else me.uv_layers.new(name='UVMap')
     for poly in me.polygons:
         uv = []
+        if abs(poly.normal.z) > 0.8:   # shoulder tops / soles / caps: cylinder smears here, use planar XY at same density
+            for li in poly.loop_indices:
+                co = me.vertices[me.loops[li].vertex_index].co; uvl.data[li].uv = (co.x*vs + 0.5, co.y*vs + co.z*vs)
+            continue
         for li in poly.loop_indices:
             co = me.vertices[me.loops[li].vertex_index].co
             uv.append([(math.atan2(co.x, -co.y)/(2*math.pi)+0.5)*us, co.z*vs])
@@ -208,8 +220,25 @@ def portrait_uv(obj):
             p=mesh.vertices[mesh.loops[i].vertex_index].co
             uv.data[i].uv=(0.5+p.x/0.31,(p.z-1.535)/0.30)
 
+HW_UV = {'copper': 9.0, 'button': 30.0}   # tiles per metre for box-projected hardware (~11 cm hammered tile)
+def box_uv(o, slots):
+    """Box-project the faces of the given material slots (object space). Replaces the constant (0.5,0.5)/(0.3,0.3)
+    UVs the apron rivets/roundel/pencil ferrule get, and the cylinder-smeared UVs of gear buckles/rings/mug,
+    so DarkCopper's hammered/patina/scratch maps actually land on them. Per-face dominant axis, no new geometry."""
+    me = o.data
+    if not me.uv_layers: me.uv_layers.new(name='UVMap')
+    uvl = me.uv_layers[0]
+    for poly in me.polygons:
+        s = slots.get(poly.material_index)
+        if s is None: continue
+        n = poly.normal; ax = max(range(3), key=lambda i: abs(n[i])); a, b = [i for i in range(3) if i != ax]
+        off = ax*0.37                            # per-axis offset so box sides don't mirror each other
+        for li in poly.loop_indices:
+            co = me.vertices[me.loops[li].vertex_index].co; uvl.data[li].uv = (co[a]*s + off, co[b]*s + off)
 def add_mats(o, names):
     for n in names: o.data.materials.append(M[n])
+    hw = {i: HW_UV[n] for i, n in enumerate(names) if n in HW_UV}
+    if hw and o.name in ('BrannApron', 'BrannGear'): box_uv(o, hw)
 
 # ---------------------------------------------------------------- weights
 DEF = [n for n in B if B[n][3]]
@@ -490,14 +519,14 @@ skin_obj(gearo, gear_w)
 # ---------------------------------------------------------------- HAIR + BEARD: carved metaball volume
 for _c, _ax, _r in _bands:                     # copper bindings travel with the shortened plait ends
     for _f in torus(_hbm, _c, _ax, _r, 0.0032, seg=18, rs=6): _f.material_index = 1
-M['hair'] = tmat('DarkCopperHair', GR.hair_maps(512, 81), nstr=0.7)
+M['hair'] = tmat('DarkCopperHair', GR.hair_maps(1024, 81), nstr=0.7)
 M['brow'] = tmat('CopperBrow', GR.hair_maps(128, 91), nstr=0.5)
 _gp = M['glass'].node_tree.nodes['Principled BSDF']          # green/slate reflective lens
 _gp.inputs['Base Color'].default_value = (0.05, 0.13, 0.11, 1); _gp.inputs['Roughness'].default_value = 0.06
 _gp.inputs['Metallic'].default_value = 0.55; _gp.inputs['Specular IOR Level'].default_value = 1.0
 _hme = bpy.data.meshes.new('BrannHairBeard'); _hbm.to_mesh(_hme); _hbm.free()
 hair = bpy.data.objects.new('BrannHairBeard', _hme); COL.objects.link(hair); _hme.shade_smooth()
-add_mats(hair, ['hair']); hair.data.materials.append(M['copper'])
+add_mats(hair, ['hair', 'copper'])
 def hair_w(p):
     if p.z > 1.64 or (p.y > -0.05 and p.z > 1.60): return [(1,'Head')]
     if p.z > 1.585 and p.y > -0.075: return [(0.6,'Head'),(0.4,'Jaw')]
@@ -518,28 +547,34 @@ for s in 'LR':
     for v in r['verts']: v.co = c + rx @ v.co
     for f in {f for v in r['verts'] for f in v.link_faces}:
         d = (f.calc_center_median() - c).normalized(); fw = -d.y
-        f.material_index = 2 if fw > .96 else (5 if fw > .95 else (1 if fw > .865 else (3 if fw > .815 else 0)))
-    for v in r['verts']:   # PORTRAIT: dished iris sits deep behind the corneal bulge
+        # LIKENESS: smaller pupil, wide teal inner collarette, blue iris body, soft dark limbal ring
+        f.material_index = 2 if fw > .978 else (5 if fw > .958 else (1 if fw > .870 else (3 if fw > .840 else 0)))
+        if f.material_index == 1:   # SECOND PASS: radial pigment spokes (alternating longitudes) in the iris body
+            ang = math.atan2(d.z, d.x); sp = int((ang + math.pi)/(2*math.pi)*48)
+            if sp % 3 == 0 or (sp % 7 == 2 and fw > .91): f.material_index = 6
+    for v in r['verts']:   # PORTRAIT: dished iris sits deep behind the corneal bulge; pupil sinks deeper still
         d = (v.co - c).normalized(); fw = -d.y
-        if fw > 0.866: v.co = c + d*ER*(1 - 0.05*min(1.0, (fw-0.866)/0.1))
+        if fw > 0.866: v.co = c + d*ER*(1 - 0.05*min(1.0, (fw-0.866)/0.1) - 0.03*max(0.0, (fw-0.975)/0.025))
     # A tiny elliptical corneal highlight rotates with each eye and stays
     # below the closed lid. It reads even in the diffuse light of the smithy.
-    normal=V((-0.18,-1,0.14)).normalized()
-    centre=c+normal*(ER*1.008)
-    glint=bmesh.ops.create_uvsphere(eb,u_segments=12,v_segments=6,radius=1.0)['verts']
-    for v in glint:
-        v.co=centre+V((v.co.x*.00157,v.co.y*.00033,v.co.z*.00126))
-        for f in v.link_faces:f.material_index=4
+    # LIKENESS: crisp primary catchlight upper-left plus a small secondary fill sparkle lower-right.
+    for nrm, sx, sz in (((-0.22,-1,0.19), .00085, .00070), ((0.14,-1,-0.11), .00035, .00028)):
+        normal=V(nrm).normalized()
+        centre=c+normal*(ER*1.008)
+        glint=bmesh.ops.create_uvsphere(eb,u_segments=12,v_segments=6,radius=1.0)['verts']
+        for v in glint:
+            v.co=centre+V((v.co.x*sx,v.co.y*.00030,v.co.z*sz))
+            for f in v.link_faces:f.material_index=4
 em = bpy.data.meshes.new('Eyes'); eb.to_mesh(em); eb.free()
 eyes = bpy.data.objects.new('BrannEyes', em); COL.objects.link(eyes); em.shade_smooth()
-add_mats(eyes, ['sclera','iris','pupil','limbus','glint','iris_inner'])
+add_mats(eyes, ['sclera','iris','pupil','limbus','glint','iris_inner','iris_streak'])
 skin_obj(eyes, lambda p: [(1, 'EyeL' if p.x > 0 else 'EyeR')])
 
 # ---------------------------------------------------------------- FACE RIG mesh: lids, lips, mouth interior, teeth, brows
 fb = bmesh.new(); PART = {}
 def sph(c, R, a, e):  # forward is -Y
     return V(c) + R*V((math.sin(a)*math.cos(e), -math.cos(a)*math.cos(e), math.sin(e)))
-LID_OPEN, LID_CLOSED, LID_TOP = math.radians(34), math.radians(-48), math.radians(95)
+LID_OPEN, LID_CLOSED, LID_TOP = math.radians(27), math.radians(-48), math.radians(95)   # LIKENESS: weightier lid, less stare
 lid_info = {}
 # PORTRAIT: heavy hooded upper lids (outer corner droop, R lid slightly lower), rolled lid margin,
 # and a raised, thick lower lid that the smile apples push up at the outer corner.
@@ -565,19 +600,19 @@ for s in 'LR':
         top = math.radians(-27 + 7*max(0.0, outer)**1.5)
         lo.append([fb.verts.new(sph(c, R*k2, a, top+math.radians(de))) for k2, de in ((0.94, 0), (1.04, -6), (1.10, -22))])
     for i in range(na):
-        for j in range(2):
-            fb.faces.new((lo[i][j+1], lo[i+1][j+1], lo[i+1][j], lo[i][j])).material_index = 0
+        for j in range(2):   # LIKENESS: inner rolled strip is the moist pink waterline (lips material)
+            fb.faces.new((lo[i][j+1], lo[i+1][j+1], lo[i+1][j], lo[i][j])).material_index = 1 if j == 0 else 0
 # ---- MOUTH: parametric lip tube (40 loops x 10 sections), open-front mouth bag, arch teeth, tongue, moustache.
 # Every mouth part is regenerated from a parameter set per shape key, so keys are sculpt-consistent and additive.
 MC = V((0, SK0, MZ))
-REST = dict(W=.0255, gu=0, gl=0, tk=1, fwd=0, smile=.0048, yb=0, ylow=0, zlow=0, depth=1, jaw=0, ut=0, tip=0,
+REST = dict(W=.0300, gu=0, gl=0, tk=1, fwd=0, smile=.0048, yb=0, ylow=0, zlow=0, depth=1, jaw=0, ut=0, tip=0,
             msx=1, mdz=0, mdy=0, bagx=1)
 def PRM(**k): d = dict(REST); d.update(k); return d
 def sstep(e0, e1, x): t = max(0.0, min(1.0, (x-e0)/(e1-e0))); return t*t*(3-2*t)
 def lip_pt(a, b, p):
     c, s = math.cos(a), math.sin(a); ss = abs(s); w = sstep(-0.25, 0.25, s)
     tu = 0.0036*(1-0.6*c*c) + 0.0013; tl = 0.0046*(1-0.65*c*c) + 0.0013     # fuller lower lip, thin corners
-    t = (tu*w + tl*(1-w))*p['tk']*0.86; x = p['W']*c
+    t = (tu*w + tl*(1-w))*p['tk']*0.70; x = p['W']*c                         # LIKENESS: slim pink ring, not a pucker
     zc = t*s + (p['gu']*ss**0.7 if s >= 0 else -p['gl']*ss**0.7 + p['zlow']*ss) + p['smile']*c*c
     if s > 0: zc -= 0.0006*math.exp(-(x/0.003)**2)*ss                         # cupid's bow notch
     n = V((0.3*c, 0, s)); n = n.normalized() if n.length > 1e-6 else V((1, 0, 0))
@@ -668,8 +703,9 @@ def tooth_row(n, x0, dx, w, y0, top, bots, kind):
         fs = box(fb, (x, y0 + 22*x*x, MZ + (top+bot)/2), (w, 0.002, top-bot), q)
         for f in fs: f.material_index = 3
         for v in {v for f in fs for v in f.verts}: ROLE[v] = (kind, v.co.copy())
-tooth_row(6, -0.0125, 0.005, 0.0044, SK0 + 0.0030, 0.0055, (-0.0001, -0.0004, -0.0009, -0.0009, -0.0004, -0.0001), 'tU')
-tooth_row(6, -0.0105, 0.0042, 0.0038, SK0 + 0.0045, -0.0012, (-0.0052,)*6, 'tL')
+# LIKENESS: a broad 8-tooth upper arch so the wide grin shows a full row of teeth (incisors longest)
+tooth_row(8, -0.0182, 0.0052, 0.0046, SK0 + 0.0030, 0.0058, (0.0006, 0.0002, -0.0004, -0.0010, -0.0010, -0.0004, 0.0002, 0.0006), 'tU')
+tooth_row(8, -0.0150, 0.0043, 0.0039, SK0 + 0.0045, -0.0012, (-0.0052,)*8, 'tL')
 GR.moustache(fb, ROLE, 6)   # GROOM: two swept, tapered lock sections per side (role 'mu')
 def gen(kind, d, p):
     if kind == 'lip': return lip_pt(d[0], d[1], p)
@@ -733,10 +769,10 @@ for s in 'LR':
     key('Blink'+s, blink)
 # Mouth controls (all additive, 0..1). See HANDOFF.md for viseme recipes.
 MKEYS = {
- 'MouthOpen':  PRM(gl=0.012, gu=0.0012, W=0.0215, tk=0.92, jaw=0.010, mdz=0.0008, bagx=0.95),            # jaw drop, round-ish aperture
- 'MouthWide':  PRM(W=0.029, gl=0.0016, gu=0.0010, tk=0.84, smile=0.0030, jaw=0.0016, msx=1.07, mdz=0.0012, bagx=1.2),  # S/E/ee spread
- 'MouthRound': PRM(W=0.0125, gu=0.0035, gl=0.0055, tk=1.12, fwd=0.0045, smile=0.0, jaw=0.0055, msx=0.92, mdy=-0.0015, bagx=0.6), # O/U/W pucker
- 'LipPress':   PRM(tk=0.70, depth=0.8, yb=0.0012, W=0.0245, smile=0.0012, mdz=-0.0008),       # M/B/P closed press
+ 'MouthOpen':  PRM(gl=0.012, gu=0.0020, W=0.0275, tk=0.92, jaw=0.010, mdz=0.0008, bagx=0.95),            # jaw drop, round-ish aperture
+ 'MouthWide':  PRM(W=0.0365, gl=0.0026, gu=0.0024, tk=0.84, smile=0.0030, jaw=0.0016, msx=1.07, mdz=0.0012, bagx=1.2),  # S/E/ee spread
+ 'MouthRound': PRM(W=0.0170, gu=0.0035, gl=0.0055, tk=1.12, fwd=0.0045, smile=0.0, jaw=0.0055, msx=0.92, mdy=-0.0015, bagx=0.6), # O/U/W pucker
+ 'LipPress':   PRM(tk=0.70, depth=0.8, yb=0.0012, W=0.0290, smile=0.0012, mdz=-0.0008),       # M/B/P closed press
  'MouthTeeth': PRM(gu=0.0045, zlow=0.0012, ylow=0.0042, ut=-0.0012, mdz=0.0018),             # F/V: incisors on lower lip
  'TongueTip':  PRM(tip=1),                                                                    # L/T/D/N/TH tip lift
 }
