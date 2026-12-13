@@ -14,6 +14,7 @@ const Zones = {
 }
 const Hues = {"grass":"b5e889","crystal":"9ce4ff","ember":"ff8f43","wood":"ffc987","metal":"d9e4ff","stone":"f6edce"}
 var game
+var silent := false
 var fx := Art.new()
 var voices: Array[AudioStreamPlayer3D] = []
 var sounds := {}
@@ -101,7 +102,9 @@ func contact(event: String,id: String,point: Vector3,normal: Vector3,strength: f
 	if forward.length_squared()<0.001: forward = normal.cross(Vector3.RIGHT if absf(normal.x)<0.9 else Vector3.UP)
 	var frame := Transform3D(Basis.looking_at(forward.normalized(),normal),point)
 	var tint := Color(Hues.get(surface,"ffe7c4")) if event in ["gather","touch"] else Color.TRANSPARENT
-	fx.burst(event,surface,frame,strength,tint)
+	var preferences = game.get("playful_feedback")
+	if preferences==null or (preferences.enabled and not preferences.reduced_motion):
+		fx.burst(event,surface,frame,strength,tint)
 	events[event] = int(events.get(event,0))+1
 	var voice := voices[serial%voices.size()]
 	serial+=1
@@ -109,7 +112,7 @@ func contact(event: String,id: String,point: Vector3,normal: Vector3,strength: f
 	voice.stream=sounds["gather" if event=="gather" else surface]
 	voice.volume_db=lerpf(-24.0,-9.0,strength)
 	voice.pitch_scale=0.94+float((serial*7)%13)*0.01
-	if DisplayServer.get_name()!="headless": voice.play()
+	if not silent and DisplayServer.get_name()!="headless" and (preferences==null or preferences.audio_enabled): voice.play()
 	if hand is XRController3D and is_instance_valid(hand) and hand.get_is_active():
 		var key: int = hand.get_instance_id()
 		if game.elapsed < float(pulses.get(key,-1.0)): return

@@ -61,13 +61,14 @@ func collect(point: Vector3,id: String,hand=null):
 	if id=="meteor_gem": id="star_gem"
 	var up: Vector3=game.local_up_at(point)
 	var target = hand if is_instance_valid(hand) and hand!=game.camera else game.workshop.pouch
+	game.trail.contact("gather",id,point,up,0.8,hand)
+	if game.get("playful_feedback")!=null and game.playful_feedback.reduced_motion: return
 	if flights.size()>=16: flights.pop_front().art.queue_free()
 	var piece:=Art.make(id)
 	add_child(piece)
 	piece.global_position=point
 	flights.append({"art":piece,"id":id,"up":up,"start":point,"age":0.0,"target":target,
 		"zone":game.adventure.zone,"basis":game.camera.global_basis.orthonormalized()})
-	game.trail.contact("gather",id,point,up,0.8,hand)
 
 func _process(delta: float):
 	for i in range(settling.size()-1,-1,-1):
@@ -87,6 +88,10 @@ func _process(delta: float):
 			entry.waiting=false
 			entry.age=0.0
 		var rest: Transform3D=entry.rest
+		if game.get("playful_feedback")!=null and game.playful_feedback.reduced_motion:
+			node.global_transform=rest
+			settling.remove_at(i)
+			continue
 		if entry.age<0.34:
 			var u: float=entry.age/0.34
 			var contact: Transform3D=rest*Motion.settle(entry.id,0)
