@@ -66,7 +66,11 @@ func summon(world_point: Vector3, zone: String) -> Dictionary:
 	var model := packed.instantiate()
 	worker.add_child(model)
 	var players := model.find_children("*", "AnimationPlayer", true, false)
-	if not players.is_empty(): worker.set_meta("animator", players[0])
+	if not players.is_empty():
+		worker.set_meta("animator", players[0])
+		# Planet navigation uses -Z forward. The imported character faces +Z.
+		model.rotation.y = PI
+		preload("res://presence/worker_motion.gd").bind(worker,model,active_workers())
 	var entry := {"node": worker, "home": direction, "target": tree, "phase": "walk",
 		"chop_time": 0.0, "strikes": 0, "felling": null, "blocked_time": 0.0}
 	workers.append(entry)
@@ -112,6 +116,7 @@ func tick(delta: float) -> void:
 					entry.idle_time = 0.0
 					_find_job(entry)
 			_: _find_job(entry)
+		preload("res://presence/worker_motion.gd").update(worker,game,delta,planet)
 
 func _nearest_tree(direction: Vector3, max_metres: float, excluding: Node3D = null) -> Node3D:
 	var result: Node3D
@@ -158,6 +163,7 @@ func _walk_to_tree(entry: Dictionary, delta: float) -> void:
 	if _walk(entry.node, goal, delta, 1.05):
 		entry.phase = "chop"
 		entry.chop_time = 0.0
+		entry.node.set_meta("work_progress",0.0)
 		_animate(entry.node, "Worker_Chop")
 	else:
 		entry.blocked_time = float(entry.blocked_time) + delta if entry.node.get_meta("planet_step_blocked", false) else 0.0
@@ -173,13 +179,16 @@ func _chop(entry: Dictionary, delta: float) -> void:
 		entry.target = null
 		return
 	entry.chop_time = float(entry.chop_time) + delta
+	entry.node.set_meta("work_progress",minf(entry.chop_time/CHOP_INTERVAL,0.999))
 	if float(entry.chop_time) < CHOP_INTERVAL or _harvest_cooldown > 0.0: return
 	entry.chop_time = 0.0
+	entry.node.set_meta("work_progress",0.0)
 	_harvest_cooldown = 1.0
 	entry.strikes = int(entry.strikes) + 1
 	var up: Vector3 = tree.global_basis.y.normalized()
 	var toward: Vector3 = _tangent(up, entry.node.global_position - tree.global_position)
 	var hit: Vector3 = tree.to_global(Vector3(0.0, 0.85, 0.0)) + toward * 0.12
+	entry.node.set_meta("work_point",hit)
 	var band := {"height": 0.85, "hits": int(entry.strikes), "point": hit, "normal": toward}
 	if game.get("melee") != null:
 		game.melee.notch(tree, band)
@@ -272,7 +281,7 @@ func _animate(worker: Node3D, clip: String) -> void:
 		for name in player.get_animation_list():
 			if str(name).ends_with(clip): actual = str(name); break
 	if player.has_animation(actual) and str(worker.get_meta("clip", "")) != actual:
-		player.play(actual, 0.16)
+		player.play(actual)
 		worker.set_meta("clip", actual)
 
 func _add_carry_log(worker: Node3D) -> void:

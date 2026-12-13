@@ -324,6 +324,8 @@ func tick(delta: float) -> void:
 		forest_visual_event.emit(_forest_visual_phase(visual.payload, phase, float(visual.elapsed) / 2.4))
 		if phase == "settled": active_forest_visuals.remove_at(i)
 	_for_each_worker(delta)
+	for worker in worker_nodes:
+		if is_instance_valid(worker): preload("res://presence/worker_motion.gd").update(worker,game,delta)
 
 func _tick_resources(delta: float) -> void:
 	var remaining_cooldowns: bool = not data.spell_cooldowns.is_empty()
@@ -1273,6 +1275,7 @@ func _ensure_workers() -> void:
 					for clip in ["Worker_Idle", "Worker_Walk", "Worker_Chop"]:
 						var animation: Animation = players[0].get_animation(clip)
 						if animation != null: animation.loop_mode = Animation.LOOP_LINEAR
+					preload("res://presence/worker_motion.gd").bind(worker,model,index)
 					_set_worker_animation(worker, "Worker_Idle")
 		else:
 			W.cyl(worker, Vector3(0, 0.54, 0), 0.22, 1.05, "6d85a1", "taper")
@@ -1292,9 +1295,9 @@ func _ensure_workers() -> void:
 
 func _add_carried_log(worker: Node3D) -> void:
 	if worker.get_node_or_null("CarryLog") != null: return
-	var log := W.cyl(worker, Vector3(0.34, 1.14, 0.08), 0.11, 0.76, "a97b4d")
+	var log := preload("res://assets/tree_cutting/log_y.glb").instantiate()
 	log.name = "CarryLog"
-	log.rotation.z = PI * 0.5
+	worker.add_child(log)
 
 func _set_worker_animation(worker: Node3D, clip: String) -> void:
 	var player: AnimationPlayer = worker.get_meta("animator", null)
@@ -1305,7 +1308,7 @@ func _set_worker_animation(worker: Node3D, clip: String) -> void:
 			if str(name).ends_with(clip): actual = str(name); break
 	if not player.has_animation(actual) or str(worker.get_meta("clip", "")) == actual: return
 	if clip != "Worker_Walk": player.speed_scale = 1.0
-	player.play(actual, 0.16)
+	player.play(actual)
 	worker.set_meta("clip", actual)
 
 func _animate_worker_travel(worker: Node3D, distance: float, delta: float) -> void:
@@ -1354,12 +1357,18 @@ func _for_each_worker(delta: float) -> void:
 		var target: Node3D = resource_by_key.get(key, null)
 		if target != null and not is_instance_valid(target): worker.set_meta("job", ""); continue
 		var target_position: Vector3 = target.global_position - center if target != null else scenic_by_key[key].position
-		var place: Vector3 = target_position + Vector3(1.0, 0, 0)
-		if not _worker_travel(worker, place, delta, WORKER_WALK_SPEED, 1.2):
+		var approach := (worker.position-target_position).slide(Vector3.UP).normalized()
+		if approach.is_zero_approx(): approach = Vector3.RIGHT
+		var place := target_position+approach*0.91
+		if not _worker_travel(worker, place, delta, WORKER_WALK_SPEED, 0.21):
 			continue
+		var toward := target_position-worker.position
+		worker.rotation.y = atan2(toward.x,toward.z)
+		worker.set_meta("work_point",target_position+center+Vector3.UP*0.85-toward.slide(Vector3.UP).normalized()*0.12)
 		_set_worker_animation(worker, "Worker_Chop")
 		var chop := float(worker.get_meta("chop", 0.0)) + delta
 		worker.set_meta("chop", chop)
+		worker.set_meta("work_progress",chop*3.0/3.5)
 		if chop < 3.5: continue
 		worker.set_meta("chop", 0.0)
 		worker.set_meta("job", "")
