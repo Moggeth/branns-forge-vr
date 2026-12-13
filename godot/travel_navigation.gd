@@ -189,5 +189,5 @@ func tick() -> void:
 	next_refresh = game.elapsed + 0.2
 	_refresh()
 	if game.travel_target != null:
-		game.travel_target.text = "TRAVEL → " + destination_name() + "  ·  F next · G go · M map · I supplies"
+		game.travel_target.text = "G   " + destination_name() if selected!=game.adventure.zone else destination_name()
 		game.travel_target.modulate = Color("8de4d7") if game.elapsed < pulse_until else Color("d5e2d6")

@@ -1,0 +1,69 @@
+extends SceneTree
+## Run with --world-builder-preview, GPU on, XR off. No external bridge.
+var game
+var folder:String
+var failures:=[]
+func _initialize(): _run.call_deferred()
+
+func capture(id:String):
+	game._update_text()
+	for frame in 4: await process_frame
+	await RenderingServer.frame_post_draw
+	if root.get_texture().get_image().save_png(folder+"/"+id+".png")!=OK: failures.append(id)
+	print("SAVED ",id)
+
+func _run():
+	if not OS.get_cmdline_user_args().has("--world-builder-preview"):
+		quit(2)
+		return
+	folder=ProjectSettings.globalize_path("res://../outputs/adventure-interface")
+	DirAccess.make_dir_recursive_absolute(folder)
+	root.content_scale_size=Vector2i.ZERO
+	game=load("res://main.tscn").instantiate()
+	game.set_process(false)
+	root.add_child(game)
+	await physics_frame
+	await physics_frame
+	if not game.diagnostic_offline or game.adventure==null or game.travel_navigation==null:
+		quit(2)
+		return
+	game.smoke=true
+	game.adventure.test_mode=true
+	while game.adventure.travelling: await process_frame
+	await game.adventure.travel("forge_yard")
+	game.camera.global_position=Vector3(1.4,2.3,7.2)
+	game.camera.look_at(Vector3(-.2,2.04,-3.3))
+	var nav=game.travel_navigation
+	nav.select_destination("crystal_hollow")
+	nav.next_refresh=0
+	nav.tick()
+	await capture("hero")
+	game.field_ui.toggle_help()
+	await capture("controls")
+	for label in [game.field_ui.vitals,game.field_ui.xp,game.field_ui.help_title,game.field_ui.help_keys]:
+		if label.size.x<100: failures.append("Invisible HUD text")
+	game.field_ui.toggle_help()
+	nav.show_for(game,"map")
+	var panel=nav.views[game.get_instance_id()].panel
+	await capture("atlas")
+	panel.toggle_index()
+	await capture("places")
+	panel.set_page("supplies")
+	await capture("supplies")
+	nav.close_all()
+	game.discoveries.show_menu()
+	game.discoveries.select_place(game.discoveries.ids.find("moonwater_causeway"))
+	await capture("journal")
+	if not Rect2(Vector2.ZERO,Vector2(root.size)).encloses(game.discoveries.sheet.get_global_rect()): failures.append("Journal bounds")
+	game.discoveries.close_menu()
+	game.qol.toggle()
+	for page in ["quick","travel","supplies","tuning","journal"]:
+		game.qol.page=page
+		game.qol._build()
+		game.qol.tick(.016)
+		await capture("belt-"+page)
+	game.qol.toggle()
+	print("ADVENTURE_INTERFACE_RESULT ",JSON.stringify({"failures":failures,"zones":game.scene.zones.size()}))
+	game.queue_free()
+	await process_frame
+	quit(0 if failures.is_empty() else 1)

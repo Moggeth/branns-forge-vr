@@ -957,63 +957,14 @@ func _capture_workshop():
 	await get_tree().create_timer(0.25).timeout
 	await _capture()
 
+var field_ui
 func _hud():
 	var layer = CanvasLayer.new()
 	add_child(layer)
-	var panel=PanelContainer.new()
-	layer.add_child(panel)
-	panel.position=Vector2(16,14)
-	panel.custom_minimum_size=Vector2(470,0)
-	panel.add_theme_stylebox_override("panel",_desktop_panel_style())
-	var column=VBoxContainer.new()
-	panel.add_child(column)
-	hud = Label.new()
-	column.add_child(hud)
-	hud.add_theme_font_size_override("font_size", 18)
-	hud.add_theme_color_override("font_color", Color("ffe2a1"))
-	info = Label.new()
-	column.add_child(info)
-	info.add_theme_font_size_override("font_size", 14)
-	info.add_theme_color_override("font_color",Color("d5e2d6"))
-	info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	info.custom_minimum_size.x=450
-	info.text="Click to look · WASD move · E take · F1 controls"
-	travel_target=Label.new()
-	column.add_child(travel_target)
-	travel_target.add_theme_font_size_override("font_size",14)
-	travel_target.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	travel_target.custom_minimum_size.x=450
-	desktop_help_panel=PanelContainer.new()
-	column.add_child(desktop_help_panel)
-	desktop_help_panel.custom_minimum_size=Vector2(470,0)
-	desktop_help_panel.add_theme_stylebox_override("panel",_desktop_panel_style())
-	var help=Label.new()
-	desktop_help_panel.add_child(help)
-	help.add_theme_font_size_override("font_size",15)
-	help.add_theme_color_override("font_color",Color("e6ebdd"))
-	help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	help.custom_minimum_size.x=450
-	help.text="MOVE  WASD walk · Space jump · Mouse look · Esc frees cursor\nGEAR  E take / gentle drop · X throw · LMB primary · RMB alternate\nCROSSBOW  9 equip · R reload / hold to reel · C fit/return reel at rack\nAXE  LMB swing · hold RMB through contact for Power Cleave\nSKULLS  Carry the basket · F store/take a skull · deposit three to complete\nTRAVEL  M map · F next destination · G travel · walk through portals\nSUPPLIES  P pouch · I resource guide · J activities / discoveries\nTOOLS  1–8 equip · T teleport · U workshop · V talk\nVIEW  F11 fullscreen · F1 close help"
-	desktop_help_panel.visible=false
-	help.text += "\nBOW  0 Emberwing · hold LMB draw, release fire · hold RMB + turn to bend"
-	var cross = Label.new()
-	layer.add_child(cross)
-	cross.text = "+"
-	cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	cross.add_theme_font_size_override("font_size", 28)
-	layer.visible = not vr and capture_path.is_empty()
-
-func _desktop_panel_style()->StyleBoxFlat:
-	var style=StyleBoxFlat.new()
-	style.bg_color=Color(0.055,0.085,0.09,0.82)
-	style.border_color=Color(0.63,0.48,0.26,0.9)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(7)
-	style.content_margin_left=12
-	style.content_margin_right=12
-	style.content_margin_top=8
-	style.content_margin_bottom=8
-	return style
+	field_ui=preload("res://interface/hud.gd").new()
+	layer.add_child(field_ui)
+	field_ui.setup(self)
+	layer.visible=not vr and capture_path.is_empty()
 
 func _process(delta):
 	elapsed += delta
@@ -1028,7 +979,7 @@ func _process(delta):
 		print("FRAME_HITCH ms=",snappedf(delta*1000,0.1)," forge=",forge_stage," zone=",adventure.zone if adventure!=null else "startup")
 	if desktop_look!=null:
 		var survey_owns_input=is_instance_valid(world_builder_view) and world_builder_view.has_focus() and not world_builder_view.hero_has_input()
-		desktop_look.set_enabled(not smoke and not survey_owns_input and not (fairy!=null and fairy.active) and not (discoveries!=null and discoveries.opened) and not (qol!=null and qol.opened) and not (travel_navigation!=null and travel_navigation.hero_modal_open()))
+		desktop_look.set_enabled(not smoke and not desktop_help_panel.visible and not survey_owns_input and not (fairy!=null and fairy.active) and not (discoveries!=null and discoveries.opened) and not (qol!=null and qol.opened) and not (travel_navigation!=null and travel_navigation.hero_modal_open()))
 	if recording!=null: recording.tick(delta)
 	if wyrmspout!=null: wyrmspout.tick(delta)
 	if sunfall!=null: sunfall.tick(delta)
@@ -1167,12 +1118,12 @@ func _update_text():
 	var display_item=adventure.TOOL_NAMES.get(adventure.selected,adventure.selected)
 	var current_item=held.get(str(desktop_hand.get_instance_id())) if desktop_hand!=null else null
 	if is_instance_valid(current_item): display_item=str(current_item.get_meta("display_name",current_item.get_meta("id","Equipped tool")))
-	var bounty = "Workshop Tier %d · %s" % [state.get("tier",1),display_item]
 	scene.bounty_label.text = preload("res://progression_ui.gd").summary(state)
 	preload("res://progression_ui.gd").update_cards(scene.buttons,state)
 	scene.voice_label.text = "Voice · " + voice.capitalize()
-	hud.text = bounty + ("  ·  " + quests.level_line() if quests!=null and not quests.data.is_empty() else "")
-	if not vr: info.text=desktop_hint_override if not desktop_hint_override.is_empty() else _desktop_hint()
+	if not vr:
+		info.text=desktop_hint_override if not desktop_hint_override.is_empty() else _desktop_hint().trim_suffix(" · F1 controls")
+		field_ui.sync(display_item)
 	if elapsed > status_until:
 		var equipped = "Grip the hammer or visit the east armory"
 		if not held.is_empty():
@@ -1183,6 +1134,7 @@ func _update_text():
 
 func _notice(message: String, seconds = 7.0):
 	print("GAME ", message)
+	if field_ui!=null and not vr: field_ui.notice(message,seconds)
 	status_until = elapsed + seconds
 	if scene.has("status_label"): scene.status_label.text = message
 
@@ -1221,6 +1173,10 @@ func _unhandled_input(event):
 		desktop_look.release_capture()
 		get_viewport().set_input_as_handled()
 		return
+	if desktop_help_panel!=null and desktop_help_panel.visible:
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_F1,KEY_ESCAPE]:
+			field_ui.toggle_help()
+		return
 	if travel_navigation!=null and travel_navigation.input_event(event,self): return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F9:
 		_open_world_builder_view(); return
@@ -1228,7 +1184,7 @@ func _unhandled_input(event):
 		if event.physical_keycode==KEY_F11:
 			_desktop_fullscreen(); return
 		if event.physical_keycode==KEY_F1 and desktop_help_panel!=null:
-			desktop_help_panel.visible=not desktop_help_panel.visible
+			if not qol.opened and not discoveries.opened: field_ui.toggle_help()
 			return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F8:
 		if desktop_look!=null: desktop_look.release_capture()
@@ -1356,6 +1312,7 @@ func _desktop_hero_has_keyboard_focus()->bool:
 	return get_window().has_focus()
 
 func _desktop_input(delta):
+	if desktop_help_panel.visible: return
 	if travel_navigation!=null and travel_navigation.hero_modal_open(): return
 	if adventure.travelling: return
 	if discoveries!=null and discoveries.opened: return
@@ -1374,7 +1331,7 @@ func _desktop_input(delta):
 
 func _desktop_weapon_motion(delta:float):
 	if desktop_hand==null: return
-	if adventure!=null and (adventure.dying or adventure.travelling or (travel_navigation!=null and travel_navigation.hero_modal_open())):
+	if adventure!=null and (desktop_help_panel.visible or adventure.dying or adventure.travelling or (travel_navigation!=null and travel_navigation.hero_modal_open())):
 		_desktop_cancel_swing()
 		return
 	var distance=rig.global_position.distance_to(desktop_last_position)
