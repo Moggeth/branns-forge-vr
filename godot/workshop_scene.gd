@@ -264,7 +264,14 @@ static func build(root: Node3D) -> Dictionary:
 	return result
 
 static func make_hammer(_wood: Material, _iron: Material, _brass: Material) -> Node3D:
-	return (load("res://assets/smithy/brann/hammer.glb") as PackedScene).instantiate() as Node3D
+	# The bench and inventory share the player's artwork. The smith's rig stays independent.
+	var item:=Node3D.new()
+	var art:=Node3D.new()
+	item.add_child(art)
+	art.name="Copperpot"
+	art.scale=Vector3(.9,1,.93)
+	preload("res://apprentice_refined.gd").new().build(art,.48)
+	return item
 
 static func make_rat(index: int) -> Node3D:
 	var node: Node3D = Node3D.new()

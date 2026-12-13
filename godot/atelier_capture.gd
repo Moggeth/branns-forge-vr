@@ -18,12 +18,20 @@ func run():
   if arg.begins_with("--capture-output="): output=arg.trim_prefix("--capture-output=")
  DirAccess.make_dir_recursive_absolute(output)
  var stats={}
- var specimens={"orchid-before":"res://hero_axe.gd","hammer-before":"legacy"}
+ var focus="--copperpot-review" in OS.get_cmdline_user_args()
+ var specimens={"starter":"starter","copperpot":"res://apprentice_refined.gd"} if focus else {"orchid-before":"res://hero_axe.gd","hammer-before":"legacy"}
+ if focus:
+  floor.hide()
+  root.size=Vector2i(640,700)
+  root.content_scale_size=root.size
+  camera.size=.82
  for pair in [["orchid-refined","res://orchid_refined.gd"],["hammer-refined","res://apprentice_refined.gd"],["glowmoth","res://glowmoth.gd"],["stormbell","res://stormbell.gd"]]:
   if ResourceLoader.exists(pair[1]) and ("--"+pair[0]) in OS.get_cmdline_user_args(): specimens[pair[0]]=pair[1]
  for title in specimens:
   model=Node3D.new(); world.add_child(model)
-  if specimens[title]=="legacy":
+  if specimens[title]=="starter":
+   model.add_child(preload("res://workshop_scene.gd").make_hammer(null,null,null))
+  elif specimens[title]=="legacy":
    var builder=load("res://workshop_details.gd")
    if builder.has_method("hammer_legacy"): builder.hammer_legacy(model)
    else: builder.hammer(model)
@@ -34,8 +42,13 @@ func run():
   for n in nodes:
    surfaces+=n.mesh.get_surface_count(); triangles+=n.mesh.get_faces().size()/3
   stats[title]={"meshes":nodes.size(),"surfaces":surfaces,"triangles":triangles}
-  for angle in range(3):
-   camera.position=[Vector3(1.1,.82,2),Vector3(-1,.8,-2),Vector3(.1,1.8,1.5)][angle]; camera.look_at(Vector3(.10,.38,0))
+  var views=[Vector3(.82,.85,1.9),Vector3(0,.34,2),Vector3(0,.34,-2),Vector3(2,.34,.0),Vector3(.0,2,.001)]
+  for angle in range(views.size() if focus else 3):
+   if focus:
+    camera.position=views[angle]
+    camera.look_at(Vector3(0,.34,0))
+   else:
+    camera.position=[Vector3(1.1,.82,2),Vector3(-1,.8,-2),Vector3(.1,1.8,1.5)][angle]; camera.look_at(Vector3(.10,.38,0))
    for i in range(4): await process_frame
    await RenderingServer.frame_post_draw
    root.get_texture().get_image().save_png(output+"/"+title+"-"+str(angle)+".png")
