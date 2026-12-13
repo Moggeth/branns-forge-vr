@@ -27,6 +27,7 @@ const INK_RUST := Color("9a3f1c")
 const INK_GREEN := Color("2f6b3a")
 const INK_STAMP := Color("fff3dc")
 
+var keyboard := false
 var _m: Dictionary = {}
 var _font: SystemFont
 var _font_bold: SystemFont
@@ -104,6 +105,8 @@ func sync(state: Dictionary, id: String, count: int, index: int, total: int, ope
 		_flip_t = -1.0
 	_opened = opened
 	if not opened:
+		_leaf.visible = false
+		_pending_left = {}
 		_open_t = 0.0
 		_flip_t = -1.0
 	if _clasp_label != null:
@@ -193,7 +196,7 @@ func _left_data(state: Dictionary, id: String, count: int, index: int, total: in
 	d.name = _pretty(id)
 	d.qty = "× %d" % maxi(count, 0)
 	d.avail_ok = count > 0
-	d.avail = "GRIP ONE FROM THE TRAY" if count > 0 else "NONE CARRIED"
+	d.avail = ("E TAKE ONE · P CLOSE" if keyboard else "GRIP ONE FROM THE TRAY") if count > 0 else "NONE CARRIED"
 	var place: String = str(PLACES.get(id, ""))
 	d.where = ("Found at " + place) if not place.is_empty() else ""
 	return d

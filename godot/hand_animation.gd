@@ -35,7 +35,7 @@ static func profile(item, held_id: String) -> Array:
 		"rat_tail","sky_bloom","magical_seed": return ["pinch",0.012]
 		"iron","stone","star_iron","crystal","star_gem","lumber": return ["broad",0.047]
 		"apple","ember_core","skull","pumpkin": return ["round",0.056]
-		"spore","bottle","fire_vial": return ["round",0.034]
+		"spore","bottle","fire_vial","enchanted_teacup": return ["round",0.034]
 		"lumber_log": return ["broad",0.078]
 		"skull_basket","basket","lantern": return ["carry",0.014]
 		"haunted_bone","hearth_torch": return ["wrap",0.026]

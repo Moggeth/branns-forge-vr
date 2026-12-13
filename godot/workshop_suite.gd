@@ -122,6 +122,7 @@ func _update_pouch():
 	var count := int(game.state.get("resources",{}).get(resource,0))
 	if resource=="rat_tail": count = int(game.state.get("tails",count))
 	pouch_preview.scale=Vector3.ONE*(0.70 if count>0 else 0.52)
+	folio.keyboard=desktop_reading
 	folio.sync(game.state,resource,count,pouch_index,RESOURCES.size(),pouch_open)
 
 func desktop_folio(key: Key) -> bool:
@@ -136,8 +137,11 @@ func desktop_folio(key: Key) -> bool:
 		KEY_E:
 			var hand: Node3D = game.desktop_hand
 			var id := str(hand.get_instance_id())
-			if game.held.has(id) or busy(hand):
+			if game.held.has(id) or game._activity_in_hand(hand) or (game.archery!=null and game.archery.busy(hand)) or (game.fairy!=null and game.fairy.perched_on(hand)):
 				game._notice("Free your hand before taking a material. Press P to close the pouch.")
+				return true
+			if int(game.state.get("tails",0) if preview_resource=="rat_tail" else game.state.get("resources",{}).get(preview_resource,0))<=0:
+				game._notice("None carried. Browse with comma or period, or press I for the supplies guide.")
 				return true
 			pending[id]=true
 			released.erase(id)
@@ -153,8 +157,8 @@ func _desktop_book(open: bool):
 	pouch_open=open
 	if open:
 		pouch.reparent(game.camera,false)
-		pouch.position=Vector3(0,-0.42,-0.53)
-		pouch.rotation=Vector3.ZERO
+		pouch.position=Vector3(0,-0.45,-0.41)
+		pouch.rotation=Vector3(0.22,0,0)
 		game._notice("Comma / period to browse · E take one · P close")
 	else:
 		pouch.reparent(game.grips.belt,false)

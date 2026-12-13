@@ -946,6 +946,9 @@ func _capture_workshop():
 	enchantments.ingest(state.get("workshop",{}))
 	camera.global_position=Vector3(5.4,2.5,-1.6) if not capture_tinker else Vector3(11,2.3,-0.7)
 	camera.look_at(Vector3(5.4,0.95,-4.7) if not capture_tinker else Vector3(11,0.8,-3))
+	if OS.get_cmdline_user_args().has("--capture-desktop-folio"):
+		workshop.pouch_index=7
+		workshop.desktop_folio(KEY_P)
 	if OS.get_cmdline_user_args().has("--capture-pouch"):
 		workshop.pouch_open=true; workshop.pouch_index=3; workshop._update_pouch(); workshop.pouch.reparent(self)
 		camera.global_position=workshop.pouch.global_position+Vector3(0.22,0.60,0.65); camera.look_at(workshop.pouch.global_position+Vector3.UP*0.2)
@@ -1669,6 +1672,11 @@ func _notification(what):
 		if living!=null: living._save()
 		if world_builder!=null: world_builder.save()
 
+func _activity_in_hand(hand: Node3D) -> bool:
+	for activity in [firecraft,siegebird,workshop,enchantments,living,playful_tools,magnetic_wand,cargo_playground,echo_bells]:
+		if activity!=null and activity.busy(hand): return true
+	return false
+
 func _grip(hand: Node3D, desktop: bool):
 	if archery!=null and archery.busy(hand):
 		if desktop: archery.cancel_draw()
@@ -1676,7 +1684,7 @@ func _grip(hand: Node3D, desktop: bool):
 	if fairy!=null: fairy.offer_to(hand)
 	if fairy!=null and fairy.perched_on(hand): return true
 	var key = str(hand.get_instance_id())
-	if desktop and (firecraft.busy(hand) or siegebird.busy(hand) or workshop.busy(hand) or enchantments.busy(hand) or living.busy(hand) or ((playful_tools!=null and playful_tools.busy(hand)) or (magnetic_wand!=null and magnetic_wand.busy(hand)) or ((cargo_playground!=null and cargo_playground.busy(hand)) or (echo_bells!=null and echo_bells.busy(hand))))):
+	if desktop and _activity_in_hand(hand):
 		_desktop_release(false); return true
 	if held.has(key):
 		if mining!=null and mining.try_grab(hand,desktop): return true

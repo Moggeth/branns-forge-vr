@@ -110,9 +110,10 @@ func contact(event: String,id: String,point: Vector3,normal: Vector3,strength: f
 	serial+=1
 	voice.global_position=point
 	voice.stream=sounds["gather" if event=="gather" else surface]
-	voice.volume_db=lerpf(-24.0,-9.0,strength)
+	var volume: float = game.tuning.value("audio.volume") if game.get("tuning")!=null else 1.0
+	voice.volume_db=lerpf(-24.0,-9.0,strength)+linear_to_db(maxf(0.0001,volume))
 	voice.pitch_scale=0.94+float((serial*7)%13)*0.01
-	if not silent and DisplayServer.get_name()!="headless" and (preferences==null or preferences.audio_enabled): voice.play()
+	if volume>0.0 and not silent and DisplayServer.get_name()!="headless" and (preferences==null or preferences.audio_enabled): voice.play()
 	if hand is XRController3D and is_instance_valid(hand) and hand.get_is_active():
 		var key: int = hand.get_instance_id()
 		if game.elapsed < float(pulses.get(key,-1.0)): return
