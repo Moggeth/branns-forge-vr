@@ -4,7 +4,7 @@ const Horizon = preload("res://horizon.gd")
 const OrchardHorizon = preload("res://orchard_vfx/orchard_horizon.gd")
 const Navigation = preload("res://landscape_navigation.gd")
 const IdleWander = preload("res://creature_idle_wander.gd")
-const TOOL_NAMES = {"apprentice_hammer":"Copperpotâ€™s Promise", "woodland_axe":"Orchardâ€™s Edge", "quarry_pick":"Stonewhisper", "bomb_glove":"Pocket Thunder", "grappling_hook":"Swallow Line", "spore_lantern":"Mooncap Lantern", "crystal_resonator":"Hollowâ€™s Song", "ember_gauntlet":"The Last Hearth"}
+const TOOL_NAMES = {"apprentice_hammer":"Copperpot’s Promise", "woodland_axe":"Orchard’s Edge", "quarry_pick":"Stonewhisper", "bomb_glove":"Pocket Thunder", "grappling_hook":"Swallow Line", "spore_lantern":"Mooncap Lantern", "crystal_resonator":"Hollow’s Song", "ember_gauntlet":"The Last Hearth"}
 const ORDER = ["apprentice_hammer", "woodland_axe", "quarry_pick", "bomb_glove", "grappling_hook", "spore_lantern", "crystal_resonator", "ember_gauntlet"]
 const ZONES = ["forge_yard","sandstone_quarry","enchanted_kitchen","pinewood_ruins","mushroom_glade","crystal_hollow","sky_garden","ember_foundry","orchard_highlands","gloamfen","starfall_ridge","cloudbreak_keep","orchard_planet"]
 var game
@@ -127,14 +127,14 @@ func tick(delta):
 	for key in game.state.get("resources",local_resources):
 		var count = int(game.state.get("resources",local_resources)[key])
 		if count > 0: resource_text += key.replace("_"," ")+" "+str(count)+"   "
-	var text = "%s Â· Health %d/100%s" % [zone.replace("_"," ").capitalize(),ceili(hp)," Â· "+resource_text if not resource_text.is_empty() else ""]
-	if game.quests!=null and not game.quests.data.is_empty(): text+=" Â· Level "+str(game.quests.data.get("level",1))
+	var text = "%s · Health %d/100%s" % [zone.replace("_"," ").capitalize(),ceili(hp)," · "+resource_text if not resource_text.is_empty() else ""]
+	if game.quests!=null and not game.quests.data.is_empty(): text+=" · Level "+str(game.quests.data.get("level",1))
 	text += "\n" + _requirements()
 	if zone in ["pinewood_ruins", "crystal_hollow"]:
 		text += "\nGhosts: only fire hurts them. Copperpot's Promise: desktop 1 then right-click; VR grip hammer then trigger."
 	panel.text = text
-	overlay.text = "%s Â· Health %d/100" % [zone.replace("_"," ").capitalize(),ceili(hp)]
-	if game.quests!=null and not game.quests.data.is_empty(): overlay.text+=" Â· Level "+str(game.quests.data.get("level",1))
+	overlay.text = "%s · Health %d/100" % [zone.replace("_"," ").capitalize(),ceili(hp)]
+	if game.quests!=null and not game.quests.data.is_empty(): overlay.text+=" · Level "+str(game.quests.data.get("level",1))
 	overlay.text += "\n" + _requirements()
 	if zone in ["pinewood_ruins", "crystal_hollow"]:
 		overlay.text += "\nGhosts: only fire hurts them. Copperpot's Promise: press 1, then right-click for Forge Pulse."
@@ -185,9 +185,9 @@ func tick(delta):
 
 func _requirements() -> String:
 	match int(game.state.get("tier",1)):
-		1: return "Next: 3 lumber + 3 stone OR 3 rat tails â†’ workshop buckets + lever â†’ Tinkerâ€™s Bench"
-		2: return "Next: 3 iron + 3 haunted bones â†’ workshop buckets + lever â†’ Enchanted Anvil"
-		3: return "Next: defeat the Ember Warden, put 1 ember core in the bucket + pull the lever â†’ Everburning Forge"
+		1: return "Next: 3 lumber + 3 stone OR 3 rat tails → workshop buckets + lever → Tinker’s Bench"
+		2: return "Next: 3 iron + 3 haunted bones → workshop buckets + lever → Enchanted Anvil"
+		3: return "Next: defeat the Ember Warden, put 1 ember core in the bucket + pull the lever → Everburning Forge"
 	return "The eternal forge is lit. Brann can forge world-bending inventions."
 
 var destination_index = 1
@@ -218,7 +218,7 @@ func keyboard(event):
 				if game.get("travel_navigation")!=null: game.travel_navigation.cycle()
 				else:
 					destination_index = (destination_index+1)%ZONES.size()
-					game._notice("Destination: "+ZONES[destination_index].replace("_"," ")+" Â· G to travel")
+					game._notice("Destination: "+ZONES[destination_index].replace("_"," ")+" · G to travel")
 				return true
 			KEY_G:
 				if game.get("travel_navigation")!=null: game.travel_navigation.travel_selected()
@@ -271,7 +271,7 @@ func _equip_tool(id: String, hand: Node3D, developer: bool = false):
 	release(hand,false)
 	selected = id
 	if id == "bomb_glove":
-		game._notice("Pocket Thunder Â· grip an empty hand THEN press and hold trigger. Release grip to throw.")
+		game._notice("Pocket Thunder · grip an empty hand THEN press and hold trigger. Release grip to throw.")
 		return
 	var tool=null
 	for existing in game.get_tree().get_nodes_in_group("pickup"):
@@ -289,7 +289,7 @@ func _equip_tool(id: String, hand: Node3D, developer: bool = false):
 	game.grips._attach(hand,tool)
 	game._set_collisions(tool,false)
 	haptic(hand,"ready")
-	game._notice(("Dev spawn Â· " if developer else "Equipped ")+TOOL_NAMES[id])
+	game._notice(("Dev spawn · " if developer else "Equipped ")+TOOL_NAMES[id])
 
 func _tool_model(id: String) -> Node3D:
 	var node = Node3D.new()
@@ -795,11 +795,11 @@ func _step_attack(enemy,distance,type):
 				slam_target = game.fairy.avatar.global_position
 				slam_target.y = enemy.global_position.y
 			game.animation.golem_runtime.begin_slam(enemy,slam_target)
-			game._notice("Golem marks a ground slam â€” leave the amber circle!",2)
-		elif type == "wisp": game._notice("The wisp is folding for a dive â€” step back!", 2)
-		elif type == "boss": game._notice("The Cinder Warden lifts both fists â€” step back!", 2)
-		elif type == "ent": game._notice("The Ent draws back a branch â€” step back!", 2)
-		else: game._notice(type.capitalize()+" raises its weapon â€” step back!",2)
+			game._notice("Golem marks a ground slam — leave the amber circle!",2)
+		elif type == "wisp": game._notice("The wisp is folding for a dive — step back!", 2)
+		elif type == "boss": game._notice("The Cinder Warden lifts both fists — step back!", 2)
+		elif type == "ent": game._notice("The Ent draws back a branch — step back!", 2)
+		else: game._notice(type.capitalize()+" raises its weapon — step back!",2)
 	if phase not in ["windup","strike","recovery"]: return
 	var age=game.elapsed-float(enemy.get_meta("attack_started",game.elapsed))
 	var attack_scale=maxf(0.3,float(enemy.get_meta("skeleton_attack_scale",1.0))) if type=="skeleton" else 1.0
@@ -887,7 +887,7 @@ func hurt_enemy(enemy,damage,hand=null,impulse=Vector3.ZERO,damage_type="physica
 	# a chest impact which duplicates or suppresses the measured surface event.
 	haptic(hand,"impact")
 	if health>0:
-		game._notice("%s Â· %d health"%[str(enemy.get_meta("enemy_type","guardian")).capitalize(),ceili(health)],2)
+		game._notice("%s · %d health"%[str(enemy.get_meta("enemy_type","guardian")).capitalize(),ceili(health)],2)
 		return
 	enemy.set_meta("alive",false)
 	if game.get("god_role") != null: game.god_role.on_enemy_defeated(enemy, enemy.global_position)
@@ -919,7 +919,7 @@ func hurt_enemy(enemy,damage,hand=null,impulse=Vector3.ZERO,damage_type="physica
 		var label = Label3D.new()
 		drop.add_child(label)
 		label.position.y=0.45
-		label.text=resource.replace("_"," ").to_upper()+" Â· GRIP"
+		label.text=resource.replace("_"," ").to_upper()+" · GRIP"
 		label.font_size=26
 		label.pixel_size=0.003
 		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
@@ -939,7 +939,7 @@ func hurt_enemy(enemy,damage,hand=null,impulse=Vector3.ZERO,damage_type="physica
 			game._set_collisions(enemy,true)
 
 func _boss_wave(enemy,mark:Vector3):
-	game._notice("Ember Warden marks the ground â€” leave the glowing circle!",2)
+	game._notice("Ember Warden marks the ground — leave the glowing circle!",2)
 	var ring=MeshInstance3D.new()
 	var mesh=TorusMesh.new()
 	mesh.inner_radius=2.15
@@ -960,7 +960,7 @@ func _boss_wave(enemy,mark:Vector3):
 	var delta:Vector3=game.rig.global_position-mark
 	if Vector2(delta.x,delta.z).length()<2.3: take_damage(35,"the Warden's eruption")
 	enemy.set_meta("exposed_until",game.elapsed+3)
-	game._notice("The Warden's core is exposed â€” strike now for double damage!",3)
+	game._notice("The Warden's core is exposed — strike now for double damage!",3)
 
 func take_damage(amount:float,source:String):
 	if dying or game.elapsed<game.shield_until or game.elapsed<game.hurts_until: return
@@ -969,7 +969,7 @@ func take_damage(amount:float,source:String):
 	game.hurts_until=game.elapsed+1.0
 	hp=maxf(0,hp-amount)
 	for hand in game.hands: haptic(hand,"impact")
-	game._notice("%s hit you Â· %d health. Keep some distance."%[source.capitalize(),ceili(hp)])
+	game._notice("%s hit you · %d health. Keep some distance."%[source.capitalize(),ceili(hp)])
 	if hp<=0: die()
 
 func die():
@@ -1027,7 +1027,7 @@ func _sync_cache():
 	var label=Label3D.new()
 	cache.add_child(label)
 	label.position.y=0.7
-	label.text="YOUR MATERIALS Â· GRIP TO RECOVER"
+	label.text="YOUR MATERIALS · GRIP TO RECOVER"
 	label.font_size=30
 	label.pixel_size=0.003
 	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
@@ -1071,7 +1071,7 @@ func travel(id: String, via_gateway: bool = false):
 	var ticket := arrival_serial
 	travelling = true
 	if id == "orchard_planet":
-		game._notice("Growing the Little Orchardâ€¦", 8)
+		game._notice("Growing the Little Orchard…", 8)
 		await game.orchard_planet.prepare_arrival()
 		if ticket != arrival_serial: return
 	var data: Dictionary = game.scene.zones[id]
@@ -1123,7 +1123,7 @@ func travel(id: String, via_gateway: bool = false):
 	travelling = false
 	if game.get("travel_navigation")!=null: game.travel_navigation.on_travel(id)
 	game.held_pose.refresh(game)
-	game._notice(data.get("name",id.replace("_"," "))+" Â· M map Â· F next destination Â· G travel.",6)
+	game._notice(data.get("name",id.replace("_"," "))+" · M map · F next destination · G travel.",6)
 	if previous_zone != id:
 		var arriving_visual := _portal_visual(id, previous_zone)
 		if arriving_visual != null: arriving_visual.play_exit()
