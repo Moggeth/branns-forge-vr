@@ -1,5 +1,7 @@
 # Verification and recovery evidence — 2026-09-12
 
+2026-12-13 - [Copperpot and desktop control checks](COPPERPOT.md#verification). The player bench and inventory used different artwork. Capture both in the same run and check the actual Hero camera too. In the five-view studio review, branch before indexing the older three-view array. Preflight changed Godot scripts with --check-only and read the first script error even on exit 0. A Variant loop needed an explicit Vector3, a missing layout argument broke a hint branch, and rounding at the bounds assertion was resolved by keeping the artwork inside the existing tolerance. Capture the HUD before simulated clicks to exclude the feedback ring. Input fixtures must provide desktop_folio, clear_desktop_contact and the planet motion stub and sample current animation keyframes. The controls check round-trips preferences in memory. In a linked checkout the account helper may only exist in the installed checkout. Resolve its absolute path there before invoking Git.
+
 2026-10-15: [Cold opening](COLD-START-20261015.md) records byte-exact model packing, render-target preparation, browser fallback/rotation acceptance, measured bounds and failed-strategy lessons.
 
 2026-10-15: [Faster world recovery](INSTANT-WORLD-RECOVERY-20261015.md) records delays, fixes, measured browser acceptance, and verified worktree/browser-cache recovery paths.
