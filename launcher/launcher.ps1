@@ -44,6 +44,9 @@ $script:labButtons = @()
 $script:settingsPath = Join-Path $script:logs 'launcher-preferences.json'
 
 function Get-LabProblem($item) {
+  if ($script:running -and $item.id -in 'animation','animation-vr') {
+    return 'End your current session before opening the animation stage.'
+  }
   $files = switch ($item.kind) {
     'export' {
       $item.file
@@ -103,6 +106,7 @@ function Set-LauncherPage([string]$page) {
   $ui.OpenLabs.IsEnabled = $page -ne 'Notice'
   $ui.StopGame.IsEnabled = $page -ne 'Notice' -and !$script:task
   $ui.LaunchGame.IsDefault = $page -eq 'Home'
+  if ($page -eq 'Home' -and !$script:task) { Update-GameSummary }
   $ui.Done.IsDefault = $page -eq 'Settings'
   $target = switch ($page) {
     'Modes' { $script:modeButtons[$script:role] }
@@ -112,6 +116,7 @@ function Set-LauncherPage([string]$page) {
     default { if ($prior -eq 'Settings') { $ui.Options } elseif ($prior -eq 'Modes') { $ui.Mode } else { $ui.LaunchGame } }
   }
   [void]$target.Focus()
+  Update-Hearth
 }
 
 function Show-Notice([string]$title,[string]$body,[bool]$confirmStop=$false) {
@@ -234,6 +239,7 @@ function Get-SessionState {
   $runtime = Get-Content -LiteralPath $record -Raw | ConvertFrom-Json
   $game = $runtime.game
   if (Get-RecordedProcess $game) {
+    if ($null -eq $game.desktopMode) { return 'Playing Animation Lab' }
     $label = if ($game.orchardPlanet) { 'Little Orchard' } elseif ($game.worldBuilder) { 'World Builder' } elseif ($game.directorMode -or $game.directorLocal) { 'Director' } elseif ($game.fairyCoop) { 'Fairy co-op' } else { 'Adventure' }
     $screen = if ($game.desktopMode) { 'Desktop' } else { 'VR' }
     return "Playing $label on $screen"
@@ -245,6 +251,7 @@ function Get-SessionState {
 function Update-Session([switch]$Refresh) {
   if ($script:task) { return }
   try { $state = Get-SessionState } catch {
+    $script:lastState = ''
     Set-LauncherStatus 'Cannot read session state. Check runtime.json in Logs.' $true
     return
   }
@@ -253,11 +260,17 @@ function Update-Session([switch]$Refresh) {
   $script:running = $state.StartsWith('Playing ')
   $ui.StopGame.Visibility = if ($state -eq 'Ready to play') { 'Collapsed' } else { 'Visible' }
   $ui.PlayLabel.Text = if ($script:running) { 'Return to game' } else { 'Play' }
-  foreach ($field in 'Mode','Desktop','VR','Options') { $ui[$field].IsEnabled = !$script:running }
+  $ui.Setup.Visibility = $ui.Options.Visibility = if ($script:running) { 'Collapsed' } else { 'Visible' }
+  $ui.Playing.Visibility = if ($script:running) { 'Visible' } else { 'Collapsed' }
+  $ui.ActiveTitle.Text = $state
+  if ($script:running -and $script:page -in 'Modes','Settings') { Set-LauncherPage Home }
+  if ($script:page -eq 'Labs') { Select-Experiment $script:lab }
+  Update-Hearth
   Set-LauncherStatus $state
 }
 
 function Set-TaskBusy([bool]$busy) {
+  Update-Hearth
   $ui.LaunchGame.IsEnabled = !$busy
   $ui.StopGame.IsEnabled = !$busy
   $ui.Book.IsEnabled = !$busy
@@ -350,6 +363,7 @@ function Start-LauncherTask([string]$label,[string]$file,[string[]]$arguments) {
 
 function Start-Experiment {
   if ($script:task) { return }
+  Update-Session
   $item = $script:experimentCatalog[$script:lab]
   $problem = Get-LabProblem $item
   if ($problem) { Show-LauncherError $problem; return }
@@ -391,6 +405,66 @@ function Write-LauncherEvent($message) {
   ("{0:o} {1}" -f (Get-Date),$message) | Add-Content (Join-Path $script:logs 'launcher-ui-errors.log')
 }
 
+# Native compositor clocks keep embers tied to the painting. Stop them while the game runs.
+function Initialize-Hearth {
+  $script:embers = [Windows.Media.Animation.Storyboard]::new()
+  [Windows.Media.Animation.Timeline]::SetDesiredFrameRate($script:embers,24)
+  $seed = [Random]::new(88)
+  for ($i=0;$i -lt 14;$i++) {
+    $spark = [Windows.Shapes.Ellipse]::new()
+    $spark.Width = $seed.Next(2,5)
+    $spark.Height = $spark.Width * 1.55
+    $spark.Fill = '#FFD072'
+    $spark.Opacity = 0
+    $spark.Effect = [Windows.Media.Effects.DropShadowEffect]@{Color='#FF7613'; ShadowDepth=0; BlurRadius=7}
+    $x = if ($i -lt 9) { 1064 + $seed.Next(-69,90) } else { 1444 + $seed.Next(-53,79) }
+    $y = if ($i -lt 9) { 842 } else { 535 }
+    [Windows.Controls.Canvas]::SetLeft($spark,$x)
+    [Windows.Controls.Canvas]::SetTop($spark,$y)
+    $spark.RenderTransform = [Windows.Media.TranslateTransform]::new()
+    [void]$ui.Motes.Children.Add($spark)
+    $seconds = $seed.Next(26,56)/10.0
+    $wait = [TimeSpan]::FromMilliseconds($seed.Next(0,2750))
+    foreach ($axis in 'X','Y','Light') {
+      $motion = [Windows.Media.Animation.DoubleAnimation]::new()
+      $motion.Duration = [TimeSpan]::FromSeconds($seconds)
+      $motion.BeginTime = $wait
+      $motion.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
+      $motion.From = 0
+      if ($axis -eq 'Light') {
+        $motion.To = 0.95
+        $motion.Duration = [TimeSpan]::FromSeconds($seconds/2)
+        $motion.AutoReverse = $true
+        $dest = $spark
+        $property = [Windows.UIElement]::OpacityProperty
+      } else {
+        $dest = $spark.RenderTransform
+        if ($axis -eq 'X') {
+          $motion.To = $seed.Next(-68,45)
+          $motion.AccelerationRatio = .6
+          $property = [Windows.Media.TranslateTransform]::XProperty
+        } else {
+          $motion.To = -$seed.Next(85,235)
+          $property = [Windows.Media.TranslateTransform]::YProperty
+        }
+      }
+      [Windows.Media.Animation.Storyboard]::SetTarget($motion,$dest)
+      [Windows.Media.Animation.Storyboard]::SetTargetProperty($motion,[Windows.PropertyPath]::new($property))
+      [void]$script:embers.Children.Add($motion)
+    }
+  }
+  $window.Add_Activated({ Update-Hearth })
+  $window.Add_Deactivated({ Update-Hearth })
+}
+
+function Update-Hearth {
+  $lit = [Windows.SystemParameters]::ClientAreaAnimation -and $window.IsActive -and !$script:running -and !$script:task -and $script:page -eq 'Home' -and $window.WindowState -ne 'Minimized'
+  if ($script:glowing -eq $lit) { return }
+  $script:glowing = $lit
+  if ($lit) { $script:embers.Begin($ui.Motes,$true) }
+  else { $script:embers.Remove($ui.Motes) }
+}
+
 function Initialize-Launcher {
   [xml]$definition = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'shell.xaml') -Raw -Encoding UTF8
   $script:window = [Windows.Markup.XamlReader]::Load([System.Xml.XmlNodeReader]::new($definition))
@@ -410,6 +484,19 @@ function Initialize-Launcher {
   $image.EndInit()
   $image.Freeze()
   $ui.Art.Source = $image
+  Initialize-Hearth
+  $ui.Scene.Add_SizeChanged({
+    # Keep the goggles and anvil in view on wide screens. Crop the dark margin first.
+    $w = $_.NewSize.Width
+    $h = $_.NewSize.Height
+    $scale = [math]::Max($h / 1024.0, [math]::Min($w / 1536.0, $h / 964.0))
+    $ui.Painting.RenderTransform.ScaleX = $scale
+    $ui.Painting.RenderTransform.ScaleY = $scale
+    $left = $w - 1536*$scale
+    if ($left -lt 0) { $left *= [math]::Max(0.4,0.72 - $w / (5*$h)) }
+    [Windows.Controls.Canvas]::SetLeft($ui.Painting,$left)
+    [Windows.Controls.Canvas]::SetTop($ui.Painting,($h-1024*$scale)*0.50)
+  })
   $face = [Windows.Media.Typeface]::new([Windows.Media.FontFamily]::new('Georgia'),[Windows.FontStyles]::Normal,[Windows.FontWeights]::Bold,[Windows.FontStretches]::Normal)
   foreach ($name in 'BrannWord','ForgeWord') {
     $text = if ($name -eq 'BrannWord') { "BRANN$([char]0x2019)S" } else { 'FORGE' }
@@ -429,6 +516,7 @@ function Initialize-Launcher {
   $ui.Maximize.Add_Click({ $window.WindowState = if ($window.WindowState -eq 'Maximized') { 'Normal' } else { 'Maximized' } })
   $window.Add_StateChanged({
     $large = $window.WindowState -eq 'Maximized'
+    Update-Hearth
     $ui.Maximize.ToolTip = if ($large) { 'Restore' } else { 'Maximize' }
     $ui.MaxShape.Data = if ($large) { 'M0,3 H8 V11 H0Z M3,3 V0 H11 V8 H8' } else { 'M0,0 H10 V10 H0Z' }
     $ui.Scene.Margin = if ($large) { '8' } else { '0' }

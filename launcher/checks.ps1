@@ -5,6 +5,8 @@ function Invoke-TestButton($button) {
 }
 
 function Test-Launcher {
+  $script:embers.Begin($ui.Motes,$true)
+  $script:embers.Remove($ui.Motes)
   $expected = @('','-DirectorLocal','-FairyCoop','-WorldBuilder','-WorldBuilder -OrchardPlanet')
   for ($i=0; $i -lt 5; $i++) {
     Invoke-TestButton $ui.Mode

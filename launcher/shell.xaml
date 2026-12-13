@@ -176,8 +176,18 @@
     <Geometry x:Key="Planet">M3,12 A9,9 0 1 0 21,12 A9,9 0 1 0 3,12 M4,10 L9,12 11,16 14,17 14,20 M17,5 L13,9 16,12 21,11 M2,18 Q0,19 1,20 Q3,23 17,15 Q25,10 23,8</Geometry>
   </Window.Resources>
   <Grid ClipToBounds="True" Name="Scene">
-    <Image Name="Art" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"
-           RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
+    <Canvas ClipToBounds="True" IsHitTestVisible="False">
+      <Grid Name="Painting" Width="1536" Height="1024">
+        <Grid.RenderTransform><ScaleTransform/></Grid.RenderTransform>
+        <Image Name="Art" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+        <Canvas Name="Motes" ClipToBounds="True"/>
+        <Grid.OpacityMask>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="Transparent" Offset="0"/><GradientStop Color="Black" Offset=".16"/>
+          </LinearGradientBrush>
+        </Grid.OpacityMask>
+      </Grid>
+    </Canvas>
     <Rectangle IsHitTestVisible="False">
       <Rectangle.Fill>
         <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
@@ -206,6 +216,7 @@
               <Path Name="ForgeWord" Width="314" Height="64" Stretch="Fill" Fill="{StaticResource Gilt}" Stroke="#945025" StrokeThickness=".8" VerticalAlignment="Top" Margin="0,111,0,0"/>
               <Path VerticalAlignment="Bottom" HorizontalAlignment="Center" Fill="#ECB565" Data="M0,5 L118,4 125,5 118,6Z M292,5 L174,4 167,5 174,6Z M129,5 L139,3 143,5 139,7Z M163,5 L153,3 149,5 153,7Z M141,5 L146,0 151,5 146,10Z"/>
             </Grid>
+            <StackPanel Name="Setup">
             <Button Name="Mode" HorizontalContentAlignment="Stretch" Height="72" Padding="18,7"
                     Background="#E612242D" BorderBrush="#91617980" AutomationProperties.Name="Choose game mode">
               <Grid>
@@ -227,6 +238,11 @@
                 </RadioButton>
               </UniformGrid>
             </Border>
+            </StackPanel>
+            <StackPanel Name="Playing" Visibility="Collapsed" Margin="0,10,0,30">
+              <TextBlock Name="ActiveTitle" FontSize="21" FontWeight="SemiBold" TextAlignment="Center" Foreground="#FFE3AC" TextWrapping="Wrap"/>
+              <TextBlock Text="End this session to switch modes." TextAlignment="Center" Margin="0,6,0,0" Foreground="{StaticResource Quiet}"/>
+            </StackPanel>
             <Button Name="LaunchGame" Style="{StaticResource Action}" IsDefault="True" AutomationProperties.Name="Play">
               <StackPanel Orientation="Horizontal">
                 <Path Data="M0,0 L14,9 0,18Z" Fill="#46280F" VerticalAlignment="Center" Margin="0,1,12,0"/>
