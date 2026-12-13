@@ -59,11 +59,12 @@ function Save-LauncherView([string]$page,[string]$file,[int]$width=1000,[int]$he
   $bitmap.Render($scene)
   $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
   $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
-  $stream = [IO.File]::Create((Join-Path $script:root "outputs/$file.png"))
+  $stream = [IO.File]::Create((Join-Path $script:previewRoot "outputs/$file.png"))
   try { $encoder.Save($stream) } finally { $stream.Dispose() }
 }
 
 function Export-LauncherViews {
+  $script:previewRoot = $script:root
   New-Item -ItemType Directory -Path (Join-Path $script:root 'outputs') -Force | Out-Null
   Save-LauncherView Home launcher-preview
   Save-LauncherView Home launcher-original-size 936 703
@@ -76,6 +77,71 @@ function Export-LauncherViews {
   Save-LauncherView Settings launcher-settings
   Save-LauncherView Home launcher-small 750 540
   Save-LauncherView Home launcher-wide 1366 768
+  Test-LauncherTasks
   $window.Close()
   Write-Output 'PASS launcher render checks'
+}
+
+function Wait-TestTask {
+  $deadline = [datetime]::UtcNow.AddSeconds(15)
+  while ($script:task -and [datetime]::UtcNow -lt $deadline) {
+    Start-Sleep -Milliseconds 60
+    Complete-LauncherTask
+  }
+  if ($script:task) { throw 'Launcher did not release the task lock.' }
+}
+
+function Test-LauncherTasks {
+  # Keep every command, session and preference write within a disposable fixture.
+  $original = $script:root
+  $originalLogs = $script:logs
+  $originalPrefs = $script:settingsPath
+  $fixture = Join-Path ([IO.Path]::GetTempPath()) ('forge launcher ' + [guid]::NewGuid())
+  [void](New-Item -ItemType Directory -Path $fixture)
+  try {
+    $script:previewRoot = $original
+    $script:root = $fixture
+    $script:logs = Join-Path $fixture 'logs'
+    $script:settingsPath = Join-Path $script:logs 'prefs.json'
+    Set-Content -LiteralPath (Join-Path $fixture 'start.ps1') -Value @'
+param([switch]$Desktop,[switch]$WorldBuilder,[switch]$OrchardPlanet)
+if (!$Desktop -or !$WorldBuilder -or !$OrchardPlanet) { throw 'SteamVR did not become ready within 90 seconds.' }
+Write-Output 'Brann is ready.'
+'@
+    Set-Content -LiteralPath (Join-Path $fixture 'stop.ps1') -Value 'Write-Output "Fixture shutdown"'
+    Select-GameMode 4
+    $ui.Desktop.IsChecked = $true
+    Invoke-TestButton $ui.LaunchGame
+    if (!$script:task -or $ui.LaunchGame.IsEnabled) { throw 'Play must lock during startup.' }
+    Wait-TestTask
+    if (!$script:launchSucceeded -or !(Get-Content -LiteralPath $script:settingsPath -Raw | ConvertFrom-Json).desktop) { throw 'Successful display choice missing.' }
+    $self = Get-Process -Id $PID
+    $session = @{game=@{pid=$PID; started=$self.StartTime.ToUniversalTime().ToString('o'); path=$self.Path; desktopMode=$true; orchardPlanet=$true}}
+    $record = Join-Path $script:logs 'runtime.json'
+    $session | ConvertTo-Json | Set-Content -LiteralPath $record
+    Update-Session
+    if (!$script:running -or $ui.PlayLabel.Text -ne 'Return to game' -or $ui.Setup.Visibility -ne 'Collapsed') { throw 'Live session not detected.' }
+    Save-LauncherView Home launcher-playing
+    Invoke-TestButton $ui.StopGame
+    Invoke-TestButton $ui.Confirm
+    Wait-TestTask
+    if ((Read-LauncherLog $script:taskOut) -notmatch 'Fixture shutdown') { throw 'Unexpected stop task.' }
+    Remove-Item -LiteralPath $record
+    Update-Session
+    Select-GameMode 0
+    Invoke-TestButton $ui.LaunchGame
+    Wait-TestTask
+    if ($script:page -ne 'Notice' -or !$ui.Details.Text.Contains('choose Desktop') -or $ui.Details.Text.Contains('CategoryInfo')) { throw 'Startup error not explained.' }
+    Save-LauncherView Notice launcher-error
+    Invoke-TestButton $ui.Cancel
+    if (!$ui.LaunchGame.IsEnabled) { throw 'Play did not recover after a failed launch.' }
+  } finally {
+    $script:root = $original
+    $script:logs = $originalLogs
+    $script:settingsPath = $originalPrefs
+    if ((Split-Path $fixture -Parent) -eq [IO.Path]::GetTempPath().TrimEnd('\') -and (Split-Path $fixture -Leaf) -match '^forge launcher [a-f0-9-]{36}$') {
+      Remove-Item -LiteralPath $fixture -Recurse -Force
+    }
+  }
+  Write-Output 'PASS simulated start, preferences, return, confirmation, shutdown, failure and recovery'
 }

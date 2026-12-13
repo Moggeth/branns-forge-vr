@@ -124,12 +124,13 @@ function Show-Notice([string]$title,[string]$body,[bool]$confirmStop=$false) {
   $ui.NoticeTitle.Text = $title
   $ui.Details.Text = $body
   $ui.Confirm.Visibility = if ($confirmStop) { 'Visible' } else { 'Collapsed' }
-  $ui.Cancel.Content = if ($confirmStop) { 'Keep playing' } else { 'Back' }
+  $ui.Cancel.Content = if ($confirmStop) { 'Keep playing' } else { 'Go back' }
+  $ui.Cancel.Style = if ($confirmStop) { $window.FindResource([Windows.Controls.Button]) } else { $window.FindResource('Action') }
   Set-LauncherPage Notice
 }
 
 function Exit-LauncherPage {
-  if ($script:page -eq 'Notice') { Set-LauncherPage $script:previousPage }
+  if ($script:page -eq 'Notice') { Set-LauncherPage $script:previousPage; Update-Session -Refresh }
   else { Set-LauncherPage Home }
 }
 
@@ -266,7 +267,8 @@ function Update-Session([switch]$Refresh) {
   if ($script:running -and $script:page -in 'Modes','Settings') { Set-LauncherPage Home }
   if ($script:page -eq 'Labs') { Select-Experiment $script:lab }
   Update-Hearth
-  Set-LauncherStatus $state
+  if ($script:running) { Set-LauncherStatus 'Game running' }
+  else { Set-LauncherStatus $state }
 }
 
 function Set-TaskBusy([bool]$busy) {
@@ -284,9 +286,27 @@ function Set-TaskBusy([bool]$busy) {
 }
 
 function Show-LauncherError([string]$message) {
-  Set-LauncherStatus 'Could not finish. Check Logs for details.' $true
-  if ($message.Length -gt 310) { $message = $message.Substring(0,307) + '...' }
-  Show-Notice 'Something went wrong' "$message Open Logs for details, then try again."
+  Set-LauncherStatus 'Check Logs for details.' $true
+  Write-LauncherEvent $message
+  $title = 'Launch paused'
+  $detail = switch -Regex ($message) {
+    'SteamVR|headset' {
+      $title = 'VR is not ready'
+      'Check your headset connection and start SteamVR from Steam. Try again when it is ready, or choose Desktop to play on your monitor.'
+      break
+    }
+    'active Brann conversation|crafting job' { 'Finish your conversation or crafting job with Brann before opening the animation lab.'; break }
+    'already running|predates the live' { 'Another mode is running. Finish your current session before switching modes.'; break }
+    'Port 8787' { 'Another app is using the game service port (8787). Close that app before trying again.'; break }
+    'Node is missing' { 'Install Node.js 22.6 or later, then reopen the launcher.'; break }
+    'Setup Tools|dependencies are missing' { 'Some game components are missing. Run Setup Tools.ps1 in the game folder, then reopen the launcher.'; break }
+    'Audio helper' { 'The audio helper could not connect. End the current session and try again. The audio-host logs have more detail.'; break }
+    'Forge service' { 'The local game service did not start. Open Logs to check the service errors and try again.'; break }
+    'Shutdown' { $title = 'Still running'; 'Close the game window, then try ending the session again.'; break }
+    'Restore this demo' { 'This demo is missing. Restore its files, then reopen Labs & demos.'; break }
+    default { 'The requested window did not open. Check the latest launcher error in Logs, then try again.' }
+  }
+  Show-Notice $title $detail
 }
 
 function Invoke-GameLaunch {
@@ -322,9 +342,7 @@ function Complete-LauncherTask {
   $script:task = $null
   Set-TaskBusy $false
   if ($code -ne 0) {
-    $detail = ($problem -split '\r?\n' | Where-Object { $_ -match 'SteamVR|already running|missing|occupied|Error|Exception' } | Select-Object -First 1)
-    if (!$detail) { $detail = if ($problem) { $problem -split '\r?\n' | Select-Object -First 1 } else { "Exit code $code." } }
-    Show-LauncherError "$($script:taskLabel) could not start. $detail"
+    Show-LauncherError "$($script:taskLabel) exited with code $code. $problem"
   } elseif ($script:taskLabel -eq 'Adventure') {
     $script:launchSucceeded = $result -match 'Brann is ready'
     if ($script:launchSucceeded) {
