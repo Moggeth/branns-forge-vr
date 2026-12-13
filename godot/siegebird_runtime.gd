@@ -101,6 +101,8 @@ func attach(item:Node3D,model:Node3D):
 		push_error("SIEGEBIRD missing twenty authored cord segments"); return
 	var label=WorkshopScene.label(model,"READY · TRIGGER",Vector3(-0.12,0.42,0.12),14)
 	label.pixel_size=0.0011; label.rotation.x=PI/2
+	# The desktop ribbon already owns the status. Reserve the floating prompt for VR.
+	label.visible=game.vr
 	var w={"item":item,"model":model,"bolt":parts.Bolt,"pivot":parts.Crank,"knob":parts.CrankKnob,"pinion":parts.Pinion,"reduction":parts.Reduction,"drum":parts.Drum,"drum_original_scale":parts.Drum.scale,"string":ropes,"sled":parts.Sled,"clutch":parts.Clutch,"latch":parts.Latch,"trigger":parts.Trigger,"optic":parts.OpticRear,"seat":parts.BoltSeat,"grip":parts.GripAnchor,"label":label,"draw":1.0,"angle":0.0,"loaded":true,"release":0.0,"owner":null,"ready_announced":false}
 	w["status_material"]=WorkshopScene.material("79ccb2",0.25,0.3,0.5)
 	w["status_lamp"]=WorkshopScene.ball(model,Vector3(-0.075,0.40,0.105),Vector3(0.018,0.018,0.010),w.status_material)
@@ -111,6 +113,7 @@ func attach(item:Node3D,model:Node3D):
 	for cord in ropes.get_children():
 		var material=ShaderMaterial.new(); material.shader=preload("res://siege_rope.gdshader")
 		cord.material_override=material
+	preload("res://kingfisher_art.gd").new().apply(model)
 	weapons.append(w)
 	extras.attach(w)
 	mechanism(w)

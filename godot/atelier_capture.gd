@@ -18,9 +18,20 @@ func run():
   if arg.begins_with("--capture-output="): output=arg.trim_prefix("--capture-output=")
  DirAccess.make_dir_recursive_absolute(output)
  var stats={}
+ var bird="--siegebird-review" in OS.get_cmdline_user_args()
  var focus="--copperpot-review" in OS.get_cmdline_user_args()
  var specimens={"starter":"starter","copperpot":"res://apprentice_refined.gd"} if focus else {"orchid-before":"res://hero_axe.gd","hammer-before":"legacy"}
- if focus:
+ if bird:
+  specimens={"original":"source","siegebird":"studio"}
+  floor.hide()
+  root.size=Vector2i(980,800)
+  root.content_scale_size=root.size
+  sun.light_energy=1.15
+  warm.light_energy=.35
+  rim.light_energy=.75
+  env.environment.tonemap_white=4.0
+  camera.size=1.34
+ elif focus:
   floor.hide()
   root.size=Vector2i(640,700)
   root.content_scale_size=root.size
@@ -29,7 +40,20 @@ func run():
   if ResourceLoader.exists(pair[1]) and ("--"+pair[0]) in OS.get_cmdline_user_args(): specimens[pair[0]]=pair[1]
  for title in specimens:
   model=Node3D.new(); world.add_child(model)
-  if specimens[title]=="starter":
+  if bird:
+   var display=preload("res://siegebird_showroom.gd").build(model,title=="original")
+   if title!="original":
+    var art=display.get_node_or_null("Kingfisher")
+    if art==null or not art.get_meta("glazes",[]).has("SB_Walnut"):
+     push_error("Missing kingfisher art or original material names")
+     quit(1)
+     return
+    if art.mesh.get_surface_count()!=1 or art.mesh.get_faces().size()>6000:
+     push_error("Kingfisher trim exceeds the single surface / 2000 triangle budget")
+     quit(1)
+     return
+    print("KINGFISHER_ART glazes=",art.get_meta("glazes"))
+  elif specimens[title]=="starter":
    model.add_child(preload("res://workshop_scene.gd").make_hammer(null,null,null))
   elif specimens[title]=="legacy":
    var builder=load("res://workshop_details.gd")
@@ -43,8 +67,12 @@ func run():
    surfaces+=n.mesh.get_surface_count(); triangles+=n.mesh.get_faces().size()/3
   stats[title]={"meshes":nodes.size(),"surfaces":surfaces,"triangles":triangles}
   var views=[Vector3(.82,.85,1.9),Vector3(0,.34,2),Vector3(0,.34,-2),Vector3(2,.34,.0),Vector3(.0,2,.001)]
-  for angle in range(views.size() if focus else 3):
-   if focus:
+  if bird: views=[Vector3(1.2,1.65,1.3),Vector3(0,2,-.39),Vector3(1.7,.42,-.38),Vector3(-.51,.72,1.5)]
+  for angle in range(views.size() if focus or bird else 3):
+   if bird:
+    camera.position=views[angle]
+    camera.look_at(Vector3(0,.01,-.5))
+   elif focus:
     camera.position=views[angle]
     camera.look_at(Vector3(0,.34,0))
    else:
