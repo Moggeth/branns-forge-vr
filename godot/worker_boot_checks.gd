@@ -49,6 +49,28 @@ func check():
 				drift = maxf(drift,last[side].distance_to(sole))
 				samples += 1
 			last[side] = sole
+	var load_node:=preload("res://assets/tree_cutting/log_y.glb").instantiate()
+	load_node.name="CarryLog"
+	worker.add_child(load_node)
+	player.play("Worker_Walk")
+	worker.set_meta("clip","Worker_Walk")
+	var rig: Skeleton3D=pose.skeleton
+	var hand:=rig.find_bone("hand.L")
+	var spine:=rig.find_bone("spine")
+	var greatest_gap:=0.0
+	for i in 120:
+		worker.position.z+=0.035
+		Worker.update(worker,self,1.0/60.0)
+		var palm: Vector3=rig.global_transform*rig.get_bone_global_pose(hand)*Vector3(0,0.05,0)
+		var axis: Vector3=load_node.global_basis.y.normalized()
+		var radius: float=pose.load_pose._log_r
+		var separation: float=(palm-load_node.global_position).slide(axis).length()-radius
+		if separation<0.0 and not failures.has("palm inside load"): failures.append("palm inside load")
+		var gap:=absf(separation)
+		greatest_gap=maxf(greatest_gap,gap)
+		var local_seat: Vector3=(rig.global_transform*rig.get_bone_global_pose(spine)).affine_inverse()*load_node.global_position
+		if local_seat.x-radius<0.15: failures.append("head clearance")
+	if greatest_gap>0.032: failures.append("palm off load")
 	if samples < 300 or drift>0.001 or error>0.001: failures.append("actual sole displacement")
-	print("WORKER_BOOT_RESULT ",[samples,drift,error,failures])
+	print("WORKER_BOOT_RESULT ",[samples,drift,error,greatest_gap,failures])
 	quit(0 if failures.is_empty() else 1)

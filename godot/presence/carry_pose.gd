@@ -50,7 +50,9 @@ func apply(skeleton: Skeleton3D, log_node: Node3D) -> void:
 	# --- Left arm IK in skeleton space.
 	var axis: Vector3 = lb.y.normalized()
 	var r: float = _log_r
-	var grip_l: Vector3 = SEAT + axis * (_log_len * GRIP_ALONG) + Vector3(r * GRIP_OUT, r * GRIP_UP, 0.0)
+	var outward := Vector3(GRIP_OUT, GRIP_UP, 0.0).slide(axis).normalized()
+	# Leave room for the cupped palm between the wrist and the bark.
+	var grip_l: Vector3 = SEAT + axis * (_log_len * GRIP_ALONG) + outward * (r + 0.030)
 	var target: Vector3 = spine * grip_l
 	var pole: Vector3 = (spine.basis * ELBOW_POLE).normalized()
 	var shoulder: Vector3 = skeleton.get_bone_global_pose(_b[1]).origin
