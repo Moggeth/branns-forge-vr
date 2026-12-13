@@ -2438,3 +2438,9 @@ Use the [zone art checks](ADVENTURE-ZONE-ART.md#run-the-checks) for the twelve o
 - When importing isolated GLBs, copying the sidecar alone can leave unresolved PNG dependencies. Include extracted textures, matching imports and compiled texture/hash pairs. Check source and compiled scene hashes before reusing the cache. Keep all import cache files local.
 - Explicitly type values returned by dynamic fixture nodes in GDScript. Headless dummy playback left audio instances at teardown, so skip playing those voices headlessly and stop active voices on exit. For the full test run, check each actual terminal marker. The workshop emits `WORKSHOP_ISOLATED_CHECK` and the guardian feet check emits `GUARDIAN_FOOT_PLACEMENT_PASS`. Looking only for result suffixes gave a false failure.
 - This verification file also contains legacy non-UTF-8 bytes. Preserve existing bytes and decode just the new section when checking appended notes.
+
+## Windows launcher, 13 December 2026
+
+Run the [launcher checks](../launcher/README.md) with Windows PowerShell and STA. Render the secondary screens as well as the home screen. The first mode list and demo heading overlapped Back because the Viewbox inherited the home margin. Keep navigation outside the scaled content. For wide windows anchor the painting to the right edge when extending the dark margin, otherwise a strip remains uncovered. Run git diff --cached --check for blank XAML lines before a commit.
+
+On a failed start, matching the first PowerShell line containing Exception selected CategoryInfo in the test fixture. Classify known failures using the full captured log, display a recovery action and save raw details in the local logs. Keep fake launch scripts, preferences and runtime records together under a unique temporary root. The previous startup check made a missing optional export block Adventure. Resolve the relevant files when choosing that demo.
