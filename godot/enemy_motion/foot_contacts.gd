@@ -83,6 +83,20 @@ func _ground(point: Vector3) -> Dictionary:
 	var center := point + up * (actor.global_position - point).dot(up)
 	if planet != null:
 		var direction: Vector3 = planet.direction_at(point)
+		# Human rigs share the locomotion collider while the planet morphs.
+		# Keep radial anchors fixed even at distant world coordinates.
+		if kind=="adventurer" and is_instance_valid(planet.get("terrain")):
+			query.from=center+direction*reach
+			query.to=center-direction*reach
+			var ignored: Array[RID]=[]
+			for attempt in 6:
+				query.exclude=ignored
+				state.rays_last_update+=1
+				var terrain_hit:=actor.get_world_3d().direct_space_state.intersect_ray(query)
+				if terrain_hit.is_empty(): break
+				if planet.terrain.is_ancestor_of(terrain_hit.collider) and terrain_hit.normal.dot(up)>=0.55:
+					return terrain_hit
+				ignored.append(terrain_hit.rid)
 		var normal: Vector3 = planet.normal_at(direction)
 		var on_planet: Vector3 = planet.surface_point(direction)
 		if absf((on_planet-center).dot(up)) > reach or normal.dot(up) < 0.55: return {}
@@ -115,6 +129,7 @@ func _edge(point: Vector3, facing: Vector3, hit: Dictionary) -> float:
 		"golem": extent = Vector2(0.40,-0.40)
 		"rat": extent = Vector2(0.045,-0.028)
 		"ent": return 0.0
+		"adventurer": extent=Vector2(0.165,-0.08)
 	var selected := 0.0
 	var highest := 0.015
 	for offset in [extent.x,extent.y]:
@@ -191,7 +206,7 @@ func step(key: String, rest: Vector3, phase: float, duty: float, lift: float, ho
 		foot.u = u
 	# Keep planetary anchors exact in the distant world coordinate frame.
 	# Terrain edits invalidate them even when the actor is standing still.
-	if planted and not foot.has("from") and planet != null and foot.get("revision",-1) == planet.fields.revision:
+	if planted and not foot.has("from") and planet != null and kind!="adventurer" and foot.get("revision",-1) == planet.fields.revision:
 		return foot
 	var sensor := float(foot.get("sensor",0.0))
 	var hit := _ground(point + facing * sensor)
