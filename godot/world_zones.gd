@@ -1,5 +1,9 @@
 class_name WorldZones
 extends RefCounted
+const Wayside = preload("res://zone_craft/wayside.gd")
+const FieldArt = preload("res://zone_craft/field_art.gd")
+const Mineral = preload("res://zone_craft/mineral.gd")
+const ZoneAir = preload("res://zone_craft/zone_air.gd")
 const Smithy = preload("res://smithy_layout.gd")
 const TreeAdapter = preload("res://tree_adapter.gd")
 const LandmarkKit = preload("res://landmark_kit.gd")
@@ -178,11 +182,7 @@ static func resource(root: Node3D, data: Dictionary, zone: String, pos: Vector3,
 
 static func ore(root: Node3D, data: Dictionary, zone: String, pos: Vector3, resource_id: String, color: String) -> void:
 	var n := resource(root,data,zone,pos,resource_id,"pick")
-	rock(n,Vector3(0,0.65,0),Vector3(1.6,1.5,1.4),"575668")
-	for i in range(5):
-		var a: float = float(i)*TAU/5.0
-		var crystal := cyl(n,Vector3(cos(a)*0.48,0.65+0.12*(i%3),sin(a)*0.48),0.19,0.85,color,"taper",0.2)
-		crystal.rotation = Vector3(cos(a)*0.4,0,sin(a)*0.4)
+	Mineral.ore(n, resource_id, color, posmod(hash(pos), 3))
 	body(n,Vector3(0,0.7,0),Vector3(1.6,1.4,1.4),"","stone")
 
 static func tree(p: Node3D, pos: Vector3, h: float, pine: bool = false, apples: bool = false, pickups: int = 0) -> Node3D:
@@ -192,37 +192,41 @@ static func flowers(p: Node3D, pos: Vector3, count: int, spread: float, color: S
 	preload("res://ground_garden_art.gd").flowers(p,pos,count,spread,color)
 
 static func path(p: Node3D, start: Vector3, end: Vector3, color: String = "c5b999") -> void:
-	var distance: float = start.distance_to(end)
-	for i in range(int(distance/1.4)+1):
-		var v := start.lerp(end,minf(float(i)*1.4/distance,1.0))
-		var n := rock(p,v+Vector3(sin(i*2.1)*0.25,0.012,0),Vector3(1.6,0.08,1.15),color)
-		n.rotation.y = i*0.78
+	Mineral.path(art_root(p, "Paving"), start, end, color)
+
+# Keep authored assemblies out of the legacy primitive-to-convex batching pass.
+static func art_root(p: Node3D, title: String, pos := Vector3.ZERO) -> Node3D:
+	var art := Node3D.new()
+	art.name = title
+	art.position = pos
+	p.add_child(art)
+	return art
 
 static func arch(p: Node3D, pos: Vector3, radius: float, color: String, broken: bool = false) -> void:
+	var masonry := art_root(p, "Masonry", pos)
+	var stones := Wayside.arch(masonry, radius, color, broken)
 	for side in [-1,1]:
-		for j in range(4):
-			box(p,pos+Vector3(side*radius,0.4+j*0.78,0),Vector3(0.72,0.74,0.9),color)
-		body(p,pos+Vector3(side*radius,1.5,0),Vector3(0.8,3,0.95),"","stone")
-	for i in range(9):
-		if broken and i == 3: continue
-		var a: float = float(i)*PI/8.0
-		var n := box(p,pos+Vector3(cos(a)*radius,3.05+sin(a)*radius,0),Vector3(0.75,0.77,0.95),color)
-		n.rotation.z = a-PI/2.0
+		body(masonry,Vector3(side*radius,1.525,0),Vector3(0.8,3.05,0.95),"","stone")
+	# Reuse the rendered wedges so a broken arch has a real opening.
+	var arch_body := StaticBody3D.new()
+	arch_body.set_meta("kind","solid")
+	arch_body.set_meta("surface_material","stone")
+	masonry.add_child(arch_body)
+	for points in stones:
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = points
+		var collision := CollisionShape3D.new()
+		collision.shape = shape
+		arch_body.add_child(collision)
 
 static func crate(p: Node3D, pos: Vector3, size: float = 1.0) -> void:
-	box(p,pos+Vector3(0,size*0.5,0),Vector3.ONE*size,"8c603d")
-	for side in [-1,1]:
-		box(p,pos+Vector3(side*size*0.43,size*0.5,size*0.51),Vector3(size*0.12,size,size*0.06),"b38552")
-		box(p,pos+Vector3(0,size*(0.5+side*0.43),size*0.51),Vector3(size,size*0.12,size*0.06),"b38552")
-	line(p,pos+Vector3(-size*0.4,size*0.1,size*0.52),pos+Vector3(size*0.4,size*0.9,size*0.52),size*0.1,"bd9160")
+	var art := art_root(p, "SupplyCrate", pos)
+	art.scale = Vector3.ONE * size
+	Wayside.crate(art)
 	body(p,pos+Vector3(0,size*0.5,0),Vector3.ONE*size,"","wood")
 
 static func lantern(p: Node3D, pos: Vector3) -> void:
-	box(p,pos,Vector3(0.24,0.4,0.24),"ffcb68",1.0)
-	for side in [-1,1]:
-		box(p,pos+Vector3(side*0.13,0,0),Vector3(0.035,0.44,0.28),"554534")
-		box(p,pos+Vector3(0,side*0.23,0),Vector3(0.33,0.045,0.33),"554534")
-	cyl(p,pos+Vector3(0,0.33,0),0.2,0.17,"554534","cone")
+	FieldArt.lantern(art_root(p, "Waylight", pos))
 
 static func gate_name(parent: Node3D, title: String) -> void:
 	# All crowns share an inset enamel writing area, including the return doors.
@@ -314,27 +318,14 @@ static func barrier(root: Node3D, data: Dictionary, zone: String, pos: Vector3, 
 	n.set_meta("requires",requires)
 	n.set_meta("health",3)
 	n.set_meta("hp",3)
-	for i in range(3):
-		for j in range(3): box(n,Vector3((i-1)*0.96,0.45+j*0.85,0),Vector3(0.92,0.81,0.60),"d29b67" if requires == "bomb" else "8e643e")
-	for i in range(5): line(n,Vector3(-0.8+i*0.36,0.4+i*0.43,0.32),Vector3(-0.55+i*0.28,0.8+i*0.34,0.32),0.04,"6d554a")
+	FieldArt.barrier(n, requires == "chop")
 	body(n,Vector3(0,1.3,0),Vector3(3.0,2.6,0.65))
 	data.barriers.append(n)
 
 static func anchor(root: Node3D, data: Dictionary, zone: String, pos: Vector3, destination: Vector3) -> void:
 	var n := entity(root,zone,"anchor",pos,"grapple_anchor")
 	n.set_meta("destination",destination)
-	box(n,Vector3.ZERO,Vector3(0.4,0.5,0.4),"b89554")
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.23
-	ring.outer_radius = 0.33
-	ring.rings = 16
-	ring.ring_segments = 6
-	var visual := MeshInstance3D.new()
-	visual.mesh = ring
-	visual.material_override = mat("efd584",0.3)
-	visual.rotation.x = PI/2.0
-	visual.position.y = -0.45
-	n.add_child(visual)
+	FieldArt.anchor(n)
 	body(n,Vector3(0,-0.3,0),Vector3(0.85,1.1,0.6))
 	label(n,"GRAPPLE",Vector3(0,0.7,0),20,"eae2af")
 	data.anchors.append(n)
@@ -404,6 +395,7 @@ static func build(root: Node3D) -> Dictionary:
 		var extent: float = 160.0 if spec[0]=="orchard_highlands" else (28.0 if spec[0] in ["gloamfen","starfall_ridge","cloudbreak_keep"] else (22.0 if spec[0] == "sky_garden" else 15.0))
 		data.zones[spec[0]] = {"name":spec[1],"center":center,"spawn":center+Vector3(0,0,8),"bounds":Rect2(Vector2(center.x-extent,center.z-extent),Vector2.ONE*extent*2.0),"tier":spec[3],"root":p}
 		data.zones[spec[0]]["environment"] = {"ambient_color":"c5d7df","ambient_energy":0.38,"sun_color":"ffe6bd","sun_energy":1.05,"sky_top":"438dd5","sky_horizon":"82b8e2","fog_color":"adc5d8","fog_density":0.001}
+		data.zones[spec[0]].environment.merge(ZoneAir.palette(spec[0]), true)
 		# Orchard ground/collision is compiled from the shared heightfield at runtime.
 		if spec[0] == "forge_yard":
 			var bounds := Smithy.YARD_BOUNDS
@@ -483,6 +475,7 @@ static func build(root: Node3D) -> Dictionary:
 						if grapple.get_meta("zone", "") != id: continue
 						for piece in grapple.get_children():
 							if piece is VisualInstance3D: piece.visible = false
+		ZoneAir.install(z.root, id)
 		GroundKit.populate(z.root,id,minf(z.bounds.size.x, z.bounds.size.y)*0.5)
 		if id == "orchard_highlands": OrchardDressing.populate(z.root)
 		# These masses are one or two batched surfaces inside their own container.
@@ -723,9 +716,7 @@ static func mushroom(root: Node3D, data: Dictionary) -> void:
 		# Keep spore pickups and the wisp at their existing gameplay locations.
 		for i in range(5):
 			var n := resource(root,data,id,c+Vector3(-7+i*3,0,4+(i%2)*2),"spore","",3)
-			for j in range(3):
-				cyl(n,Vector3((j-1)*0.28,0.22,0),0.05,0.44,"b8d2a6")
-				rock(n,Vector3((j-1)*0.28,0.47,0),Vector3(0.38,0.25,0.38),"b789d6")
+			FieldArt.spores(n, false)
 			body(n,Vector3(0,0.4,0),Vector3(1,0.8,0.7))
 		enemy(root,data,id,c+Vector3(-4,0,-4),"wisp")
 		return
@@ -755,9 +746,7 @@ static func mushroom(root: Node3D, data: Dictionary) -> void:
 		body(p,v+Vector3(0,h*0.45,0),Vector3(0.65,h*0.9,0.65))
 	for i in range(5):
 		var n := resource(root,data,id,c+Vector3(-7+i*3,0,4+(i%2)*2),"spore","",3)
-		for j in range(3):
-			cyl(n,Vector3((j-1)*0.28,0.22,0),0.05,0.44,"b8d2a6")
-			rock(n,Vector3((j-1)*0.28,0.47,0),Vector3(0.38,0.25,0.38),"b789d6")
+		FieldArt.spores(n, false)
 		body(n,Vector3(0,0.4,0),Vector3(1,0.8,0.7))
 	box(p,Vector3(3,3,-12),Vector3(2,6,0.07),"85d4d3",0.2)
 	box(p,Vector3(3.3,3,-11.95),Vector3(0.35,6,0.03),"b0e5df",0.2)
@@ -785,14 +774,8 @@ static func crystal_hollow(root: Node3D, data: Dictionary) -> void:
 	# Keep the enclosing cave, arch and challenge landmark; the Sonnet kit
 	# replaces the older loose spires and pools when available.
 	CrystalHollowArt.add(p,FileAccess.file_exists("res://assets/zone_art/crystal_hollow/placement.json"))
-	# Physically supported plank bridge above a genuine gap.
-	for i in range(9):
-		box(p,Vector3(0,0.045,-1.3-i*0.57),Vector3(2.2,0.13,0.53),"a18266")
+	Mineral.bridge(art_root(p, "HollowCrossing"))
 	body(p,Vector3(0,-0.04,-3.6),Vector3(2.2,0.18,5.3),"floor")
-	for side in [-1,1]:
-		for z in [-1,-3.5,-6]: box(p,Vector3(side*1.13,0.6,z),Vector3(0.12,1.2,0.12),"705742")
-		line(p,Vector3(side*1.13,1.0,-1),Vector3(side*1.13,0.85,-3.5),0.055,"bfaa83")
-		line(p,Vector3(side*1.13,0.85,-3.5),Vector3(side*1.13,1.0,-6),0.055,"bfaa83")
 	for i in range(4): ore(root,data,id,c+Vector3(-7+i*4.5,0,-10),"crystal","7adfe6" if i%2 else "d993d9")
 	enemy(root,data,id,c+Vector3(3,0,-8),"golem")
 	enemy(root,data,id,c+Vector3(-5,0,-7.5),"skeleton","prismwatch")
@@ -846,9 +829,7 @@ static func sky(root: Node3D, data: Dictionary) -> void:
 		anchor(root,data,id,c+v+Vector3(1.8,3.5,0),c+v+Vector3(1,0,0.7))
 	for i in range(3):
 		var n := resource(root,data,id,c+Vector3(9+(i%2),3.2,-10+i*1.2),"sky_bloom","",3)
-		cyl(n,Vector3(0,0.5,0),0.04,1,"7eaa7c")
-		for j in range(5): rock(n,Vector3(cos(j*TAU/5)*0.21,1,sin(j*TAU/5)*0.21),Vector3(0.35,0.14,0.35),"e9e6bc")
-		rock(n,Vector3(0,1.06,0),Vector3.ONE*0.18,"94deda")
+		FieldArt.bloom(n)
 		body(n,Vector3(0,0.6,0),Vector3(0.8,1.3,0.8))
 	if not authored:
 		for i in range(6):
@@ -860,7 +841,10 @@ static func foundry(root: Node3D, data: Dictionary) -> void:
 	var p: Node3D = data.zones[id].root
 	var c: Vector3 = data.zones[id].center
 	var authored := FileAccess.file_exists("res://assets/zone_art/ember_foundry/placement.json")
-	box(p,Vector3(0,-0.7,0),Vector3(31,0.25,31),"ed803a",0.9)
+	var lava := box(p,Vector3(0,-0.7,0),Vector3(31,0.25,31),"ed803a",0.9)
+	var molten := ShaderMaterial.new()
+	molten.shader = preload("res://zone_craft/molten.gdshader")
+	lava.material_override = molten
 	floor_patch(p,Vector3(0,0,7),Vector2(24,15),"6e6870")
 	floor_patch(p,Vector3(0,0,-7),Vector2(22,10),"68616c")
 	floor_patch(p,Vector3(0,0,-1),Vector2(4,4),"7d7273")

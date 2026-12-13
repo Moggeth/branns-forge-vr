@@ -1,4 +1,6 @@
 extends RefCounted
+const Landmark = preload("res://zone_craft/landmark.gd")
+const FieldArt = preload("res://zone_craft/field_art.gd")
 const TreeAdapter = preload("res://tree_adapter.gd")
 const OrchardArt = preload("res://orchard_art.gd")
 ## The outer ring is kept separate from the original eight authored zones.
@@ -40,8 +42,12 @@ static func orchard(root:Node3D,data:Dictionary,w:Script)->void:
 		# fruit for the reachable orchard-tree pickups above.
 		w.tree(timber,Vector3.ZERO,5.4,false,false)
 	w.arch(p,Vector3(0,0,-18),2.4,"aab29c",true)
+	var wall = w.art_root(p, "OrchardMasonry")
+	Landmark.orchard(wall)
 	for side in [-1,1]:
-		w.box(p,Vector3(side*5,0.8,-17),Vector3(8,1.6,1.1),"a1a892")
+		for i in range(8):
+			var height := Landmark.wall_height(i+0.5, side)
+			w.body(wall, Vector3(side*(i+1.5),height*0.5,-17), Vector3(1,height,1.1), "solid","stone")
 		w.rock(p,Vector3(side*15,1.2,-20),Vector3(6,2.4,5),"b8b2a0")
 	w.barrier(root,data,id,c+Vector3(0,0,-19),"chop")
 	for v in [Vector3(-6,0,-13),Vector3(8,0,-16),Vector3(0,0,-23)]: w.enemy(root,data,id,c+v,"skeleton","mossward")
@@ -145,9 +151,7 @@ static func _fen_interactables(root:Node3D,data:Dictionary,w:Script,p:Node3D,c:V
 		if i==2 and FileAccess.file_exists("res://assets/zone_art/gloamfen/placement.json"):
 			v.x=4.5 # The authored boardwalk keeps the central walking line open.
 		var patch=w.resource(root,data,id,c+v,"spore","",3)
-		for j in range(4):
-			w.cyl(patch,Vector3((j-1.5)*0.27,0.23,0),0.045,0.46,"bad2b8")
-			w.rock(patch,Vector3((j-1.5)*0.27,0.52,0),Vector3(0.38,0.18,0.38),"a78fc4")
+		FieldArt.spores(patch, true)
 		w.body(patch,Vector3(0,0.36,0),Vector3(1.2,0.75,0.8))
 	for i in range(3): w.enemy(root,data,id,c+Vector3(-10+i*10,0,-8-i%2*7),"wisp")
 
@@ -220,8 +224,7 @@ static func keep(root:Node3D,data:Dictionary,w:Script)->void:
 	for i in range(3):
 		var v=Vector3(-5+float(i)*2.5,6,-25)
 		var flower=w.resource(root,data,id,c+v,"sky_bloom","",3)
-		w.cyl(flower,Vector3(0,0.45,0),0.045,0.9,"8cbfa0")
-		for j in range(6): w.rock(flower,Vector3(cos(j*TAU/6)*0.22,0.95,sin(j*TAU/6)*0.22),Vector3(0.34,0.14,0.25),"eaf7e3")
+		FieldArt.bloom(flower)
 		w.body(flower,Vector3(0,0.5,0),Vector3(0.8,1.1,0.8))
 	if not authored:
 		for v in [Vector3(-16,2.2,-8),Vector3(15,4.2,-15),Vector3(-3,6,-25)]: w.arch(p,v,1.2,"b7c7be",true)

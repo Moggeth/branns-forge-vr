@@ -88,7 +88,7 @@ func refresh():
 	engine.overlay_targets.clear()
 	var possible:Node=game.scene.zones.orchard_highlands.root if zone=="orchard_highlands" else game
 	for node in possible.find_children("*","GeometryInstance3D",true,false):
-		if not (node is MeshInstance3D or node is MultiMeshInstance3D) or node.is_in_group("distant_horizon") or node.get_meta("atmospheric_ground",false) or node.name.begins_with("gk_grass") or node.name.begins_with("Woodland_") or engine.is_ancestor_of(node): continue
+		if not (node is MeshInstance3D or node is MultiMeshInstance3D) or node.is_in_group("distant_horizon") or node.get_meta("weather_ignore",false) or node.get_meta("atmospheric_ground",false) or node.name.begins_with("gk_grass") or node.name.begins_with("Woodland_") or engine.is_ancestor_of(node): continue
 		if node.global_position.distance_to(camera.global_position)>70: continue
 		engine.overlay_targets.append(node)
 	engine.update_field(); engine.field_texture.update(engine.field_image)

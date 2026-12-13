@@ -1,4 +1,5 @@
 extends Node
+const Landmark = preload("res://zone_craft/landmark.gd")
 ## A small, service-independent Crystal Hollow adventure with durable local progress.
 
 const SAVE_PATH = "user://crystal_hollow_challenge.json"
@@ -51,28 +52,23 @@ func _save() -> bool:
 func _build() -> void:
 	# The two plinths flank the central bridge: the near one can be cracked with
 	# a mining tool or bomb, while the far one responds to song or repeated blows.
-	_make_seal("fracture",Vector3(-2.3,0,2.8),"FRACTURE SEAL\nPICK OR POCKET THUNDER", "e6aa72")
-	_make_seal("song",Vector3(2.3,0,-7.0),"SONG SEAL\nHOLLOW'S SONG OR THREE HAMMER BLOWS", "87daed")
+	_make_seal("fracture",Vector3(-2.3,0,2.8),"FRACTURE SEAL\nPICK OR POCKET THUNDER")
+	_make_seal("song",Vector3(2.3,0,-7.0),"SONG SEAL\nHOLLOW'S SONG OR THREE HAMMER BLOWS")
 	var vault = _device("hollow_vault",Vector3(0,0,-10.5),Vector3(2.5,2.2,1.2))
 	devices.vault = vault
-	WorldZones.box(vault,Vector3(0,0.12,0),Vector3(2.9,0.25,1.5),"64758a")
-	WorldZones.box(vault,Vector3(0,0.85,0),Vector3(1.9,1.3,0.9),"39465d")
-	WorldZones.cyl(vault,Vector3(0,1.6,0),0.85,0.28,"aa8bb5","disc",0.35)
-	WorldZones.crystal_cluster(vault,Vector3(0,1.9,0),0.8,"98e9ed")
+	Landmark.vault(vault)
 	label_nodes.vault = WorldZones.label(vault,"PRISM VAULT\nTWO SEALS HOLD IT SHUT",Vector3(0,3.1,0),27,"daedf1")
 	veil = Node3D.new()
 	vault.add_child(veil)
-	WorldZones.box(veil,Vector3(0,1.0,0.63),Vector3(2.3,1.65,0.11),"75d8e7",0.65)
+	Landmark.veil(veil)
 	WorldZones.body(veil,Vector3(0,1.0,0.63),Vector3(2.3,1.65,0.14))
 	WorldZones.label(root,"THE HOLLOW ANSWERS A CRAFTED HAND",center+Vector3(0,2.8,4.0),25,"b6e2e8")
 
-func _make_seal(key: String, offset: Vector3, words: String, color: String) -> void:
+func _make_seal(key: String, offset: Vector3, words: String) -> void:
 	var node = _device("hollow_seal",offset,Vector3(1.25,1.75,1.25))
 	node.set_meta("seal_id",key)
 	devices[key] = node
-	WorldZones.cyl(node,Vector3(0,0.22,0),0.78,0.45,"505b70","disc")
-	WorldZones.cyl(node,Vector3(0,0.85,0),0.48,1.05,"8698a6","taper",0.1)
-	WorldZones.crystal_cluster(node,Vector3(0,1.35,0),0.53,color)
+	node.set_meta("gem", Landmark.seal(node,key))
 	label_nodes[key] = WorldZones.label(node,words,Vector3(0,2.55,0),24,"f2e5cf")
 
 func _device(kind: String, offset: Vector3, collider_size: Vector3) -> Node3D:
@@ -87,6 +83,8 @@ func _refresh() -> void:
 	if root == null: return
 	for key in SEALS:
 		var solved = bool(progress[key])
+		var gem: MeshInstance3D = devices[key].get_meta("gem")
+		gem.material_override.emission_energy_multiplier = 1.6 if solved else 0.38
 		label_nodes[key].text = ("%s SEAL · AWAKENED" % key.to_upper()) if solved else ("FRACTURE SEAL\nPICK OR POCKET THUNDER" if key == "fracture" else "SONG SEAL\nHOLLOW'S SONG OR THREE HAMMER BLOWS")
 		label_nodes[key].modulate = Color("a4eed2") if solved else Color("f2e5cf")
 	if veil != null:

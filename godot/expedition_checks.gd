@@ -41,6 +41,10 @@ func run(game):
 	if orchard_bounds.get_area()<96.0*96.0*10.0: failures.append("orchard expansion below 10x")
 	for id in ["forge_yard","pinewood_ruins","gloamfen","cloudbreak_keep"]:
 		if orchard_bounds.intersects(zones[id].bounds): failures.append("orchard overlaps "+id)
+	for id in ["glowroot_grotto", "starlace_archive", "moonwater_causeway", "ember_creek"]:
+		var center: Vector3 = zones[id].center
+		if orchard_bounds.intersects(Rect2(Vector2(center.x - 8, center.z - 12), Vector2(16,24))):
+			failures.append("hidden orchard terrain inside " + id)
 	var orchard_meta:Dictionary=zones.orchard_highlands.root.get_meta("orchard_expansion",{})
 	# Terrain suitability excludes water, steep slopes and paths; the fixed seed yields 329 grove trees.
 	if int(orchard_meta.get("plots",0))<6 or int(orchard_meta.get("grove_trees",0))<300: failures.append("orchard layout missing")
@@ -62,14 +66,21 @@ func run(game):
 			continue
 		if id == "forge_yard":
 			var meshes := horizon.find_children("*","MeshInstance3D",true,false)
-			var triangles := 0
-			if meshes.size() != 5: failures.append("forge valley terrain, trees, rocks, flowers or stream missing")
+			# The mountain guild hall replaced the five-part horizon. Guard each
+			# component at its shipped 6618c08 triangle count (181,939 total).
+			var budgets := {"Valley_Terrain":42120, "Valley_Spires":36320, "Valley_Pines":47532,
+				"Valley_Canopies":17024, "Valley_Bark":8421, "Valley_Rocks":9056,
+				"Valley_Wildflowers":20688, "Valley_Stream":524, "Valley_Hamlet":254}
 			for part: MeshInstance3D in meshes:
 				if not part.is_in_group("distant_horizon"): failures.append("forge valley mesh in weather scan")
 				var mesh := part.mesh as ArrayMesh
+				var triangles := 0
 				for surface in mesh.get_surface_count():
 					triangles += maxi(mesh.surface_get_array_index_len(surface),mesh.surface_get_array_len(surface)) / 3
-			if triangles < 1000 or triangles > 45000: failures.append("forge valley triangle budget " + str(triangles))
+				if triangles < 1 or triangles > budgets.get(str(part.name), 0):
+					failures.append("forge valley triangle budget %s %d" % [part.name, triangles])
+				budgets.erase(str(part.name))
+			if not budgets.is_empty(): failures.append("missing forge valley parts " + str(budgets.keys()))
 		elif id=="orchard_highlands":
 			var orchard_horizon_tris:=0
 			if horizon.get_child_count()!=3: failures.append("orchard horizon band count")

@@ -455,14 +455,20 @@ func tick(delta):
 	if accumulator>=.1: simulation(minf(accumulator,.2)); accumulator=0
 	var daylight=clampf(sin((hour-6)/24.0*TAU)*2.0,0,1)
 	var sky=demo.env.sky.sky_material
-	sky.sky_top_color=Color("071024").lerp(Color("699abd"),daylight)
-	sky.sky_horizon_color=Color("182946").lerp(Color("cfb9a1"),daylight)
-	sky.ground_horizon_color=sky.sky_horizon_color
-	demo.sun.light_energy=lerpf(.07,1.3,daylight)*(1 if weather=="clear" else .45)
-	demo.sun.light_color=Color("9ab7ed").lerp(Color("ffe0ae"),daylight)
-	demo.sun.rotation_degrees=Vector3(-maxf(12,daylight*55),-35+(hour-12)*5,0)
-	demo.env.ambient_light_color=Color("7191bc").lerp(Color("b6c9d2"),daylight); demo.env.ambient_light_energy=lerpf(.18,.4,daylight)
-	demo.env.fog_light_color=sky.sky_horizon_color; demo.env.fog_density=.004 if weather=="clear" else .014
+	# Interpolate towards the same authored noon grade used when weather is disabled.
+	var grade: Dictionary = {}
+	if native_mode and demo.zone in ["sandstone_quarry", "pinewood_ruins", "mushroom_glade", "sky_garden"]:
+		grade = demo.game.scene.zones[demo.zone].environment
+	sky.sky_top_color = Color("071024").lerp(Color(grade.get("sky_top", "699abd")), daylight)
+	sky.sky_horizon_color = Color("182946").lerp(Color(grade.get("sky_horizon", "cfb9a1")), daylight)
+	sky.ground_horizon_color = sky.sky_horizon_color
+	demo.sun.light_color = Color("9ab7ed").lerp(Color(grade.get("sun_color", "ffe0ae")), daylight)
+	demo.sun.light_energy = lerpf(0.07, grade.get("sun_energy", 1.3), daylight) * (1.0 if weather=="clear" else 0.45)
+	demo.sun.rotation_degrees = Vector3(-maxf(12, daylight*55), -35+(hour-12)*5, 0)
+	demo.env.ambient_light_color = Color("7191bc").lerp(Color(grade.get("ambient_color", "b6c9d2")), daylight)
+	demo.env.ambient_light_energy = lerpf(0.18, grade.get("ambient_energy", 0.4), daylight)
+	demo.env.fog_light_color = Color("182946").lerp(Color(grade.get("fog_color", "cfb9a1")), daylight)
+	demo.env.fog_density = grade.get("fog_density", 0.004) if weather=="clear" else 0.014
 	if native_mode and demo.zone=="orchard_highlands":
 		preload("res://atmosphere_pipeline.gd").apply(demo.env,demo.sun,sky,hour,weather,demo.game.orchard_atmosphere.quality)
 	elif native_mode and demo.zone=="forge_yard":
