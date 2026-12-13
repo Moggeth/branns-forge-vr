@@ -115,6 +115,7 @@ func show_for(target: Node, page: String = "map", fairy_owner = null) -> void:
 	view.opened = true
 	view.fairy = fairy_owner
 	view.layer.show()
+	preload("res://interface/forge.gd").reveal(view.panel)
 	view.panel.set_page(page)
 	view.panel.set_model(model())
 	if fairy_owner != null: fairy_owner._focus_lost(); fairy_owner.focused = true

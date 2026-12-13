@@ -118,3 +118,9 @@ static func trim(c:CanvasItem,r:Rect2,s:float) -> void:
 			c.draw_colored_polygon(PackedVector2Array([p,p+a,p+b]),INK)
 			c.draw_polyline(PackedVector2Array([p+a,p,p+b,p+a]),BRASS,1.45*s,true)
 			diamond(c,p+dir*5.5*s,2.8*s,LIGHT)
+
+# A quick wash of colour on opening. Child geometry and hit areas stay fixed.
+static func reveal(node:CanvasItem) -> void:
+	if DisplayServer.get_name()=="headless": return
+	node.modulate.a=.35
+	node.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).tween_property(node,"modulate:a",1.0,.15)

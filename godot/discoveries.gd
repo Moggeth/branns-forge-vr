@@ -112,6 +112,7 @@ func show_menu():
  for id in game.scene.zones:
   ids.append(id); places.add_item(str(game.scene.zones[id].get("name",id.capitalize())),Chart.portrait(id))
  opened=true; confirming=false; shade.show(); action_index=0
+ F.reveal(shade)
  if fairy!=null: fairy._focus_lost(); fairy.focused=true
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  select_place(maxi(0,ids.find(game.adventure.zone)))

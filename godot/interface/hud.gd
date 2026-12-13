@@ -89,6 +89,7 @@ func _shortcut(index:int)->void:
 func toggle_help()->void:
 	game.desktop_help_panel.visible=not game.desktop_help_panel.visible
 	if game.desktop_help_panel.visible:
+		F.reveal(game.desktop_help_panel)
 		game.desktop_look.release_capture()
 		game._desktop_cancel_swing()
 		if game.archery!=null: game.archery.cancel_draw()

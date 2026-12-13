@@ -7,7 +7,7 @@ func _initialize(): _run.call_deferred()
 
 func capture(id:String):
 	game._update_text()
-	for frame in 4: await process_frame
+	for frame in 7: await process_frame
 	await RenderingServer.frame_post_draw
 	if root.get_texture().get_image().save_png(folder+"/"+id+".png")!=OK: failures.append(id)
 	print("SAVED ",id)

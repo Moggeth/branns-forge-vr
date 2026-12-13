@@ -38,6 +38,9 @@ var _dest_rows: Dictionary = {}  # id -> {btn, name, sub}
 var _supplies_sig := ""
 
 var _panel: PanelContainer
+var _footer: HBoxContainer
+var _title: Label
+var _rule_above_footer: ColorRect
 var _tab_map: Button
 var _tab_sup: Button
 var _notice: Label
@@ -89,7 +92,9 @@ func set_page(page_id: String) -> void:
 	_notice.visible = _map_page.visible and _notice.text != ""
 	_sup_scroll.visible = _page == "supplies"
 	_sup_tabs.visible=_sup_scroll.visible
-	_swap.visible=_map_page.visible
+	_footer.visible=_map_page.visible
+	_rule_above_footer.visible=_map_page.visible
+	_title.text="Brann’s Atlas" if _map_page.visible else "The supply ledger"
 	if not _map_page.visible: _search.release_focus()
 	if _sup_scroll.visible: _sync_supplies()
 	_tab_map.set_pressed_no_signal(_page == "map")
@@ -128,6 +133,7 @@ func _build() -> void:
 	head.add_theme_constant_override("separation", 9)
 	root.add_child(head)
 	var title := _label("Brann’s Atlas", 26, C_CREAM)
+	_title=title
 	F.heading(title)
 	title.size_flags_horizontal=SIZE_EXPAND_FILL
 	head.add_child(title)
@@ -216,8 +222,10 @@ func _build() -> void:
 	_sup_box.size_flags_horizontal = SIZE_EXPAND_FILL
 	_sup_box.add_theme_constant_override("separation", 10)
 	_sup_scroll.add_child(_sup_box)
-	root.add_child(_rule())
+	_rule_above_footer=_rule()
+	root.add_child(_rule_above_footer)
 	var foot := HBoxContainer.new()
+	_footer=foot
 	foot.add_theme_constant_override("separation",12)
 	root.add_child(foot)
 	_swap=_button("Find a place",125,36,15)
@@ -454,7 +462,9 @@ func _build_supplies(wallets: Array, items: Array, costs: Array) -> void:
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 4)
 		card.add_child(v)
-		v.add_child(_tag(_label("", 18, C_BRASS, true), "wt%d" % w))
+		var book:=_tag(_label("", 18, C_BRASS, true), "wt%d" % w)
+		F.heading(book)
+		v.add_child(book)
 		v.add_child(_tag(_label("", 14, C_MUTED, true), "wd%d" % w))
 		var rows: Array = wallets[w].get("rows", [])
 		if rows.is_empty():
@@ -462,6 +472,9 @@ func _build_supplies(wallets: Array, items: Array, costs: Array) -> void:
 		for r in rows.size():
 			var h := HBoxContainer.new()
 			h.add_theme_constant_override("separation", 12)
+			var mark:=preload("res://interface/material_mark.gd").new(str(rows[r].get("name","")))
+			_reg(mark,0,Vector2(23,23))
+			h.add_child(mark)
 			var nm := _tag(_label("", 16, C_CREAM, true), "rn%d_%d" % [w, r])
 			nm.size_flags_horizontal=SIZE_FILL
 			_reg(nm, 16, Vector2(182, 0))
