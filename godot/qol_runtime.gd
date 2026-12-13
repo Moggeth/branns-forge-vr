@@ -1,4 +1,6 @@
 extends Node
+const Tablet=preload("res://interface/tablet.gd")
+const F=preload("res://interface/forge.gd")
 ## Comfort settings, wrist inventory and safe reset. No external calls are made here.
 var game
 const ResourceGuide = preload("res://resource_guide.gd")
@@ -50,8 +52,10 @@ func setup(owner_game):
 	game.add_child(menu)
 	menu.name = "WristToolbelt"
 	if game.vr: menu.scale=Vector3.ONE*0.75
-	game.adventure._box(menu,Vector3(0,0,-0.02),Vector3(0.80,1.04,0.025),Color("162f32"))
-	title = _label(menu,"BRANN'S TOOLBELT",Vector3(0,0.43,0),24)
+	Tablet.new().board(menu)
+	title = _label(menu,"Brann’s toolbelt",Vector3(0,0.448,0.01),27)
+	title.font=F.face(true,true)
+	title.modulate=F.LIGHT
 	detail = _label(menu,"",Vector3(0,-0.43,0.008),15)
 	detail.width = 570
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -124,8 +128,10 @@ func _label(parent,text_value,pos,size):
 	label.position=pos
 	label.font_size=size
 	label.pixel_size=0.00125
-	label.modulate=Color("fff0ce")
-	label.outline_size=3
+	label.font=F.face(false,true)
+	label.modulate=F.IVORY
+	label.outline_size=2
+	label.outline_modulate=F.INK
 	return label
 
 func _button(text_value,action,pos,width=0.34):
@@ -139,16 +145,23 @@ func _button(text_value,action,pos,width=0.34):
 	box.size=Vector3(width,0.055,0.028)
 	shape.shape=box
 	body.add_child(shape)
-	game.adventure._box(body,Vector3.ZERO,box.size,Color("30585a"))
-	var text=_label(body,text_value,Vector3(0,0,0.02),15)
-	text.width=int(width/0.00125)-12
+	var active:bool=action=="page:"+page or action=="travel:"+game.adventure.zone
+	var tint:Color=F.SEAL if active else (F.SLATE if action.begins_with("page:") else F.RAISED)
+	if action=="world:reset": tint=Color("582e29")
+	if action=="close": tint=Color("623b1d")
+	Tablet.new().keycap(body,width,tint,F.BRASS if active or action=="close" else F.BRONZE)
+	var text=_label(body,text_value,Vector3(0,0,0.017),14 if action.begins_with("supply:select:") else 16)
+	if active: text.modulate=F.LIGHT
+	text.width=int(width/0.00125)-20
 	text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	buttons.append(body)
 	return body
 
 func _travel_rows()->Array:
 	var rows=[]
-	for id in game.adventure.ZONES: rows.append([id.replace("_"," ").capitalize(),"travel:"+id])
+	for id in game.scene.zones:
+		if id=="ember_gallery": continue
+		rows.append([game.scene.zones[id].get("name",id.capitalize()),"travel:"+id])
 	rows.append_array([["Ember Gallery","fair:ember"],["Bellworks Fair","fair:bellworks"],["Copper Kite Cargo","fair:cargo"],["Bankshot Bell","fair:bankshot"],["Festival Relay","fair:relay"],["Echo Bells","fair:echo"],["Lantern Parade","fair:lantern"],["Hall of Inventions","fair:archive"],["Tune playful tools","fair:tuning"]])
 	return rows
 
@@ -206,7 +219,8 @@ func _build():
 			rows=[["Previous item","item_prev"],["Next item","item_next"],["Present within reach","present"],["Equip selected","equip"],["Compare previous","compare"],["Refine with Brann","refine"]]
 		"tuning": game.tuning.build_menu(false)
 		"quick": game.tuning.build_menu(true)
-	if page=="quick": rows.append(["Dev tools","page:tools"])
+	title.position.x=-.07 if page=="quick" else 0.0
+	if page=="quick": _button("Dev tools","page:tools",Vector3(.24,.448,.005),.17)
 	for i in range(rows.size()):
 		_button(rows[i][0],rows[i][1],Vector3(-0.185 if i%2==0 else 0.185,0.185-floorf(i/2.0)*0.075,0.005))
 	if page=="travel":
@@ -231,6 +245,7 @@ func toggle():
 	menu.visible=opened
 	game._set_collisions(menu,opened)
 	if opened:
+		if not game.vr and game.desktop_look!=null: game.desktop_look.release_capture()
 		cancel_forming()
 		_build()
 		_place(true)
@@ -250,11 +265,16 @@ func _place(immediate=false,delta=0.016):
 		menu.global_transform=palm_menu_transform(game.hand_socket(anchor).global_transform)
 		return
 	else:
-		pos=game.camera.global_position-game.camera.global_basis.z*0.85
+		var distance:=.85
+		if not game.vr:
+			var viewport:Vector2=game.camera.get_viewport().get_visible_rect().size
+			var half_height:=tan(deg_to_rad(game.camera.fov*.5))
+			distance=maxf(distance,maxf(.586,.472*viewport.y/maxf(viewport.x,1))/half_height)
+		pos=game.camera.global_position-game.camera.global_basis.z*distance
 	if immediate: menu.global_position=pos
 	else: menu.global_position=menu.global_position.lerp(pos,clampf(delta*14,0,1))
 	if menu.global_position.distance_to(game.camera.global_position)>0.1:
-		menu.look_at(game.camera.global_position,Vector3.UP,true)
+		menu.look_at(game.camera.global_position,game.camera.global_basis.y,true)
 
 static func allows_menu_button(tracker_name:String)->bool:
 	return tracker_name.begins_with("left")
@@ -294,7 +314,8 @@ func tick(delta):
 		elif page!="inventions":
 			detail.text="Health %d · Workshop %d\n%s"%[game.adventure.hp,game.state.get("tier",1),", ".join(resources.slice(0,4))]
 		else: _item_detail()
-		if page in ["quick","comfort"]:
+		if page=="quick": detail.text=game.adventure._requirements()
+		if page=="comfort":
 			detail.text+="\nEye %.2fm · raw %.2fm · target %.2fm"%[game.camera.global_position.y-game.rig.global_position.y,game.camera.position.y,game.tuning.value("player.eye_height")]
 	if game.get("feedback")!=null: game.feedback.throw_arc_enabled=settings.throw_arc
 	if not ready_queue.is_empty() and game.adventure.zone=="forge_yard" and not opened:
@@ -317,15 +338,15 @@ func keyboard(event)->bool:
 		toggle()
 		return true
 	if opened and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
-		if event.pressed: menu_trigger(game.camera)
+		if event.pressed: menu_trigger(game.camera,event.position)
 		return true
-	return false
+	return opened
 
-func menu_trigger(source):
+func menu_trigger(source,screen=null):
 	if not opened: return false
 	if game.vr and source in game.hands: source=game.aim_source(source)
 	# Personal UI has its own picking layer: a presented weapon must not block it.
-	var query=PhysicsRayQueryParameters3D.create(source.global_position,source.global_position-source.global_basis.z*5,4)
+	var query=Tablet.point(source,game,screen)
 	var hit=game.get_world_3d().direct_space_state.intersect_ray(query)
 	var target=game._owner(hit.get("collider"))
 	if target!=null and str(target.get_meta("action","")).begins_with("qol:"):

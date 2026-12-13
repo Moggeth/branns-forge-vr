@@ -51,6 +51,7 @@ func _process(_delta):
 			if hand is XRController3D and not hand.get_is_active(): continue
 			var source=game.aim_source(hand) if hand is XRController3D else hand
 			var query=PhysicsRayQueryParameters3D.create(source.global_position,source.global_position-source.global_basis.z*6,4 if game.qol.opened else 1)
+			if game.qol.opened: query=preload("res://interface/tablet.gd").point(source,game)
 			var hit=game.get_world_3d().direct_space_state.intersect_ray(query)
 			var target=game._owner(hit.get("collider"))
 			if target!=null and target.has_meta("action") and not str(target.get_meta("action")).contains("slider:"):
@@ -65,6 +66,7 @@ func _process(_delta):
 		var hovered=entry.target==hover_target
 		var color:Color=entry.color
 		if hovered: color=color.lerp(Color("86c7b5"),0.55)
+		if hovered and game.qol.opened: color=Color(1.7,1.55,1.35)
 		if pressed: color=Color("edbd71") if not entry.allowed or entry.until-game.elapsed>0.5 else Color("70c5a5")
 		entry.material.albedo_color=color
 		entry.material.emission_enabled=hovered or pressed

@@ -120,10 +120,15 @@ func build_menu(quick=false):
 		box.size=Vector3(0.64,0.032,0.032)
 		shape.shape=box
 		body.add_child(shape)
-		game.adventure._box(body,Vector3.ZERO,Vector3(0.64,0.013,0.012),Color("527477"))
-		var knob=game.adventure._box(body,Vector3.ZERO,Vector3(0.016,0.031,0.025),Color("eac681"))
+		var metal=preload("res://interface/tablet.gd")
+		metal.enamel(game.adventure._box(body,Vector3.ZERO,Vector3(.64,.008,.008),Color("395559")))
+		var fill=game.adventure._box(body,Vector3.ZERO,Vector3(.64,.008,.011),Color("5fc5ae"))
+		metal.enamel(fill)
+		var knob=game.adventure._box(body,Vector3.ZERO,Vector3(.023,.023,.022),Color("ffc877"))
+		knob.rotation.z=PI/4
+		metal.enamel(knob)
 		game.qol.buttons.append(body)
-		slider_nodes[key]={"body":body,"knob":knob,"label":text}
+		slider_nodes[key]={"body":body,"knob":knob,"label":text,"fill":fill}
 		_show_value(key,values[key])
 	var return_to_all=not quick and not group_filter.is_empty() and page_index==0
 	game.qol._button("All settings" if return_to_all else "Previous","tune:all" if return_to_all else "tune:prev",Vector3(-0.245,-0.25,0.015),0.23)
@@ -140,12 +145,15 @@ func _show_value(key,n):
 	var entry=schema.get(key,{})
 	var lo=float(entry.get("min",0))
 	var hi=float(entry.get("max",maxf(DEFAULTS[key]*2,1)))
-	slider_nodes[key].knob.position.x=(inverse_lerp(lo,hi,float(n))-0.5)*0.64
+	var fraction:=clampf(inverse_lerp(lo,hi,float(n)),0,1)
+	slider_nodes[key].knob.position.x=(fraction-0.5)*0.64
+	slider_nodes[key].fill.scale.x=maxf(.001,fraction)
+	slider_nodes[key].fill.position.x=(fraction-1)*.32
 	slider_nodes[key].label.text=str(entry.get("label",key.get_slice(".",1).replace("_"," ").capitalize()))+"  "+str(snappedf(n,0.001))
 
 func slider_input(source,pressed:bool):
 	if pressed:
-		var query=PhysicsRayQueryParameters3D.create(source.global_position,source.global_position-source.global_basis.z*5,4)
+		var query=preload("res://interface/tablet.gd").point(source,game)
 		var hit=game.get_world_3d().direct_space_state.intersect_ray(query)
 		var target=game._owner(hit.get("collider"))
 		if target!=null and str(target.get_meta("action","")).begins_with("qol:slider:"):

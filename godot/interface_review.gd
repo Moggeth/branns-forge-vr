@@ -62,6 +62,19 @@ func _run():
 		game.qol._build()
 		game.qol.tick(.016)
 		await capture("belt-"+page)
+	game.qol.page="quick"
+	game.qol._build()
+	await physics_frame
+	await physics_frame
+	var event:=InputEventMouseButton.new()
+	event.button_index=MOUSE_BUTTON_LEFT
+	event.pressed=true
+	for button in game.qol.buttons:
+		if str(button.get_meta("action",""))=="qol:page:comfort":
+			event.position=game.camera.unproject_position(button.global_position)
+			game.qol.keyboard(event)
+			break
+	if game.qol.page!="comfort": failures.append("Off-centre mouse click missed Comfort")
 	game.qol.toggle()
 	print("ADVENTURE_INTERFACE_RESULT ",JSON.stringify({"failures":failures,"zones":game.scene.zones.size()}))
 	game.queue_free()
