@@ -10,6 +10,31 @@ The second loop shows Mossward, Prismwatch, Cinderkeep and a kitchen rat. Look f
 
 These are five-second, 24 fps desktop Godot captures of the assembled actors. The fixture supplies travel distance, attack progress and a late hit so motions can be compared in place. Timings are compressed in the review. Play speed, damage, collision volumes, rewards and respawn rules stay with the game.
 
+## Foot placement
+
+![Four grounded enemies walk, stop and pivot on a slope](enemy-motion/footwork.webp)
+
+Follow a heel against the grid. Mossward and the Warden are on top, with the quarry golem and kitchen rat below. The grid moves past the tracking camera. Each square is 25 cm wide and each gold line marks a metre. These are Godot renders of live rigs driven by a scripted route at 96 simulation steps per second, captured at 24 fps. The five-second replay restarts at the bottom of the slope.
+
+- Each foot remembers a point and direction on its support. Turning the body bends the leg while the sole stays put. A pivot or a balance correction lifts one foot at a time. A stop during a swing gives the foot time to settle. The rat pairs opposite paws, and the Ent grips with its root tips.
+- The landing prediction uses the distance left in the step and the direction of travel. A late swing commits to its target. Toe and heel probes check for a higher stair edge. Guardians and the Warden lower their hips when a leg would otherwise be out of reach. A missing floor frees the foot. Restoring an actor or teleporting clears stale contacts.
+- Orchard Planet uses its curved height field and the terrain revision. Orchard Highlands uses the normal movement height calculation when a guardian arrives or respawns. This fixes a waiting patrol that previously floated about 97 cm above the hill until its first walk.
+- The solver acts on nearby animated rigs. Distant batched rats retain the shared rest mesh. Airborne ghosts and wisps keep their flight motion. Attack clocks, damage and AI routes are unchanged.
+
+### Reproduce the measurements
+
+Use the same Godot executable as below. The first two commands run offline. The last one renders 480 PNGs into `outputs/footwork/` and exits.
+
+```sh
+godot --headless --xr-mode off --audio-driver Dummy --path godot --script res://foot_contact_checks.gd
+godot --headless --xr-mode off --audio-driver Dummy --path godot --script res://foot_contact_scene_checks.gd -- --world-builder-preview --experimental-fuel-combat
+godot --xr-mode off --audio-driver Dummy --fixed-fps 24 --path godot --script res://foot_contact_review.gd
+```
+
+The 36 desktop runs covered three guardian skins, the Warden, golem and rat at 30, 90 and 120 Hz on flat ground and a 0.17 radian slope. The largest measured sole movement within 618 planted intervals was 0.25 mm. The separate mesh check tracks the same low vertices on one foot per rig during diagonal travel, including the guardians' skin weights. Their movement stayed below 0.003 mm in those samples. These measurements apply to the sampled paths.
+
+The tests also cover seven Ent toe plants, a 9 cm step, a rotating and translating floor, missing support, and an 8 cm terrain edit on the planet. The scene check found support under all 28 fixed grounded enemies on eight maps. Actual headset frame cost, comfort and visual contact on extreme terrain still need a device pass.
+
 ## What changed
 
 | Enemy | Rig and performance |
@@ -49,7 +74,7 @@ godot --xr-mode off --audio-driver Dummy --fixed-fps 24 --path godot --script re
 
 The last command needs a GPU. Replace `--enemy-reel` with `--enemy-habitats` for the travel pass. Omit both to capture only the studio poses. PNGs go under `outputs/enemy/`. The review exits on completion. Use `--log-file` with an absolute path to keep a console run's engine log. The existing Animation Lab also cycles through the Warden and wisp.
 
-The flat-floor check samples both hands and feet at 12 idle offsets. At progress 0.725, the measured Warden knuckles ranged from 7 mm below to 11 mm above the floor. The golem stayed within 3 mm. Over 480 headless samples per actor, mean pose cost on the development PC was 40.5 µs for the Warden, 8.3 µs for the golem, 11.2 µs for the wisp and 12.7 µs for a rat. These measurements cover the CPU pose function only. Slopes, stereo rendering cost and headset comfort still need a device pass.
+The flat-floor check samples both hands and feet at 12 idle offsets. At progress 0.725, the measured Warden knuckles ranged from 7 mm below to 11 mm above the floor. The golem stayed within 3 mm. Over 480 headless samples per actor, mean pose cost on the development PC was 40.5 µs for the Warden, 8.3 µs for the golem, 11.2 µs for the wisp and 12.7 µs for a rat. These measurements cover only the authored CPU pose function and exclude the subsequent surface queries and contact solver.
 
 ## Editing the rigs
 
