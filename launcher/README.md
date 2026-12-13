@@ -1,13 +1,36 @@
 # Brann's Forge launcher
 
-Double-click `../Brann's Forge Launcher.cmd`, or use the **Brann's Forge** desktop shortcut. The window remains open after it starts a game. On **The Adventure**, choose the player role and whether the Hero uses the VR headset or monitor. Director defaults to the fast native tactical window; the browser view is a slower fallback. **World Builder** opens a second native window on the same live Orchard Highlands while the Hero plays in VR or on a monitor; its paths, felled trees, groves, bridge, worker roster and active patrols are persisted. Little Wing and experimental fuel can be added to a game. Hover controls for short explanations. **Labs & Demos** contains the animation, visual, weather, Bellworks, and Ember Gallery stages; selecting one explains whether it uses saves or replaces a managed session. See [world-builder guide](../docs/WORLD-BUILDER.md) for controls and limits.
+The pinned Windows launcher and the **Brann’s Forge** desktop shortcut open the same native Adventure. You can also double-click `Brann's Forge Launcher.cmd` in the game folder. Opening the shortcut a second time brings the existing launcher forward.
 
-The shortcut starts the launcher without keeping a command window open. Only one launcher window is allowed: opening the shortcut again brings the existing launcher forward. This does not limit the one Godot game, its optional VR mirror, SteamVR/Vive Console, or the managed voice/service helpers. Closing the launcher leaves the game running.
+![Adventure home at 936 by 703 pixels](../docs/launcher/home.webp)
 
-The main start button calls the existing `../start.ps1` with explicit switches; Stop calls `../stop.ps1`. The GUI never constructs a command from free-text input. The old batch entry points are kept under `legacy/` with paths rebased to the project root. The old Visual Lab and Weather Lab desktop shortcuts are backed up under `legacy-shortcuts/`; the one main desktop shortcut now opens this launcher. The exported Ember Gallery remains a historical build rather than automatically receiving current source changes.
+## Play
 
-For headsets, press **Start Game** even if SteamVR is closed. The Adventure, VR Animation Lab, and VR Ember Gallery paths now start SteamVR from its installed location and wait until its server and compositor have been stable for six seconds before opening Godot. If SteamVR never comes up, the launcher reports the failure; check `logs/steamvr-startup.log` and Vive Console/link-box status. `scripts/Ensure-SteamVR.ps1 -ProbeOnly` checks the SteamVR path without starting it. This process check cannot prove that the Vive Pro 2 display is connected, so a red display-error screen still calls for hardware/SteamVR troubleshooting. Switching game modes requires closing the current game window first; the backend does not silently reuse the wrong mode. **Open logs** shows timestamped `launcher-*.out.log`, `launcher-*.err.log`, game/service logs, and `launcher-ui-errors.log`. Closing the launcher does not stop the game; use **Stop managed session** when you want to end the game, voice helper, and service. Stop can cancel/refund an active commission.
+Choose **VR headset** or **Desktop**, then **Play**. VR brings up SteamVR when necessary and waits for its server and compositor. If the headset stays red, check Vive Console, the link box and `logs/steamvr-startup.log`. Desktop uses mouse and keyboard. The launcher remembers the last successful display choice in `logs/launcher-preferences.json`. New sessions start in Adventure with extras off.
 
-To verify without launching the game, run `powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File launcher/launcher.ps1 -Validate` and repeat with `-SmokeTest`. The latter renders both tabs to `outputs/launcher-preview.png` and `outputs/launcher-preview-labs.png`. `-SmokeLaunchDesktop` exercises the actual native Director desktop start path; it leaves the game running and should only be used when a session is not already open. Stop that test game by its recorded PID, or use the launcher's Stop button if shutting the whole managed session down is intended. No paid commission or voice call is made by these checks.
+Select the current mode to change it. **Director** gives a second player a tactical view. Choose the native window for a projector or the slower browser option under **Game options**. **Fairy co-op** includes Little Wing. **World Builder** opens a second Orchard Highlands window. **Little Orchard** opens the planet and world editing tools. See the [builder guide](../docs/WORLD-BUILDER.md).
 
-Launcher status regression (2026-09-27): Windows can report that a launch task has exited while its redirected log files are still locked for a fraction of a second. The status timer now reads with `FileShare.ReadWrite` and retries on a transient sharing failure; an empty log is handled as an empty string. The old behavior displayed “Launcher status update failed” and the old batch file could then pause, leaving a blank “Brann's Forge” command window. Do not use `Stop managed session` to clear that cosmetic state: it also ends the game, voice and service. Close only the launcher window or its identified parent console, then reopen the shortcut.
+**Game options** also controls the extra local player and experimental spreading fire. Use **Back** or **Esc** to return. **Labs & demos** opens the separate animation, lighting, weather, Bellworks and Ember Gallery stages. Each selection explains what it does. The optional Ember Gallery export is an older build. Missing demo files disable only that entry.
+
+[Browse modes](../docs/launcher/modes.webp) · [Director options](../docs/launcher/options.webp)
+
+## Sessions and recovery
+
+Use **Return to game** to bring an existing session forward. Closing the launcher leaves the game running. **End session** asks before closing the game and helpers. Finish active conversations or crafting first because shutdown can cancel a commission and refund it. Close or end a session before switching modes.
+
+**Logs** opens the local diagnostics folder. Check `launcher-events.log`, the newest `launcher-*.err.log` and `launcher-*.out.log`, and `launcher-ui-errors.log`. The game and service retain their own logs. When Windows briefly holds redirected logs open, wait for the status retry. If needed, close only the launcher and reopen its shortcut. Never stop the session just to refresh the launcher.
+
+## Development
+
+Windows PowerShell 5.1 loads `shell.xaml` and `launcher.ps1`. Use the installed version of Windows PowerShell with STA. Launch commands use fixed flags passed to the existing start and stop scripts. Earlier batch entry points and shortcuts are archived in `legacy/` and `legacy-shortcuts/`.
+
+Run these commands from the repository root.
+
+```powershell
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File launcher/launcher.ps1 -Validate
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File launcher/launcher.ps1 -SmokeTest
+```
+
+Validation drives the WPF selectors, flags, animation clocks and stale process checks. The smoke test writes the home, secondary screens, simulation and size previews to `outputs/launcher-*.png`. It redirects start and stop to temporary stand-ins, which exercise task locking, preferences, live session detection, confirmation and error recovery. Neither test needs a headset or starts the game. The separate `-SmokeLaunchDesktop` flag starts the real native Director desktop session and leaves it running. Only use that flag when no game is active.
+
+Keep the existing launcher entry point and the window title stable so the pinned shortcut can find the window. The logo uses WPF text geometry and drawn paths. The backdrop was generated from the [Brann character sheet](../assets/smithy-source/brann/brann-concept.jpg). Ember animation respects Windows animation preferences and pauses when the window loses focus, while a task is starting and during play.
