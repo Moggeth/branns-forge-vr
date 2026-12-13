@@ -1,157 +1,78 @@
 extends RefCounted
-## Independent foot contacts for the authored guardian skeletons. Call after the
-## animation clip and upper-body personality have been posed for this frame.
-
-const PLANT_FRACTION := 0.6
-const TELEPORT_DISTANCE := 0.7
-const MAX_REACH_CORRECTION := 0.38
-const SWING_CLEARANCE := 0.10
-const MIN_GROUND_NORMAL := 0.55
-const TURN_TRIGGER_RADIANS := 0.13
-const TURN_STEP_SECONDS := 0.22
-const TURN_STEP_LIFT := 0.085
+## Apply after clip sampling and upper-body motion, before pose handoff.
+const Contacts = preload("res://enemy_motion/foot_contacts.gd")
 
 func reset(entry: Dictionary) -> void:
+	if entry.has("skeleton_home") and is_instance_valid(entry.skeleton):
+		entry.skeleton.position = entry.skeleton_home
 	entry.erase("foot_placement")
+	entry.erase("contacts")
+	entry.erase("legs")
+
+func _chains(entry: Dictionary) -> Array:
+	var skeleton: Skeleton3D = entry.skeleton
+	var result := []
+	for side in ["Left", "Right"]:
+		var hip := int(entry.bones.get(side + "Leg", -1))
+		var knee := int(entry.bones.get(side + "Knee", -1))
+		if knee < 0: knee = int(entry.bones.get(side + "Shin",-1))
+		var ankle := int(entry.bones.get(side + "Foot", -1))
+		if hip < 0 or knee < 0 or ankle < 0: continue
+		if skeleton.get_bone_parent(knee) != hip or skeleton.get_bone_parent(ankle) != knee: continue
+		var rest: Transform3D = entry.actor.global_transform.affine_inverse() * skeleton.global_transform * skeleton.get_bone_global_rest(ankle)
+		rest.origin.y = 0.0
+		result.append({"name":side, "hip":hip, "knee":knee, "ankle":ankle, "rest":rest,
+			"height":float(entry.foot_rest.get(side,0.1))})
+	return result
 
 func apply(entry: Dictionary, delta: float, walking: bool, gait: float) -> void:
 	var actor: Node3D = entry.get("actor")
 	var skeleton: Skeleton3D = entry.get("skeleton")
 	if not is_instance_valid(actor) or not is_instance_valid(skeleton): return
-	var state: Dictionary = entry.get("foot_placement", {})
-	var moved := actor.global_position.distance_to(state.get("actor_position", actor.global_position))
-	if moved > TELEPORT_DISTANCE or delta > 0.35:
-		state.clear()
-	state["actor_position"] = actor.global_position
-	# Guardian GLBs face +Z. This pole puts both knees ahead of their hips.
-	var actor_forward := actor.global_basis.z.normalized()
-	var previous_forward: Vector3 = state.get("last_forward", actor_forward)
-	var turn_angle := acos(clampf(previous_forward.dot(actor_forward), -1.0, 1.0))
-	state["last_forward"] = actor_forward
-	state["turn_accumulated"] = float(state.get("turn_accumulated", 0.0)) + turn_angle
-	var balance_requested := bool(entry.get("balance_step", actor.get_meta("skeleton_balance_step", false)))
-	var balance_edge := balance_requested and not bool(state.get("balance_last", false))
-	state["balance_last"] = balance_requested
-	var missing_left := bool(actor.get_meta("skeleton_missing_leg_l", false))
-	var missing_right := bool(actor.get_meta("skeleton_missing_leg_r", false))
-	var has_turn_step := false
-	for side in ["Left", "Right"]:
-		if state.has(side) and float(state[side].get("turn_elapsed", -1.0)) >= 0.0:
-			has_turn_step = true
-	if not has_turn_step and (float(state.turn_accumulated) >= TURN_TRIGGER_RADIANS or balance_edge):
-		var step_side: String = "Right" if str(state.get("next_turn_side", "Left")) == "Right" else "Left"
-		if missing_left: step_side = "Right"
-		if missing_right: step_side = "Left"
-		state["next_turn_side"] = "Left" if step_side == "Right" else "Right"
-		state["turn_accumulated"] = 0.0
-		if not (missing_left and missing_right):
-			var step_state: Dictionary = state.get(step_side, {})
-			step_state["turn_elapsed"] = 0.0
-			state[step_side] = step_state
-	var one_legged := missing_left != missing_right
-	var query_count := 0
-	for side in ["Left", "Right"]:
-		var hip: int = int(entry.bones.get(side + "Leg", -1))
-		var knee: int = int(entry.bones.get(side + "Knee", entry.bones.get(side + "Shin", -1)))
-		if knee < 0: knee = int(entry.bones.get(side + "Shin", -1))
-		var ankle: int = int(entry.bones.get(side + "Foot", -1))
-		var missing := bool(actor.get_meta("skeleton_missing_leg_l" if side == "Left" else "skeleton_missing_leg_r", false))
-		if missing or hip < 0 or knee < 0 or ankle < 0:
+	if not entry.has("contacts"):
+		entry.contacts = Contacts.new(actor,"skeleton")
+		entry.skeleton_home = skeleton.position
+		entry.legs = _chains(entry)
+	var feet: Contacts = entry.contacts
+	skeleton.position = entry.skeleton_home
+	feet.begin(delta,walking,entry.get("stride",0.6),entry.get("planet"))
+	var state := feet.state
+	entry.foot_placement = state
+	var left := bool(actor.get_meta("skeleton_missing_leg_l",false))
+	var right := bool(actor.get_meta("skeleton_missing_leg_r",false))
+	var hop := left != right
+	if not (left or right):
+		feet.turns("Left","Right",entry.get("balance_step",actor.get_meta("skeleton_balance_step",false)))
+	var drop := 0.0
+	for leg in entry.legs:
+		var side: String = leg.name
+		if (left if side == "Left" else right) or (hop and walking and gait >= 0.25 and gait < 0.72):
 			state.erase(side)
+			if hop and not (left if side == "Left" else right): state[side] = {}
 			continue
-		if skeleton.get_bone_parent(knee) != hip or skeleton.get_bone_parent(ankle) != knee:
-			state.erase(side)
-			continue
-		var foot_world := _bone_world(skeleton, ankle)
-		var phase := fposmod(gait + (0.5 if side == "Right" else 0.0), 1.0)
-		var planting := not walking or phase < PLANT_FRACTION
-		var side_state: Dictionary = state.get(side, {})
-		# The surviving foot supports a hop on landing, then follows the authored
-		# takeoff pose freely while the guardian is airborne.
-		if one_legged and walking:
-			planting = gait < 0.25 or gait >= 0.72
-			if not planting:
-				side_state["planting"] = false
-				side_state.erase("anchor")
-				side_state.erase("turn_elapsed")
-				state[side] = side_state
-				continue
-		var anchor: Vector3 = side_state.get("anchor", foot_world)
-		var just_planted := side_state.is_empty() or (planting and not bool(side_state.get("planting", false)))
-		var target_xz := foot_world
-		if planting and not just_planted:
-			target_xz.x = anchor.x
-			target_xz.z = anchor.z
-		# A long turn or a contact outside the leg's reach starts a new step.
-		var hip_world := _bone_world(skeleton, hip)
-		var planar_error := Vector2(target_xz.x - hip_world.x, target_xz.z - hip_world.z).length()
-		if planting and planar_error > MAX_REACH_CORRECTION:
-			just_planted = true
-			target_xz = foot_world
-		var turning := side_state.has("turn_elapsed")
-		if turning:
-			var turn_progress := clampf(float(side_state.turn_elapsed) / TURN_STEP_SECONDS, 0.0, 1.0)
-			if not side_state.has("turn_from"):
-				side_state["turn_from"] = anchor
-				side_state["turn_to"] = foot_world + actor_forward * 0.06
-				var to_point: Vector3 = side_state.turn_to
-				to_point.y = anchor.y
-				side_state["turn_to"] = to_point
-			var turn_from: Vector3 = side_state.turn_from
-			var turn_to: Vector3 = side_state.turn_to
-			target_xz = turn_from.lerp(turn_to, turn_progress)
-		var hit := _ground_at(actor, target_xz, foot_world.y)
-		query_count += 1
-		if hit.is_empty() or float(hit.normal.y) < MIN_GROUND_NORMAL:
-			# A missing floor is a free leg, never a snap to an old contact.
-			side_state["planting"] = false
-			side_state.erase("anchor")
-			side_state.erase("turn_elapsed")
-			side_state.erase("turn_from")
-			side_state.erase("turn_to")
-			state[side] = side_state
-			continue
-		var sole_height := clampf(float(entry.get("foot_rest", {}).get(side, 0.08)), 0.015, 0.24)
-		var target: Vector3 = hit.position + Vector3.UP * sole_height
-		if turning:
-			var progress := clampf(float(side_state.turn_elapsed) / TURN_STEP_SECONDS, 0.0, 1.0)
-			target.y += TURN_STEP_LIFT * sin(PI * progress)
-			if progress >= 1.0:
-				side_state.erase("turn_elapsed")
-				side_state.erase("turn_from")
-				side_state.erase("turn_to")
-				anchor = target
-				side_state["anchor"] = anchor
-			else:
-				side_state["turn_elapsed"] = float(side_state.turn_elapsed) + minf(delta, 0.05)
-		elif planting:
-			if just_planted:
-				anchor = target
-			else:
-				anchor.y = target.y
-			target = anchor
-			side_state["anchor"] = anchor
-		else:
-			side_state.erase("anchor")
-			# Authoring supplies the stride. IK only adds toe clearance and terrain following.
-			target.y = maxf(target.y + SWING_CLEARANCE * sin(PI * (phase - PLANT_FRACTION) / (1.0 - PLANT_FRACTION)), foot_world.y)
-		var correction := target - foot_world
-		if correction.length() > MAX_REACH_CORRECTION:
-			target = foot_world + correction.normalized() * MAX_REACH_CORRECTION
-		_solve_leg(skeleton, hip, knee, ankle, target, actor_forward)
-		_tilt_foot(skeleton, ankle, hit.normal, actor)
-		side_state["planting"] = planting
-		state[side] = side_state
-	state["rays_last_update"] = query_count
-	entry["foot_placement"] = state
-
-func _ground_at(actor: Node3D, point: Vector3, foot_y: float) -> Dictionary:
-	var center_y := maxf(point.y, foot_y)
-	var start := Vector3(point.x, center_y + 0.42, point.z)
-	var end := Vector3(point.x, center_y - 0.82, point.z)
-	var query := PhysicsRayQueryParameters3D.create(start, end, 1)
-	if actor is CollisionObject3D: query.exclude = [(actor as CollisionObject3D).get_rid()]
-	return actor.get_world_3d().direct_space_state.intersect_ray(query)
+		var phase := fposmod(gait + (0.5 if side == "Right" else 0.0),1.0)
+		var foot := feet.step(side,leg.rest.origin,phase,0.60,0.115,hop)
+		if foot.is_empty(): continue
+		var target: Vector3 = foot.pose * (Vector3.UP * leg.height)
+		foot.target = target
+		var hip := _bone_world(skeleton,leg.hip)
+		var knee := _bone_world(skeleton,leg.knee)
+		var length := hip.distance_to(knee) + knee.distance_to(_bone_world(skeleton,leg.ankle))
+		drop = maxf(drop,feet.drop(hip,target,length-0.005))
+	# Bending one knee cannot make the opposite straight leg longer. Lower the
+	# common visual pelvis first, releasing the compression gently after push-off.
+	drop = clampf(maxf(drop,float(state.get("drop",0.0)) - feet.dt * 0.85),0.0,0.23)
+	state.drop = drop
+	skeleton.global_position -= feet.up * drop
+	for leg in entry.legs:
+		var foot: Dictionary = state.get(leg.name,{})
+		if not foot.has("target"): continue
+		_solve_leg(skeleton,leg.hip,leg.knee,leg.ankle,foot.target,feet.forward)
+		# Cancel shin rotation completely. Adding tilt to the animated ankle
+		# lets the toe skate through a circle even when the ankle is stationary.
+		var parent := (skeleton.global_basis * skeleton.get_bone_global_pose(leg.knee).basis).orthonormalized()
+		var basis: Basis = parent.inverse() * foot.pose.basis * leg.rest.basis.orthonormalized()
+		skeleton.set_bone_pose_rotation(leg.ankle,basis.get_rotation_quaternion())
 
 func _bone_world(skeleton: Skeleton3D, bone: int) -> Vector3:
 	return skeleton.global_transform * skeleton.get_bone_global_pose(bone).origin
@@ -188,10 +109,3 @@ func _rotate_bone_toward(skeleton: Skeleton3D, bone: int, from: Vector3, to: Vec
 	var in_skeleton := world_rotation.inverse() * delta * world_rotation
 	var local_delta := bone_rotation.inverse() * in_skeleton * bone_rotation
 	skeleton.set_bone_pose_rotation(bone, (skeleton.get_bone_pose_rotation(bone) * local_delta).normalized())
-
-func _tilt_foot(skeleton: Skeleton3D, ankle: int, ground_normal: Vector3, actor: Node3D) -> void:
-	var local_normal := actor.global_basis.inverse() * ground_normal
-	var pitch := clampf(atan2(local_normal.z, local_normal.y), -0.22, 0.22)
-	var roll := clampf(-atan2(local_normal.x, local_normal.y), -0.18, 0.18)
-	var tilt := Quaternion.from_euler(Vector3(pitch, 0.0, roll))
-	skeleton.set_bone_pose_rotation(ankle, (skeleton.get_bone_pose_rotation(ankle) * tilt).normalized())

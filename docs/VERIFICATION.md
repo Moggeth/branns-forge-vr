@@ -4,6 +4,28 @@
 
 2026-10-15: [Faster world recovery](INSTANT-WORLD-RECOVERY-20261015.md) records delays, fixes, measured browser acceptance, and verified worktree/browser-cache recovery paths.
 
+## Adventure enemy rig verification
+
+See [Enemies in motion](ADVENTURE-ENEMIES.md) for the offline commands, measurements and captured performances.
+
+- Test the mesh at the damage frame, including the animation's secondary idle motion. The first stone rigs passed the joint and phase tests with fists more than half a metre above the ground. The fixture now checks both hand and foot surfaces at twelve time offsets, followed by physical separation and restoration.
+- Check the actual skin binds before accepting additive bone motion. The shipped guardian clips played successfully while every Jaw lookup returned -1. Mossward also uses Head for a mesh node and for the joint. Verify the skin joint and weighted vertices, then check rest and strike in a close-up.
+- Do not duplicate respawn meshes for temporary Rat Stream actors. Their animation entries are erased immediately after death. The live God Role test passed all 34 gameplay assertions even when these duplicates leaked at exit. Scan the complete log for engine errors after the result marker.
+- Run Director with both the assertion script and its offline flag as in `scripts/check-director.cjs`. The flag alone can run to a successful frame limit without any assertions. For headless checks, always use `--xr-mode off` to avoid starting OpenXR.
+- Test changed embedded GLBs in a small empty Godot project first. A second full editor import in the same working directory took 97.74 seconds and reported 126 `get_multiple_md5` file errors while refreshing texture sidecars. The three changed GLBs imported cleanly in isolation. Keep the ignored `.import` sidecars, extracted textures and matching imported cache together when staging a disposable full-game test. An incomplete copy made six zone kits look missing.
+- Use explicit types for GDScript values derived from Variant and avoid naming helper methods after Object virtuals such as `_set`. Compile with `--check-only` before waiting for scene startup. On Windows, give FFmpeg a forward-slash path to a concat list so it resolves the source frames relative to that list.
+- On base revision `a0e1452` the expedition check expects five Forge Yard horizon meshes and at most 45,000 triangles. The shipped hall has nine parts and 181,939 triangles. The base and standalone enemy branch report the same two scenery failures. An isolated combination with the component checks in [#154](https://github.com/Moggeth/branns-forge-vr/pull/154) passes all 18 zones, with 12 core destinations reachable.
+- Repeat `git merge-tree --write-tree HEAD origin/codex/adventure-zone-art` after documentation edits. Both drafts originally inserted review links above the same table and appended notes at the end of this file, which conflicted even though the game files combined cleanly.
+
+### Grounded enemy motion
+
+- Measure the actual sole and the same low mesh vertices through a contact. The old ankle-only test allowed a moving toe. On the diagonal baseline the Warden foot moved 456 mm and a rat paw moved 71 mm during the sampled portion of a stride. A separate test at 30 Hz caught the Warden finishing a standing pivot after it had already resumed walking. Reuse the moving foot in the opening swing and check the first stride and final settling steps.
+- For a changed floor on Orchard Planet, check the edit during the same stance. Stopping can trigger a deliberate balance step. Subtract the parent origin before converting the ankle into local space. Rotating large positions first caused about 1 mm of cancellation error near the 6 km planet offset. Re-sample planted points when the terrain revision changes.
+- Run the scene check before the first AI move. A stationary Orchard patrol at zero elevation was outside leg reach. A longer foot ray would leave its body floating. Use the existing terrain height calculation on arrival and respawn.
+- Keep the heat update in the Warden pose when extracting leg functions and keep root placement in the indexed Ent loop. Check both with `--check-only` before a live scene run. Remove test golems from their runtime registry before freeing them. Leaving a stale registry entry caused an invalid-instance error during the next actor test.
+- The combined zone-art scene check passed but once reported two ObjectDB instances at exit. Its standalone and verbose repeat both exited without that warning. Check the full log after the success marker. This observation does not establish an ongoing leak.
+- On Windows, run the account helper from the installed checkout when a linked worktree omits it. Give `rg` a directory and `-g` globs instead of Bash brace lists. Specify UTF-8 for both reads and writes. A default Windows code-page read followed by a UTF-8 write altered Adventure punctuation. After restoration, the diff contained only the expected eleven inserted lines.
+
 ## Mutable enemy surface geometry — 2026-10-02
 
 Mesh resource identity does not imply immutable triangles. Cached enemy contact

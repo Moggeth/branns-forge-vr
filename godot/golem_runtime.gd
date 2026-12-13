@@ -57,7 +57,23 @@ func attach(actor: Node3D, rig: Dictionary) -> void:
 		parts[part_name] = part
 	# Import succeeds only when all six independent pieces are available. Reparent
 	# with world pose retained, so each existing joint drives a genuine stone part.
+	# Pivot in the authored rest frame, including +X on the model's left.
+	# Keep the elbow nodes on the live rig, separate from detachable stone.
 	var authored_homes := []
+	for part_name in PARTS:
+		var pivot: Node3D = rig.joints[PARTS[part_name]]
+		pivot.position = rig.visual.to_local(parts[part_name].global_position)
+	for side in ["L", "R"]:
+		var elbow: Node3D = visual.find_child("Elbow" + side, true, false)
+		var hand: Node3D = visual.find_child("ForearmHand" + side, true, false)
+		if elbow == null or hand == null: continue
+		var upper: Node3D = rig.joints["arm_" + side.to_lower()]
+		elbow.reparent(upper)
+		rig.joints["elbow_" + side.to_lower()] = elbow
+		authored_homes.append({"piece":hand, "parent":elbow, "transform":hand.transform})
+	# This rig is sampled directly, without the fallback pendulum clips.
+	rig.player.queue_free()
+	rig.player = null
 	for part_name in PARTS:
 		var part: Node3D = parts[part_name]
 		var joint: Node3D = rig.joints[PARTS[part_name]]
@@ -68,7 +84,9 @@ func attach(actor: Node3D, rig: Dictionary) -> void:
 		if not plate is Node3D: continue
 		# "chest" is a damage region; the puppet's corresponding joint is "body".
 		var plate_joint: Node3D = rig.joints["body" if ARMOR[plate_name] == "chest" else ARMOR[plate_name]]
-		plate.reparent(plate_joint)
+		if plate_name.begins_with("Forearm"):
+			plate_joint = rig.joints.get("elbow_" + plate_name.right(1).to_lower(), plate_joint)
+		if plate.get_parent() != plate_joint: plate.reparent(plate_joint)
 		authored_homes.append({"piece":plate, "parent":plate_joint, "transform":plate.transform})
 		entry.armor_nodes[plate_name] = plate
 	entry.core = visual.find_child("CoreGlow", true, false)

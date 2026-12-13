@@ -269,49 +269,11 @@ static func make_rat(index: int) -> Node3D:
 	node.name = "KitchenRat%d" % index
 	node.set_meta("kind","rat")
 	node.set_meta("id","kitchen_rat_%d" % index)
-	# Keep a compact, readable body: coat detail lives in the albedo, while the
-	# muzzle, large ears and moving tail establish the silhouette in headset.
-	var fur: StandardMaterial3D = material("d8cab6" if index%3==0 else ("b3afa5" if index%3==1 else "e2c9a0"))
-	fur.albedo_texture=load("res://assets/creatures/rat-fur.png")
-	fur.roughness=0.93
-	var underfur=material("b8a38c" if index%3!=1 else "9a968c")
-	var ear=material("bb807c")
-	var inner_ear=material("dfaca5")
-	var nose=material("b8797b",0.05,0.3)
-	var dark=material("171b1f",0.25,0.16)
-	var eye_glint=material("dff5ef",0.0,0.2,0.2)
-	var whisker=material("d6c6aa")
-	ball(node,Vector3(0,0.19,-0.035),Vector3(0.35,0.32,0.58),fur)
-	ball(node,Vector3(0,0.105,0.035),Vector3(0.26,0.13,0.40),underfur)
-	ball(node,Vector3(0,0.215,0.285),Vector3(0.27,0.235,0.32),fur)
-	ball(node,Vector3(0,0.155,0.405),Vector3(0.13,0.10,0.13),underfur)
-	ball(node,Vector3(0,0.19,0.49),Vector3(0.085,0.060,0.052),nose)
-	for side in [-1,1]:
-		ball(node,Vector3(side*0.142,0.36,0.205),Vector3(0.165,0.21,0.075),fur)
-		ball(node,Vector3(side*0.15,0.366,0.251),Vector3(0.117,0.15,0.022),inner_ear)
-		ball(node,Vector3(side*0.119,0.257,0.354),Vector3(0.073,0.071,0.055),dark)
-		ball(node,Vector3(side*0.105,0.279,0.386),Vector3.ONE*0.018,eye_glint)
-		ball(node,Vector3(side*0.055,0.16,0.425),Vector3(0.095,0.065,0.095),underfur)
-		for z in [-0.18,0.18]:
-			ball(node,Vector3(side*0.145,0.057,z),Vector3(0.15,0.07,0.19),fur)
-			ball(node,Vector3(side*0.185,0.027,z+0.047),Vector3(0.14,0.037,0.10),ear)
-			for claw in range(3):
-				ball(node,Vector3(side*(0.21+claw*0.025),0.025,z+0.11),Vector3(0.022,0.022,0.075),whisker)
-		for w in range(3):
-			var whisker_tip=Vector3(side*(0.40+0.025*w),0.18+0.04*(w-1),0.45-0.032*w)
-			var whisker_root=Vector3(side*0.065,0.155,0.44)
-			var hair=cylinder(node,(whisker_root+whisker_tip)*0.5,0.0025,whisker_root.distance_to(whisker_tip),whisker)
-			hair.basis=Basis.looking_at((whisker_tip-whisker_root).normalized(),Vector3.UP)*Basis(Vector3.RIGHT,PI/2)
-	# Segments remain individual physical death pieces and articulate as one tail
-	# joint during life. A taper and curved centreline read better than a rod.
-	for i in range(8):
-		var z=-0.31-i*0.085
-		var y=0.09+0.008*i+0.012*sin(i*0.75)
-		var tail=cylinder(node,Vector3(0.032*sin(i*0.55),y,z),maxf(0.006,0.031-i*0.003),0.105,ear)
-		tail.rotation.x=PI/2.0+0.10*sin(i*0.8)
-	for i in range(3):
-		var tuft=ball(node,Vector3((i-1)*0.075,0.33,-0.11+i*0.09),Vector3(0.085,0.06,0.15),fur)
-		tuft.rotation.z=(i-1)*0.3
+	# Far swarms also bake this same assembled rest pose, outside the scene tree.
+	var visual := Node3D.new()
+	visual.name = "AnimatedVisual"
+	node.add_child(visual)
+	visual.set_meta("pivots", preload("res://enemy_motion/dormouse.gd").build(visual, index % 3))
 	collision(node,Vector3(0,0.19,0.04),Vector3(0.38,0.4,0.78),"flesh")
 	return node
 

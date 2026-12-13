@@ -288,27 +288,20 @@ static func enemy(root: Node3D, data: Dictionary, zone: String, pos: Vector3, ty
 		skeleton_shield(n)
 		box(n,Vector3(0.48,1.13,0.15),Vector3(0.07,0.92,0.06),"b4c0bc")
 		box(n,Vector3(0.48,0.83,0.15),Vector3(0.26,0.06,0.11),"b59456")
-	elif type == "wisp":
-		rock(n,Vector3(0,1.1,0),Vector3(0.63,0.75,0.63),"83e7cc")
-		for i in range(4):
-			cyl(n,Vector3(cos(i*PI/2)*0.38,1.15,sin(i*PI/2)*0.38),0.15,0.6,"9374ca","taper",0.5)
-		for side in [-1,1]: rock(n,Vector3(side*0.12,1.15,0.3),Vector3(0.07,0.11,0.04),"35566a")
-	else:
-		var s: float = 1.8 if type == "boss" else 1.0
-		var shade := "514951" if type == "boss" else "8b8172"
+	elif type == "boss":
+		label(n,"THE CINDER WARDEN",Vector3(0,4.4,0),32,"ffcf85")
+	elif type == "golem":
+		var shade := "8b8172"
 		for side in [-1,1]:
-			rock(n,Vector3(side*0.28,0.22,0.08)*s,Vector3(0.51,0.49,0.62)*s,shade)
-			box(n,Vector3(side*0.26,0.6,0)*s,Vector3(0.39,0.66,0.43)*s,shade)
-			rock(n,Vector3(side*0.65,1.14,0)*s,Vector3(0.47,0.78,0.55)*s,shade)
-			box(n,Vector3(side*0.73,0.83,0.08)*s,Vector3(0.40,0.38,0.48)*s,shade)
-		rock(n,Vector3(0,1.23,0)*s,Vector3(1.22,1.10,0.80)*s,shade)
-		box(n,Vector3(0,1.07,0.405)*s,Vector3(0.13,0.73,0.02)*s,"ffad38",1.0)
-		box(n,Vector3(0,1.4,0.40)*s,Vector3(0.47,0.11,0.035)*s,"ffbd44",1.0)
-		rock(n,Vector3(0,1.99,0)*s,Vector3(0.62,0.56,0.53)*s,shade)
-		for side in [-1,1]: box(n,Vector3(side*0.14,2.02,0.255)*s,Vector3(0.07,0.065,0.03)*s,"ffcc62",1.0)
-		if type == "boss":
-			for side in [-1,1]: cyl(n,Vector3(side*0.72,1.65,0)*s,0.15*s,0.55*s,"49424d","cone")
-			label(n,"THE CINDER WARDEN",Vector3(0,4.4,0),32,"ffcf85")
+			rock(n,Vector3(side*0.28,0.22,0.08),Vector3(0.51,0.49,0.62),shade)
+			box(n,Vector3(side*0.26,0.6,0),Vector3(0.39,0.66,0.43),shade)
+			rock(n,Vector3(side*0.65,1.14,0),Vector3(0.47,0.78,0.55),shade)
+			box(n,Vector3(side*0.73,0.83,0.08),Vector3(0.40,0.38,0.48),shade)
+		rock(n,Vector3(0,1.23,0),Vector3(1.22,1.10,0.80),shade)
+		box(n,Vector3(0,1.07,0.405),Vector3(0.13,0.73,0.02),"ffad38",1.0)
+		box(n,Vector3(0,1.4,0.40),Vector3(0.47,0.11,0.035),"ffbd44",1.0)
+		rock(n,Vector3(0,1.99,0),Vector3(0.62,0.56,0.53),shade)
+		for side in [-1,1]: box(n,Vector3(side*0.14,2.02,0.255),Vector3(0.07,0.065,0.03),"ffcc62",1.0)
 	body(n,Vector3(0,1.8 if type == "boss" else 1.0,0),Vector3(2.6,3.7,1.5) if type == "boss" else Vector3(1.2,2.2,0.9))
 	data.enemies.append(n)
 	return n

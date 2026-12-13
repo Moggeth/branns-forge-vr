@@ -36,10 +36,13 @@ func shatter(actor,impulse=Vector3.ZERO):
 	if game.guardian_authored!=null: game.guardian_authored.before_shatter(actor)
 	var count=0
 	var spawned_authored := {}
+	# One-shot swarm actors are retired as soon as these pieces detach.
+	# A duplicate for respawn would lose its owner when the rig is erased.
+	var reusable := not bool(actor.get_meta("god_role_rat", false))
 	for home in rig.homes:
 		var piece=home.piece
 		if not is_instance_valid(piece): continue
-		if not home.has("template"): home["template"]=piece.duplicate()
+		if reusable and not home.has("template"): home["template"]=piece.duplicate()
 		var part := _part_for_home(rig,home)
 		var snapshot: Dictionary = authored_parts.get(part,{})
 		if not snapshot.is_empty() and spawned_authored.has(part):

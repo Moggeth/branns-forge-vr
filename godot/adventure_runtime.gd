@@ -796,6 +796,9 @@ func _step_attack(enemy,distance,type):
 				slam_target.y = enemy.global_position.y
 			game.animation.golem_runtime.begin_slam(enemy,slam_target)
 			game._notice("Golem marks a ground slam — leave the amber circle!",2)
+		elif type == "wisp": game._notice("The wisp is folding for a dive — step back!", 2)
+		elif type == "boss": game._notice("The Cinder Warden lifts both fists — step back!", 2)
+		elif type == "ent": game._notice("The Ent draws back a branch — step back!", 2)
 		else: game._notice(type.capitalize()+" raises its weapon — step back!",2)
 	if phase not in ["windup","strike","recovery"]: return
 	var age=game.elapsed-float(enemy.get_meta("attack_started",game.elapsed))
@@ -925,6 +928,7 @@ func hurt_enemy(enemy,damage,hand=null,impulse=Vector3.ZERO,damage_type="physica
 		await game.get_tree().create_timer(45).timeout
 		if is_instance_valid(enemy):
 			enemy.global_position=enemy.get_meta("home")
+			_ground_orchard_guardian(enemy)
 			enemy.set_meta("hp",enemy.get_meta("max_hp",60))
 			enemy.set_meta("quest_death_recorded",false)
 			enemy.set_meta("god_essence_emitted", false)
@@ -1131,7 +1135,17 @@ func _portal_visual(source: String, destination: String) -> Node3D:
 			return gateway.get_node_or_null("PortalVisuals")
 	return null
 
+# Orchard patrols are created before the height field is loaded. A stationary
+# guardian may wait several seconds before pursuit first corrects its height.
+func _ground_orchard_guardian(enemy: Node3D) -> void:
+	if enemy.get_meta("zone","") != "orchard_highlands" or enemy.get_meta("enemy_type","") != "skeleton": return
+	if game.get("landscape") != null: _orchard_ground_enemy(enemy)
+
 func _apply_zone_environment(id:String):
+	if id == "orchard_highlands":
+		for enemy in game.scene.get("enemies",[]):
+			if is_instance_valid(enemy) and enemy.get_meta("alive",true):
+				_ground_orchard_guardian(enemy)
 	for zone_id in zone_groups: zone_groups[zone_id].visible=zone_id==id
 	if game.orchard_spell_vfx != null: game.orchard_spell_vfx.visible = id == "orchard_highlands"
 	var settings=game.scene.get("zones",{}).get(id,{}).get("environment",{})

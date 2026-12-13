@@ -23,7 +23,7 @@ func setup(owner_game):
 	crystal_tool.position = Vector3(0.9,0.8,0.2)
 	game.adventure._box(game,Vector3(0.9,0.4,0.2),Vector3(0.65,0.8,0.65),Color("38434e"))
 	game.qol._label(game,"Hollow's Song · crystal hammer",Vector3(0.9,0.76,0.55),18)
-	for type in ["skeleton","golem","rat"]:
+	for type in ["skeleton","golem","rat","wisp","boss"]:
 		var actor
 		if type=="rat":
 			actor=preload("res://workshop_scene.gd").make_rat(99)
@@ -88,11 +88,17 @@ func _process(delta):
 			var recovery=game.tuning.value("enemy.recovery")
 			var age=fposmod(clock,windup+0.18+recovery)
 			progress=age/windup*0.65 if age<windup else (0.65+(age-windup)/0.18*0.15 if age<windup+0.18 else 0.8+(age-windup-0.18)/recovery*0.2)
-		game.animation.pose(actor,clip,progress)
 		var rig=game.animation.actors[actor.get_instance_id()]
 		var recoil=maxf(0,1-(game.elapsed-rig.hit_at)/0.3)*game.tuning.value("enemy.recoil")
-		rig.visual.position=rig.hit_dir*recoil*0.07
-		if clip=="walk": rig.visual.position.y=absf(sin(progress*TAU))*game.animation.PROFILES[rig.type].bob*game.tuning.value("enemy.bob")
+		if rig.player == null:
+			var action: float = progress if clip == "attack" else -1.0
+			if clip == "attack" and rig.type == "rat":
+				action = fposmod(clock, 0.65) / 0.65
+			game.animation.sample_creature(rig, clock, progress, float(clip == "walk"), action, recoil)
+		else:
+			game.animation.pose(actor,clip,progress)
+			rig.visual.position=rig.hit_dir*recoil*0.07
+			if clip=="walk": rig.visual.position.y=absf(sin(progress*TAU))*game.animation.PROFILES[rig.type].bob*game.tuning.value("enemy.bob")
 	for marker in markers: marker.queue_free()
 	markers=[]
 	if show_markers:

@@ -2,6 +2,7 @@ extends Node
 ## Visual adapter for the three skinned guardian GLBs. Gameplay, shield physics,
 ## collision and death debris remain owned by the existing guardian/actor systems.
 
+const Acting = preload("res://enemy_motion/creature_acting.gd")
 var asset_dir := "res://guardians/rigged"
 const PART_MESH_NAMES := {"head": "Head", "arm_l": "LeftArm", "arm_r": "RightArm", "leg_l": "LeftLeg", "leg_r": "RightLeg"}
 var game
@@ -66,7 +67,7 @@ func attach(actor: Node3D, variant: String) -> bool:
 		for side in ["Left", "Right"]:
 			var foot_index: int = int(bones.get(side + "Foot", -1))
 			if foot_index >= 0:
-				entry.foot_rest[side] = (skeleton.global_transform * skeleton.get_bone_global_pose(foot_index).origin).y - actor.global_position.y
+				entry.foot_rest[side] = (skeleton.global_transform * skeleton.get_bone_global_rest(foot_index).origin - actor.global_position).dot(actor.global_basis.y.normalized())
 	return true
 
 func tick(delta: float) -> void:
@@ -79,13 +80,16 @@ func tick(delta: float) -> void:
 		if entry.shattered or not bool(actor.get_meta("alive", true)): continue
 		var moved: Vector3 = actor.global_position - entry.last
 		entry.last = actor.global_position
-		var step := Vector2(moved.x, moved.z).length()
+		var step := moved.slide(actor.global_basis.y.normalized()).length()
+		entry.planet = game.get("orchard_planet") if actor.get_meta("planet_actor",false) else null
 		if step >= 0.5:
 			feet.reset(entry)
 			entry.velocity = Vector3.ZERO
 			entry.base_pose.clear()
 		_sync_shield(entry)
-		if not actor.is_visible_in_tree(): continue
+		if not actor.is_visible_in_tree():
+			if entry.has("contacts"): feet.reset(entry)
+			continue
 		if step < 0.5: entry.distance += step
 		entry.pose_delta = clampf(delta, 0.0, 0.1)
 		var desired_velocity := moved / maxf(delta, 0.001) if step < 0.5 else Vector3.ZERO
@@ -104,6 +108,7 @@ func tick(delta: float) -> void:
 		elif moving:
 			var stride := 0.60
 			if game.tuning != null: stride *= maxf(0.1, float(game.tuning.value("enemy.stride")))
+			entry.stride = stride
 			gait = fposmod(entry.distance / stride, 1.0)
 			var locomotion := "walk"
 			if actor.get_meta("skeleton_missing_leg_l", false): locomotion = "hop_right"
@@ -116,6 +121,13 @@ func tick(delta: float) -> void:
 		else:
 			_seek(entry, "idle", fposmod(float(game.elapsed) * 0.5 + float(id % 17) / 17.0, 1.0))
 		_apply_personality(entry, moving and not phase in ["windup", "strike", "recovery"], gait, phase)
+		# Facial beats use the local time within the current clip segment.
+		var beat := progress
+		match phase:
+			"windup": beat = progress / 0.65
+			"strike": beat = (progress - 0.65) / 0.15
+			"recovery": beat = (progress - 0.8) / 0.2
+		Acting.guardian(entry, game.elapsed, gait, moving, phase, clampf(beat, 0.0, 1.0))
 		feet.apply(entry, delta, moving and not phase in ["windup", "strike", "recovery"], gait)
 		_sync_shield(entry)
 		var handoff = game.get("skeleton_pose_handoff")

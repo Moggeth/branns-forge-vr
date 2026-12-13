@@ -30,8 +30,10 @@ func _run() -> void:
 		var entry: Dictionary = adapter.entries[actor.get_instance_id()]
 		if entry.skeleton == null: failures.append(variant + " has no skeleton")
 		else:
-			for bone_name in ["Torso", "Head", "LeftLeg", "RightLeg"]:
+			for bone_name in ["Torso", "Head", "Jaw", "LeftLeg", "RightLeg"]:
 				if int(entry.bones.get(bone_name, -1)) < 0: failures.append(variant + " missing " + bone_name)
+		if entry.bones.Jaw >= 0:
+			_check_jaw(entry, variant)
 		actor.position.x += 0.12
 		var gameplay_pose := actor.global_transform
 		adapter.tick(0.016)
@@ -52,6 +54,9 @@ func _run() -> void:
 		actor.set_meta("combat_progress", 0.72)
 		fixture.elapsed += 0.016
 		adapter.tick(0.016)
+		if entry.bones.Jaw >= 0:
+			var angle: float = entry.skeleton.get_bone_pose_rotation(entry.bones.Jaw).get_euler().x
+			if angle < 0.12: failures.append(variant + " jaw never opened on strike")
 		if not str(entry.active_clip).to_lower().ends_with("attack"): failures.append(variant + " lost attack")
 		fixture.elapsed += 0.5
 		actor.set_meta("combat_phase", "idle")
@@ -67,6 +72,34 @@ func _run() -> void:
 	else:
 		for failure in failures: push_error(failure)
 		quit(1)
+
+func _check_jaw(entry: Dictionary, variant: String) -> void:
+	var sk: Skeleton3D = entry.skeleton
+	var jaw: int = entry.bones.Jaw
+	if sk.get_bone_parent(jaw) != entry.bones.Head: failures.append(variant + " jaw not parented to skull")
+	var head: MeshInstance3D = entry.part_meshes.head
+	var skin := head.skin
+	var bind := -1
+	for i in skin.get_bind_count():
+		if skin.get_bind_name(i) == sk.get_bone_name(jaw) or skin.get_bind_bone(i) == jaw: bind = i
+	if bind < 0:
+		failures.append(variant + " missing jaw skin bind")
+		return
+	var rest := sk.get_bone_global_rest(jaw) * skin.get_bind_pose(bind)
+	if rest.origin.length() > 0.0001 or rest.basis.get_rotation_quaternion().get_angle() > 0.001:
+		failures.append(variant + " jaw changes rest geometry")
+	var driven := 0
+	for surface in head.mesh.get_surface_count():
+		var arrays := head.mesh.surface_get_arrays(surface)
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		for i in indices.size():
+			if indices[i] == bind and weights[i] > 0.99:
+				driven += 1
+				var point: Vector3 = arrays[Mesh.ARRAY_VERTEX][i / 4]
+				if point.y > 1.4: failures.append(variant + " upper skull follows jaw")
+	if driven < 180 or driven > 280: failures.append(variant + " jaw coverage " + str(driven))
+	print("GUARDIAN_JAW ", variant, " vertices=", driven)
 
 class Fixture extends Node3D:
 	var animation := AnimationState.new()

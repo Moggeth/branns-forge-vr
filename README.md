@@ -297,6 +297,8 @@ remains respected until the next in-game retry. See docs/AUDIO-HOST.md.
 | Starfall Ridge | A wide crystal and iron field with a golem, bomb wall and grapple anchors; branch from Crystal Hollow |
 | Cloudbreak Keep | Floating islands and guardian encounters linked by grapple anchors; branch from Sky Garden |
 
+[Watch the planted footwork](docs/ADVENTURE-ENEMIES.md#foot-placement) on a slope or [review the enemy rigs](docs/ADVENTURE-ENEMIES.md) for before-and-after views, encounter lighting, guardian faces and offline motion checks.
+
 Zones are separate destinations in one native scene. Travel gates let you explore;
 tool requirements gate interactions within them. This is an initial handcrafted
 world, not an endless procedural survival game. Reference sheets are in docs/concepts.

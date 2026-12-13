@@ -189,7 +189,7 @@ func _activate(tree: Node3D, record: Dictionary) -> void:
 	if art == null:
 		art = Presentation.new()
 		tree.add_child(art)
-		art.rotation.y = PI # Authored face +Z; enemy facing convention is -Z.
+		art.rotation.y = 0.0 # Adventure faces local +Z along its pursuit heading.
 		art.setup(tree, str(record.species), float(record.scale), str(record.condition))
 	art.react({"phase": "calm" if str(record.state) == "calm" else "restore"})
 
