@@ -81,11 +81,11 @@ func _holster_pose(item: Node3D, side: int) -> Transform3D:
 	return Transform3D(Basis.IDENTITY, Vector3(0, -0.22, 0))
 
 func _place_belt(delta):
-	var forward=-game.camera.global_basis.z
-	forward.y=0
+	var up: Vector3 = game.local_up_at(game.camera.global_position) if game.has_method("local_up_at") else Vector3.UP
+	var forward: Vector3 = (-game.camera.global_basis.z).slide(up)
 	# A head is not a torso. Freeze yaw while looking down or browsing.
 	var browsing=game.workshop!=null and game.workshop.pouch_open
-	var gaze_y=(-game.camera.global_basis.z).y
+	var gaze_y=(-game.camera.global_basis.z).dot(up)
 	belt_looking_down=gaze_y < (-0.12 if belt_looking_down else -0.25)
 	var reaching=false
 	if game.vr:
@@ -93,15 +93,18 @@ func _place_belt(delta):
 			if hand.global_position.distance_to(belt.global_position)<0.45: reaching=true
 	var looking_down=belt_looking_down or reaching
 	if browsing or looking_down: belt_following=false
+	var previous := (-belt.global_basis.z).slide(up)
+	if previous.length_squared()<0.001: previous=forward
+	if previous.length_squared()<0.001: previous=game.camera.global_basis.x.cross(up)
+	previous=previous.normalized()
 	if forward.length()>0.1 and not browsing and not looking_down:
-		var target=atan2(-forward.x,-forward.z)
-		var difference=wrapf(target-belt.global_rotation.y,-PI,PI)
+		var difference: float=previous.signed_angle_to(forward.normalized(),up)
 		if absf(difference)>deg_to_rad(55): belt_following=true
 		if absf(difference)<deg_to_rad(8): belt_following=false
-		if delta>=1.0: belt.global_rotation.y=target
-		elif belt_following:
-			belt.global_rotation.y=lerp_angle(belt.global_rotation.y,target,1-exp(-10*delta))
-	belt.global_position=game.camera.global_position-Vector3.UP*game.tuning.value("holster.height")
+		if delta>=1.0: previous=forward.normalized()
+		elif belt_following: previous=previous.rotated(up,difference*(1.0-exp(-10.0*delta)))
+	belt.global_basis=Basis.looking_at(previous,up)
+	belt.global_position=game.camera.global_position-up*game.tuning.value("holster.height")
 
 func _key(hand): return str(hand.get_instance_id())
 
@@ -350,7 +353,11 @@ func tick(delta):
 		var visual=hand.get_meta("hand_visual") if hand.has_meta("hand_visual") else null
 		if is_instance_valid(visual): visual.position=visual.position.lerp(Vector3.ZERO,clampf(delta*18,0,1))
 		if game.held.has(key) and not grips.has(key) and not _managed(game.held[key]): bind(hand,game.held[key])
-		preload("res://hand_animation.gd").tick(hand,game.held.has(key) or (game.siegebird!=null and game.siegebird.busy(hand)) or (game.archery!=null and game.archery.busy(hand)),delta)
+		var carried := str(game.workshop.held.get(key,"")) if game.get("workshop") != null else ""
+		var item = game.held.get(key)
+		if not carried.is_empty(): item = game.workshop.tokens.get(carried)
+		var occupied: bool = not carried.is_empty() or game.held.has(key) or (game.siegebird!=null and game.siegebird.busy(hand)) or (game.archery!=null and game.archery.busy(hand))
+		preload("res://hand_animation.gd").tick(hand,occupied,delta,item,carried)
 	var solved=[]
 	for item in game.held.values():
 		if item in solved or not is_instance_valid(item): continue

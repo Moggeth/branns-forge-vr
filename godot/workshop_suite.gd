@@ -29,7 +29,10 @@ var pouch_index=0
 var pouch_open=false
 var pouch_carrier:Node3D
 var pouch_home=Vector3(-0.38,-0.03,-0.22)
-var pouch_label:Label3D
+var folio = preload("res://presence/field_folio.gd").new()
+var preview_resource := ""
+var desktop_reading := false
+var return_tween: Tween
 var sending=false
 var next_settle=0.0
 var sounds=[]
@@ -59,7 +62,9 @@ func setup(owner_game):
 
 func _button(parent,action,pos,size,caption):
 	var n=Node3D.new(); parent.add_child(n); n.position=pos; n.set_meta("kind","button"); n.set_meta("action",action)
-	WorkshopScene.box(n,Vector3.ZERO,size,WorkshopScene.material("39655c",0.35)); WorkshopScene.collision(n,Vector3.ZERO,size)
+	WorkshopScene.collision(n,Vector3.ZERO,size)
+	if parent==pouch or parent==pouch_contents: return n
+	WorkshopScene.box(n,Vector3.ZERO,size,WorkshopScene.material("39655c",0.35))
 	var text=ART.text(n,caption,Vector3(0,0,size.z/2+0.008),17 if size.x>0.5 else 14)
 	text.pixel_size=0.0035 if size.x>0.5 else 0.0028
 	return n
@@ -93,9 +98,11 @@ func _build_pouch():
 	preload("res://smithy_art.gd").place(pouch, "fixtures/pouch")
 	var clasp=_button(pouch,"workshop:pouch",Vector3(0,0.10,-0.08),Vector3(0.12,0.10,0.05),"LIFT"); clasp.rotation.x=-PI/3
 	pouch_contents=Node3D.new(); pouch.add_child(pouch_contents); pouch_contents.position=Vector3(0,0.25,-0.02)
-	pouch_label=ART.text(pouch_contents,"",Vector3(0,0.26,0),18); pouch_label.pixel_size=0.0023; pouch_label.billboard=BaseMaterial3D.BILLBOARD_ENABLED; pouch_label.width=390
+	var selectors := []
 	for side in [-1,1]:
 		var button=_button(pouch_contents,"workshop:scroll:"+str(side),Vector3(side*0.21,0.03,0),Vector3(0.10,0.10,0.07),"‹" if side<0 else "›"); button.rotation.x=-PI/3
+		selectors.append(button)
+	folio.build(pouch_contents,clasp,selectors[0],selectors[1])
 	_ui_layers(pouch)
 	_update_pouch()
 
@@ -105,11 +112,59 @@ func _ui_layers(node):
 
 func _update_pouch():
 	pouch_contents.visible=pouch_open; game._set_collisions(pouch_contents,pouch_open)
-	if is_instance_valid(pouch_preview): pouch_preview.free()
-	pouch_preview=ART.material_piece(RESOURCES[pouch_index]); pouch_contents.add_child(pouch_preview); pouch_preview.position=Vector3(0,0.035,0)
-	var resource=RESOURCES[pouch_index]; var count=int(game.state.get("resources",{}).get(resource,0))
-	pouch_label.text=resource.replace("_"," ").capitalize()+" × "+str(count)+"\n"+("GRIP ONE · " if count>0 else "")+"‹ / › BROWSE"
-	pouch_preview.scale=Vector3.ONE*(1.0 if count>0 else 0.65)
+	var resource: String = RESOURCES[pouch_index]
+	if resource!=preview_resource or not is_instance_valid(pouch_preview):
+		if is_instance_valid(pouch_preview): pouch_preview.free()
+		pouch_preview=ART.material_piece(resource)
+		pouch_contents.add_child(pouch_preview)
+		pouch_preview.position=Vector3(0,0.035,0)
+		preview_resource=resource
+	var count := int(game.state.get("resources",{}).get(resource,0))
+	if resource=="rat_tail": count = int(game.state.get("tails",count))
+	pouch_preview.scale=Vector3.ONE*(0.70 if count>0 else 0.52)
+	folio.keyboard=desktop_reading
+	folio.sync(game.state,resource,count,pouch_index,RESOURCES.size(),pouch_open)
+
+func desktop_folio(key: Key) -> bool:
+	if key==KEY_P:
+		if pouch_carrier!=null: return false
+		_desktop_book(not desktop_reading)
+		return true
+	if not desktop_reading: return false
+	match key:
+		KEY_COMMA,KEY_PERIOD:
+			action("workshop:scroll:"+("-1" if key==KEY_COMMA else "1"))
+		KEY_E:
+			var hand: Node3D = game.desktop_hand
+			var id := str(hand.get_instance_id())
+			if game.held.has(id) or game._activity_in_hand(hand) or (game.archery!=null and game.archery.busy(hand)) or (game.fairy!=null and game.fairy.perched_on(hand)):
+				game._notice("Free your hand before taking a material. Press P to close the pouch.")
+				return true
+			if int(game.state.get("tails",0) if preview_resource=="rat_tail" else game.state.get("resources",{}).get(preview_resource,0))<=0:
+				game._notice("None carried. Browse with comma or period, or press I for the supplies guide.")
+				return true
+			pending[id]=true
+			released.erase(id)
+			_desktop_book(false)
+			_take(hand)
+		KEY_ESCAPE: _desktop_book(false)
+		_: return false
+	return true
+
+func _desktop_book(open: bool):
+	if is_instance_valid(return_tween): return_tween.kill()
+	desktop_reading=open
+	pouch_open=open
+	if open:
+		pouch.reparent(game.camera,false)
+		pouch.position=Vector3(0,-0.45,-0.41)
+		pouch.rotation=Vector3(0.22,0,0)
+		game._notice("Comma / period to browse · E take one · P close")
+	else:
+		pouch.reparent(game.grips.belt,false)
+		pouch.position=pouch_home
+		pouch.rotation=Vector3.ZERO
+	_update_pouch()
 
 func costs()->Dictionary:
 	var tier=int(game.state.get("tier",1))+1; var option=int(game.state.get("workshop",{}).get("donations",{}).get("option",0))
@@ -200,12 +255,13 @@ func try_grab(hand)->bool:
 	if busy(hand): return true
 	var key=str(hand.get_instance_id())
 	if pouch_carrier==null and hand.global_position.distance_to(pouch.global_position)<0.19:
+		if is_instance_valid(return_tween): return_tween.kill()
 		pouch_carrier=hand
 		held[key]="pouch"
 		pouch.reparent(game.hand_socket(hand),true)
 		game.adventure.haptic(hand,"ready")
 		return true
-	if pouch_open and hand.global_position.distance_to(pouch_preview.global_position+Vector3.UP*0.06)<0.16:
+	if pouch_open and hand.global_position.distance_to(pouch_preview.global_position+pouch_preview.global_basis.y.normalized()*0.06)<0.16:
 		pending[key]=true; released.erase(key); _take(hand); return true
 	var closest=""; var distance=0.24
 	for id in tokens:
@@ -248,7 +304,7 @@ func release(hand)->bool:
 		pouch_open=false
 		_update_pouch()
 		pouch.reparent(game.grips.belt,true)
-		var return_tween=create_tween().set_parallel(true)
+		return_tween=create_tween().set_parallel(true)
 		return_tween.tween_property(pouch,"position",pouch_home,0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		return_tween.tween_property(pouch,"rotation",Vector3.ZERO,0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		return true
@@ -274,7 +330,12 @@ func _release_token(id,hand):
 		if action_name=="donate": game._notice(str(data.resource).replace("_"," ").capitalize()+" accepted. Your offering is saved.",4)
 
 func action(value:String)->bool:
-	if value=="workshop:pouch": pouch_open=not pouch_open; _update_pouch(); return true
+	if value=="workshop:pouch":
+		if desktop_reading: _desktop_book(false)
+		else:
+			pouch_open=not pouch_open
+			_update_pouch()
+		return true
 	if value.begins_with("workshop:scroll:"): pouch_index=posmod(pouch_index+int(value.get_slice(":",2)),RESOURCES.size()); _update_pouch(); return true
 	if value=="workshop:option": _send_action("option",{"option":1-int(game.state.get("workshop",{}).get("donations",{}).get("option",0))}); return true
 	return false
@@ -316,6 +377,8 @@ func _lever_angle(point:Vector3)->float:
 	return clampf(atan2(local.z,local.y),0,1.2)
 
 func tick(delta):
+	folio.tick(delta)
+	if desktop_reading and (game.vr or game.adventure.travelling): _desktop_book(false)
 	if is_instance_valid(table) and labels.has("status"):
 		labels.status.visible = game.camera.global_position.distance_squared_to(table.global_position)<10.24
 	if pouch_carrier!=null:
@@ -330,7 +393,7 @@ func tick(delta):
 		elif pouch_carrier is XRController3D and not pouch_carrier.get_is_active():
 			release(pouch_carrier)
 		else:
-			var lifted=pouch.global_position.y>game.grips.belt.global_position.y+0.17 and pouch.global_position.distance_to(game.camera.global_position)<0.85
+			var lifted=(pouch.global_position-game.grips.belt.global_position).dot(game.local_up_at(pouch.global_position))>0.17 and pouch.global_position.distance_to(game.camera.global_position)<0.85
 			if lifted!=pouch_open:
 				pouch_open=lifted
 				_update_pouch()

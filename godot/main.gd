@@ -100,6 +100,8 @@ var tool_physics
 var melee
 var mining
 var impact_feedback
+var trail
+var rewards
 var respawn_recovery=preload("res://respawn_recovery.gd").new()
 var visit_entered=false
 var voice_client_message=""
@@ -369,6 +371,12 @@ func _ready():
 	add_child(melee)
 	melee.setup(self)
 	respawn_recovery.setup(self)
+	trail=preload("res://presence/contact_runtime.gd").new()
+	add_child(trail)
+	trail.setup(self)
+	rewards=preload("res://presence/rewards.gd").new()
+	add_child(rewards)
+	rewards.game=self
 	impact_feedback=preload("res://impact_feedback.gd").new()
 	add_child(impact_feedback)
 	impact_feedback.setup(self)
@@ -938,6 +946,9 @@ func _capture_workshop():
 	enchantments.ingest(state.get("workshop",{}))
 	camera.global_position=Vector3(5.4,2.5,-1.6) if not capture_tinker else Vector3(11,2.3,-0.7)
 	camera.look_at(Vector3(5.4,0.95,-4.7) if not capture_tinker else Vector3(11,0.8,-3))
+	if OS.get_cmdline_user_args().has("--capture-desktop-folio"):
+		workshop.pouch_index=7
+		workshop.desktop_folio(KEY_P)
 	if OS.get_cmdline_user_args().has("--capture-pouch"):
 		workshop.pouch_open=true; workshop.pouch_index=3; workshop._update_pouch(); workshop.pouch.reparent(self)
 		camera.global_position=workshop.pouch.global_position+Vector3(0.22,0.60,0.65); camera.look_at(workshop.pouch.global_position+Vector3.UP*0.2)
@@ -982,7 +993,7 @@ func _hud():
 	help.add_theme_color_override("font_color",Color("e6ebdd"))
 	help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	help.custom_minimum_size.x=450
-	help.text="MOVE  WASD walk · Space jump · Mouse look · Esc frees cursor\nGEAR  E take / gentle drop · X throw · LMB primary · RMB alternate\nCROSSBOW  9 equip · R reload / hold to reel · C fit/return reel at rack\nAXE  LMB swing · hold RMB through contact for Power Cleave\nSKULLS  Carry the basket · F store/take a skull · deposit three to complete\nTRAVEL  M map · F next destination · G travel · walk through portals\nSUPPLIES  I resource guide · J activities / discoveries\nTOOLS  1–8 equip · T teleport · U workshop · V talk\nVIEW  F11 fullscreen · F1 close help"
+	help.text="MOVE  WASD walk · Space jump · Mouse look · Esc frees cursor\nGEAR  E take / gentle drop · X throw · LMB primary · RMB alternate\nCROSSBOW  9 equip · R reload / hold to reel · C fit/return reel at rack\nAXE  LMB swing · hold RMB through contact for Power Cleave\nSKULLS  Carry the basket · F store/take a skull · deposit three to complete\nTRAVEL  M map · F next destination · G travel · walk through portals\nSUPPLIES  P pouch · I resource guide · J activities / discoveries\nTOOLS  1–8 equip · T teleport · U workshop · V talk\nVIEW  F11 fullscreen · F1 close help"
 	desktop_help_panel.visible=false
 	help.text += "\nBOW  0 Emberwing · hold LMB draw, release fire · hold RMB + turn to bend"
 	var cross = Label.new()
@@ -1232,6 +1243,7 @@ func _unhandled_input(event):
 	# The contextual basket action must run before F's destination selection.
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F:
 		if skull_basket!=null and skull_basket.desktop_action(KEY_F,desktop_hand): return
+	if event is InputEventKey and event.pressed and not event.echo and workshop.desktop_folio(event.physical_keycode): return
 	if adventure.keyboard(event): return
 	var mouse_action=preload("res://desktop_hero_actions.gd").route(event,false,false,Callable(self,"_desktop_primary"),Callable(self,"_desktop_alternate"))
 	if mouse_action.handled: return
@@ -1660,6 +1672,11 @@ func _notification(what):
 		if living!=null: living._save()
 		if world_builder!=null: world_builder.save()
 
+func _activity_in_hand(hand: Node3D) -> bool:
+	for activity in [firecraft,siegebird,workshop,enchantments,living,playful_tools,magnetic_wand,cargo_playground,echo_bells]:
+		if activity!=null and activity.busy(hand): return true
+	return false
+
 func _grip(hand: Node3D, desktop: bool):
 	if archery!=null and archery.busy(hand):
 		if desktop: archery.cancel_draw()
@@ -1667,7 +1684,7 @@ func _grip(hand: Node3D, desktop: bool):
 	if fairy!=null: fairy.offer_to(hand)
 	if fairy!=null and fairy.perched_on(hand): return true
 	var key = str(hand.get_instance_id())
-	if desktop and (firecraft.busy(hand) or siegebird.busy(hand) or workshop.busy(hand) or enchantments.busy(hand) or living.busy(hand) or ((playful_tools!=null and playful_tools.busy(hand)) or (magnetic_wand!=null and magnetic_wand.busy(hand)) or ((cargo_playground!=null and cargo_playground.busy(hand)) or (echo_bells!=null and echo_bells.busy(hand))))):
+	if desktop and _activity_in_hand(hand):
 		_desktop_release(false); return true
 	if held.has(key):
 		if mining!=null and mining.try_grab(hand,desktop): return true
@@ -1718,7 +1735,7 @@ func _grip(hand: Node3D, desktop: bool):
 	if kind == "cache": adventure.recover()
 	elif kind == "resource": adventure.interact(pick,"hand",hand)
 	elif kind == "tail":
-		_collect_tail(pick)
+		_collect_tail(pick,hand)
 	elif kind == "weapon":
 		if pick.has_meta("collection_id"):
 			collection.take(pick,hand)
@@ -2033,16 +2050,7 @@ func _kill_rat(rat: Node3D):
 	tail.set_meta("kind", "tail")
 	tail.set_meta("id", id)
 	tail.add_to_group("pickup")
-	for i in range(6):
-		_sphere(tail, Vector3(sin(i * 0.5) * 0.12, 0.04, i * 0.05), 0.035, Color("efb477"))
-	_collider(tail, Vector3(0.35, 0.18, 0.4), Vector3(0.05, 0.05, 0.1))
-	var label = Label3D.new()
-	tail.add_child(label)
-	label.position.y = 0.25
-	label.text = "TAIL · GRIP"
-	label.font_size = 24
-	label.pixel_size = 0.003
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	preload("res://presence/rewards.gd").decorate(self,tail,"rat_tail")
 	_notice("Rat defeated. Grip its tail to collect it.")
 	_request("/api/vr/kill", {"id":id})
 	_respawn(rat)
@@ -2059,7 +2067,7 @@ func _respawn(rat: Node3D):
 	rat.visible = true
 	_set_collisions(rat, true)
 
-func _collect_tail(tail: Node3D):
+func _collect_tail(tail: Node3D,hand=null):
 	if tail.get_meta("collecting", false): return
 	tail.set_meta("collecting", true)
 	var id = str(tail.get_meta("id"))
@@ -2070,7 +2078,9 @@ func _collect_tail(tail: Node3D):
 		tail.set_meta("collecting", false)
 		_notice(result.error)
 	else:
-		tail.queue_free()
+		if is_instance_valid(tail):
+			feedback.gathered(tail.global_position,"rat_tail",1,hand)
+			tail.queue_free()
 		_notice("Tail collected. Bring five to Brann.")
 		_poll()
 

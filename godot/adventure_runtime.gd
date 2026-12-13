@@ -597,28 +597,34 @@ func interact(target,id,hand=null,impact_point=null) -> bool:
 func gather(target,hand=null):
 	if not target.visible or target.get_meta("collecting",false): return
 	if target.has_meta("ent_seed_key") and game.world_builder != null:
+		var seed_at: Vector3 = target.global_position
 		var result: String = game.world_builder.ents.claim_seed(target)
 		game._notice(result if result != "" else "Magical seed recovered. Plant it from the Life palette.")
-		if result == "": haptic(hand,"impact")
+		if result == "" and game.get("feedback")!=null: game.feedback.gathered(seed_at,"magical_seed",1,hand)
 		return
 	target.set_meta("collecting",true)
 	var resource = str(target.get_meta("resource",target.get_meta("resource_id","stone")))
 	var amount = clampi(int(target.get_meta("amount",3))+int(target.get_meta("resonant_bonus",0)),1,5)
-	if target.has_meta("resonant_bonus"): target.remove_meta("resonant_bonus")
 	var id = str(target.get_meta("event_id","gather-"+str(Time.get_unix_time_from_system())+"-"+str(target.get_instance_id())))
 	target.set_meta("event_id",id)
+	var point: Vector3 = target.global_position
 	var response = await game._request("/api/vr/gather",{"id":id,"resource":resource,"amount":amount})
+	if not is_instance_valid(target): return
 	if response.has("error"):
 		target.set_meta("collecting",false)
 		game._notice(str(response.error))
 		return
+	if target.has_meta("resonant_bonus"): target.remove_meta("resonant_bonus")
 	target.visible=false
 	game._set_collisions(target,false)
 	game._notice("Collected %d %s. %s"%[amount,resource.replace("_"," "),_requirements()])
 	if resource=="apple": hp=minf(100,hp+15)
-	haptic(hand,"impact")
+	if game.get("feedback")!=null: game.feedback.gathered(point,resource,amount,hand)
 	if game.quests!=null: game.quests.ingest(response.get("rpg",{}),true)
+	var one_use: bool = target.get_meta("loot",false)
+	if one_use: target.queue_free()
 	await game._poll()
+	if one_use: return
 	await game.get_tree().create_timer(35).timeout
 	if is_instance_valid(target) and not target.get_meta("loot",false):
 		if target.has_meta("trunk_mesh"):
@@ -914,15 +920,7 @@ func hurt_enemy(enemy,damage,hand=null,impulse=Vector3.ZERO,damage_type="physica
 		drop.set_meta("amount",loot[resource])
 		drop.set_meta("loot",true)
 		drop.add_to_group("pickup")
-		game._sphere(drop,Vector3.ZERO,0.2,Color("ffc466"))
-		game._collider(drop,Vector3.ONE*0.45,Vector3.ZERO)
-		var label = Label3D.new()
-		drop.add_child(label)
-		label.position.y=0.45
-		label.text=resource.replace("_"," ").to_upper()+" · GRIP"
-		label.font_size=26
-		label.pixel_size=0.003
-		label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		preload("res://presence/rewards.gd").decorate(game,drop,resource,loot.keys().find(resource),loot.size())
 	game._notice("Guardian defeated. Grip its glowing materials.")
 	if str(enemy.get_meta("enemy_type",""))!="boss":
 		await game.get_tree().create_timer(45).timeout
@@ -1205,28 +1203,5 @@ func haptic(hand,event:String):
 		hand.trigger_haptic_pulse("haptic",clampf(float(pattern.get("frequency",100)),0,320),clampf(float(pattern.get("amplitude",0.4))*game.tuning.value("haptics.strength"),0,1),clampf(float(pattern.get("duration",0.1)),0.01,2),0)
 
 func build_hand(hand):
-	var visual=Node3D.new()
-	game.hand_socket(hand).add_child(visual)
-	hand.set_meta("hand_visual",visual)
 	var tag="L" if hand is XRController3D and str(hand.tracker).begins_with("left") else "R"
-	var scene_path="res://assets/hands/pocket_thunder_hand_%s.glb"%tag
-	var scene=load(scene_path)
-	if not scene is PackedScene:
-		push_error("Pocket Thunder hand art missing: "+scene_path)
-		return
-	var art=scene.instantiate()
-	visual.add_child(art)
-	var joints=[]
-	for finger in ["Index","Middle","Ring","Pinky"]:
-		for segment in [1,2,3]:
-			var joint=art.find_child("%s_%s_%d"%[tag,finger,segment],true,false)
-			if joint==null: push_error("Pocket Thunder finger joint missing: %s_%s_%d"%[tag,finger,segment])
-			else: joints.append(joint)
-	var thumb_joints=[]
-	for segment in [1,2]:
-		var joint=art.find_child("%s_Thumb_%d"%[tag,segment],true,false)
-		if joint==null: push_error("Pocket Thunder thumb joint missing: %s_Thumb_%d"%[tag,segment])
-		else: thumb_joints.append(joint)
-	hand.set_meta("finger_joints",joints)
-	hand.set_meta("thumb_joints",thumb_joints)
-	hand.set_meta("index_tip",art.find_child(tag+"_Index_Tip",true,false))
+	preload("res://hand_animation.gd").bind_glove(hand,game.hand_socket(hand),tag)

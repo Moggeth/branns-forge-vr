@@ -97,10 +97,16 @@ func enter() -> void:
 	grounded = false
 	vertical_speed = 0.0
 	jump_locked = false
-	var feet := _feet()
+	# Arrival is still in the previous tracking frame. Projecting the eye
+	# along the NEW radial axis misinterprets user height as lateral travel.
+	var old_up: Vector3 = game.rig.global_basis.y.normalized()
+	var lateral: Vector3 = (game.camera.global_position-game.rig.global_position).slide(old_up)
+	var feet: Vector3 = game.rig.global_position+lateral
 	var up := surface_up(feet)
-	var correction := Quaternion(game.rig.global_basis.y.normalized(), up)
-	_set_feet(feet, correction)
+	var correction := Quaternion(old_up,up)
+	if old_up.dot(up)<-0.99999: correction=Quaternion(game.rig.global_basis.x.normalized(),PI)
+	game.rig.global_basis=(Basis(correction)*game.rig.global_basis).orthonormalized()
+	game.rig.global_position=feet-correction*lateral
 	# Keep the bounded point-gravity volume after player travel so loose props
 	# continue to fall toward the globe on every side.
 	if is_instance_valid(_gravity_area): return

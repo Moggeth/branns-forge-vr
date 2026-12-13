@@ -35,7 +35,9 @@ func press(target:Node3D,hand:Node3D)->bool:
 				for resource in cost:
 					if int(game.state.get("resources",{}).get(resource,0))<int(cost[resource]): enough=false
 				if enough: entry.allowed=true
-	if hand is XRController3D: hand.trigger_haptic_pulse("haptic",110,0.22,0.045,0)
+	if game.get("trail")!=null:
+		game.trail.contact("touch","metal" if entry.allowed else "wood",target.global_position,target.global_basis.z.normalized(),0.36,hand)
+	elif hand is XRController3D: hand.trigger_haptic_pulse("haptic",110,0.22,0.045,0)
 	print("UI_PRESS action=",action," available=",entry.allowed)
 	return true
 

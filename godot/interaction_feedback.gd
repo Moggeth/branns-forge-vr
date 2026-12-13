@@ -9,9 +9,7 @@ var formations: Dictionary = {}
 var flying: Dictionary = {}
 var aims: Dictionary = {}
 var enemy_cues: Dictionary = {}
-var resource_visibility: Dictionary = {}
 var next_aim = 0.0
-var next_resources = 0.0
 var gathered_count = 0
 var last_hint = ""
 
@@ -26,8 +24,6 @@ func setup(owner_game):
 	visuals.name = "InteractionFeedback"
 	game.add_child(visuals)
 	if not str(game.capture_path).is_empty(): enabled = false
-	for resource in game.scene.get("resources", []):
-		resource_visibility[resource.get_instance_id()] = resource.visible
 
 func tick(_delta):
 	if game == null or not is_instance_valid(visuals): return
@@ -39,9 +35,6 @@ func tick(_delta):
 	if game.elapsed >= next_aim:
 		next_aim = game.elapsed + 0.05
 		_update_aim()
-	if game.elapsed >= next_resources:
-		next_resources = game.elapsed + 0.08
-		_update_gathering()
 
 func _label(parent: Node3D, size = 24) -> Label3D:
 	var label = Label3D.new()
@@ -305,43 +298,10 @@ func _update_enemies():
 			entry.label.modulate=MINT
 			entry.label.text="CORE EXPOSED · DOUBLE DAMAGE"
 
-func _update_gathering():
-	var resources:Array=game.scene.get("resources",[]).duplicate()
-	for pickup in game.get_tree().get_nodes_in_group("pickup"):
-		if pickup.get_meta("kind","")=="resource" and not resources.has(pickup): resources.append(pickup)
-	for resource in resources:
-		if not is_instance_valid(resource): continue
-		var key=resource.get_instance_id()
-		var was_visible=bool(resource_visibility.get(key,resource.visible))
-		if was_visible and not resource.visible and resource.get_meta("collecting",false):
-			gathered(resource.global_position,str(resource.get_meta("resource","material")),int(resource.get_meta("amount",3)))
-		resource_visibility[key]=resource.visible
-
-func gathered(position:Vector3,resource:String,amount:int):
-	if not enabled or position.distance_to(game.camera.global_position)>12: return
+func gathered(point: Vector3,resource: String,amount: int,hand=null):
+	# Only the successful ledger transition may emit a collection. A hidden
+	# zone, rejected request or duplicate event cannot simulate a reward.
+	if not enabled or amount<=0 or point.distance_squared_to(game.camera.global_position)>144.0: return
 	gathered_count+=1
-	var root=Node3D.new()
-	visuals.add_child(root)
-	root.global_position=position+Vector3.UP*0.85
-	var label=_label(root,34)
-	label.text="+%d %s"%[amount,resource.replace("_"," ")]
-	label.modulate=MINT
-	var tween=create_tween().set_parallel(true)
-	tween.tween_property(root,"position:y",root.position.y+0.6,1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(label,"modulate:a",0.0,0.35).set_delay(0.7)
-	tween.chain().tween_callback(root.queue_free)
-	for i in range(5):
-		var mote=MeshInstance3D.new()
-		var mesh=BoxMesh.new()
-		mesh.size=Vector3.ONE*0.035
-		mote.mesh=mesh
-		var mat=StandardMaterial3D.new()
-		mat.albedo_color=MINT
-		mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		mote.material_override=mat
-		root.add_child(mote)
-		var angle=float(i)*TAU/5
-		mote.position=Vector3(cos(angle)*0.08,-0.2,sin(angle)*0.08)
-		var sparkle=create_tween().set_parallel(true)
-		sparkle.tween_property(mote,"position",Vector3(cos(angle)*0.35,0.25,sin(angle)*0.35),0.65)
-		sparkle.tween_property(mote,"scale",Vector3.ZERO,0.65)
+	if game.get("rewards")!=null:
+		game.rewards.collect(point,resource,hand if is_instance_valid(hand) else null)

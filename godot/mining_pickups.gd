@@ -4,6 +4,7 @@ extends Node3D
 
 signal pending_changed(records: Array)
 signal collected(reward: Dictionary)
+signal received(point: Vector3, kind: String, units: int, hand: Node3D)
 
 const MAX_ACTIVE := 16
 const MAX_PENDING := 6144
@@ -69,6 +70,7 @@ func collect(target: Node, hand: Node3D = null) -> bool:
 	pending.erase(id)
 	active.erase(id)
 	ages.erase(id)
+	received.emit(target.global_position, reward.kind, reward.units, hand)
 	target.remove_from_group("pickup")
 	target.queue_free()
 	collected.emit(reward)

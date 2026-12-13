@@ -412,8 +412,7 @@ func _spawn_pickup(at: Vector3, resource: String, amount: int, source_key: Strin
 		drop.set_meta("ent_seed_species", species)
 	drop.set_meta("loot", true)
 	drop.add_to_group("pickup")
-	game._sphere(drop, Vector3.ZERO, 0.15, Color("a6ea8a") if resource == "magical_seed" else Color("e6b967"))
-	game._collider(drop, Vector3.ONE * 0.35, Vector3.ZERO)
+	preload("res://presence/rewards.gd").decorate(game,drop,resource)
 
 func claim_seed(drop: Node3D) -> String:
 	if not is_instance_valid(drop) or str(drop.get_meta("resource", "")) != "magical_seed": return "Touch a fallen Ent's magical seed."
