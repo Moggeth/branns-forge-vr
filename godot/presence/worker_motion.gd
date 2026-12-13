@@ -10,8 +10,7 @@ var worker: Node3D
 var skeleton: Skeleton3D
 var animator: AnimationPlayer
 var chains := {}
-var socket := -1
-var socket_node: Node3D
+var load_pose := preload("res://presence/carry_pose.gd").new()
 var resting: Vector3
 var lowering := 0.0
 var phase := 0.0
@@ -32,8 +31,6 @@ static func bind(root: Node3D, art: Node3D, index: int):
 			push_error("Reimport worker.glb to load the independent boot joints.")
 			return
 		pose.chains[side] = [pose.skeleton.find_bone("thigh."+side),pose.skeleton.find_bone("shin."+side),ankle]
-	pose.socket = pose.skeleton.find_bone("socket_carry_shoulder")
-	pose.socket_node = art.find_child("socket_carry_shoulder",true,false)
 	pose.stride = Stride.new(root)
 	pose.acting.fit(art,pose.skeleton,index)
 	pose.animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
@@ -74,12 +71,7 @@ func tick(game,delta: float,planet):
 	var camera = game.get("camera")
 	var gaze := model.to_local(camera.global_position) if is_instance_valid(camera) else Vector3(0,1.5,30)
 	acting.act(delta,mode,stride.speed,phase,gaze)
-	if carrying:
-		var anchor: Transform3D = skeleton.global_transform
-		if socket>=0: anchor = anchor*skeleton.get_bone_global_pose(socket)
-		elif is_instance_valid(socket_node): anchor = socket_node.global_transform
-		else: anchor = anchor*skeleton.get_bone_global_pose(skeleton.find_bone("spine"))*Transform3D(Basis.IDENTITY,Vector3(0,0.32,-0.05))
-		log_node.global_transform = anchor*acting.carry_log_transform()
+	if carrying: load_pose.apply(skeleton,log_node)
 	if game.get("trail") != null and worker.is_visible_in_tree():
 		game.trail.steps(stride,0.5)
 		if mode=="chop" and not changed and old<0.42 and phase>=0.42:

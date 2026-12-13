@@ -200,6 +200,7 @@ func _material(i: int) -> StandardMaterial3D:
 	if _mats.is_empty(): # two shared materials for the life of the kit: leather, aged brass
 		for k in 2:
 			var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true
+			m.vertex_color_is_srgb = true
 			m.roughness = 0.82 if k == 0 else 0.36; m.metallic = 0.0 if k == 0 else 0.7
 			_mats.append(m)
 	return _mats[i]

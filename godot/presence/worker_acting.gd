@@ -133,7 +133,7 @@ func act(dt: float, mode: String, speed: float, phase: float, gaze: Vector3) -> 
 		head.x -= _w_walk * (0.04 + _lean) * 0.6
 		head.z += _w_walk * _tilt
 
-	# Carry: right hand steadies the shoulder log, body counterbalances, strain heaves.
+	# Carry pose solves the arms separately. Keep counterbalance and strain here.
 	if _w_carry > 0.001:
 		var c: float = _w_carry
 		var heave: float = absf(sin(phase * TAU * 2.0))
@@ -141,10 +141,6 @@ func act(dt: float, mode: String, speed: float, phase: float, gaze: Vector3) -> 
 		spine.z += c * 0.09
 		head.z += c * 0.12
 		head.x += c * 0.06
-		ua_r += c * Vector3(-0.35, 0.0, -2.35)
-		fa_r += c * Vector3(-1.9, 0.0, 0.0)
-		hand_r += c * Vector3(0.0, 0.0, 0.35)
-		ua_l += c * Vector3(0.0, 0.0, 0.16 + 0.04 * sin(phase * TAU))
 		# Lift: dip and heave as the log comes up.
 		var l: float = _lift
 		var hump: float = sin(clampf(1.0 - l, 0.0, 1.0) * PI)
@@ -229,12 +225,6 @@ func act(dt: float, mode: String, speed: float, phase: float, gaze: Vector3) -> 
 	_apply(5, fa_r, 1.0)
 	_apply(6, hand_r, 1.0)
 	_update_dangles(dt)
-
-## Recommended CarryLog transform, local to socket_carry_shoulder (spine child, y 0.32, z -0.05).
-func carry_log_transform() -> Transform3D:
-	var b := Basis(Vector3.RIGHT, PI * 0.5)       # log_y long axis -> model forward/back
-	b = Basis(Vector3.UP, -0.14) * Basis(Vector3.RIGHT, -0.2) * b  # front end down, toe out
-	return Transform3D(b, Vector3(-0.16, 0.08, -0.06))
 
 func identity_name() -> String:
 	return ["Pip", "Bramble", "Hollis", "Marigold", "Tamsin", "Oswin"][_index % 6]

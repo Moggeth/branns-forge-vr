@@ -14,6 +14,7 @@ class Stage extends Node3D:
 	var desktop_locomotion=preload("res://desktop_locomotion.gd").new()
 	var orchard_planet_motion
 	var trail
+	var adventure := {"zone":"pinewood_ruins"}
 	func local_up_at(_point): return rig.global_basis.y
 	func hand_socket(node): return node
 
@@ -44,6 +45,9 @@ func run():
 	setup()
 	await physics_frame
 	await physics_frame
+	for side in ["L","R"]:
+		var cuff: Node3D=actor.body.find_child("Cuff_"+side,true,false)
+		if cuff==null or cuff.get_parent()!=actor.legs[side].lower: failures.append("boot cuff linkage")
 	var drift:=0.0
 	var misses:=0
 	var count:=0
