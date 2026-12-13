@@ -3,6 +3,7 @@ extends SceneTree
 ## motion, not the planner's requested position.
 
 const Zones = preload("res://world_zones.gd")
+const Feet = preload("res://enemy_motion/creature_feet.gd")
 const Guardian = preload("res://guardian_authored_animation.gd")
 var game := preload("res://golem_checks.gd").Fixture.new()
 var crew := preload("res://guardian_authored_animation_checks.gd").Fixture.new()
@@ -61,8 +62,8 @@ func sole(r: Dictionary, i: int) -> Transform3D:
 	var sd := "_l" if i==0 else "_r"
 	match r.get("type", "skeleton"):
 		"boss": return r.joints["foot"+sd].global_transform.translated_local(Vector3.DOWN*0.12)
-		"golem": return r.joints["leg"+sd].global_transform.translated_local(Vector3(0,-0.95,0.20))
-		"rat": return r.joints[["paw_fl","paw_fr","paw_rl","paw_rr"][i]].global_transform
+		"golem": return r.joints["leg"+sd].global_transform.translated_local(Vector3(0,Feet.SLAB_BOTTOM,0.20))
+		"rat": return r.joints[["paw_fl","paw_fr","paw_rl","paw_rr"][i]].global_transform.translated_local(Vector3.UP * Feet.PAW_BOTTOM)
 	var key := "Left" if i==0 else "Right"
 	var bone: Transform3D = r.skeleton.global_transform * r.skeleton.get_bone_global_pose(r.bones[key+"Foot"])
 	return bone.translated_local(Vector3.DOWN * r.foot_rest[key])
@@ -214,14 +215,13 @@ func globe():
 	planet.fields.setup(planet.seed,planet.radius)
 	planet.built = true
 	var r := spawn("golem")
-	var contacts = preload("res://enemy_motion/creature_feet.gd")
 	var origin := Vector3.ZERO
 	var drift := 0.0
 	for i in 24:
 		var axis := Vector3(1.0,0,0.00015*i).normalized()
 		var normal: Vector3 = planet.normal_at(axis)
 		r.actor.global_transform = Transform3D(Basis.looking_at(Vector3.FORWARD,normal),planet.surface_point(axis))
-		contacts.apply(r,1.0/60,i>0,i*0.012,1.1,planet)
+		Feet.apply(r,1.0/60,i>0,i*0.012,1.1,planet)
 		var pad := sole(r,0)
 		if i==0: origin = pad.origin
 		drift = maxf(drift,pad.origin.distance_to(origin))
@@ -229,12 +229,57 @@ func globe():
 	var edit: Dictionary = planet.fields.apply_operation({"type":"raised_earth","center":planet.direction_at(origin),"strength":0.08})
 	# Advance within the same stance. Stopping here would request a balance
 	# step back under the hip before the newly raised floor is sampled.
-	contacts.apply(r,1.0/60,true,0.288,1.1,planet)
+	Feet.apply(r,1.0/60,true,0.288,1.1,planet)
 	var rise := sole(r,0).origin.distance_to(origin)
 	print("GLOBE slip_mm=",drift*1000," edit_mm=",rise*1000)
 	check(drift < 0.001 and edit.ok and rise > 0.05,"planet anchor failed to follow edit")
 	release(r)
 	planet.free()
+
+func sole_mesh(kind: String,r: Dictionary,baker) -> PackedVector3Array:
+	if r.has("skeleton"):
+		var baked: ArrayMesh = baker._bake(r.part_meshes.leg_l,r.skeleton,Transform3D.IDENTITY)
+		return baked.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var foot: MeshInstance3D
+	if kind == "rat":
+		foot = r.joints.paw_fl.get_node("mesh")
+	else:
+		foot = r.actor.find_child("LegLMesh" if kind == "golem" else "foot_l_mesh",true,false)
+	return foot.global_transform * (foot.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+
+func skin_check(kind: String):
+	var r := spawn(kind)
+	var baker := preload("res://skeleton_pose_handoff.gd").new()
+	var stance := {}
+	var count := 0
+	var drift := 0.0
+	var gap := 0.0
+	var normal := floor_body.basis.y
+	var left: String = keys(kind)[0]
+	var stride: float = {"boss":1.8,"golem":1.1,"rat":0.28}.get(kind,0.6)
+	for frame in 121:
+		if frame > 0: r.actor.position += floor_body.basis * Vector3(0.6,0,0.8)*stride/60.0
+		tick(1.0/90)
+		if not r.contacts.state[left].has("anchor"):
+			stance.clear()
+			continue
+		if frame % 3 != 0: continue
+		var vertices := sole_mesh(kind,r,baker)
+		var low := INF
+		for i in vertices.size():
+			var level := vertices[i].dot(normal)
+			low = minf(low,level)
+			if stance.has(i):
+				drift = maxf(drift,vertices[i].distance_to(stance[i]))
+		gap = maxf(gap,absf(low))
+		if stance.is_empty():
+			count += 1
+			for i in vertices.size():
+				if vertices[i].dot(normal) < low+0.008: stance[i] = vertices[i]
+	print("SKIN ",kind," locks=",count," drift_mm=",drift*1000," vertical_mm=",gap*1000)
+	check(count>=2 and drift<0.001 and gap<0.001,kind+" mesh sole moved")
+	baker.free()
+	release(r)
 
 func run():
 	setup()
@@ -248,6 +293,7 @@ func run():
 		floor_body.position = -floor_body.basis.y*0.1
 		await physics_frame
 		for kind in CAST:
+			skin_check(kind)
 			for hz in [30,90,120]:
 				traverse(kind,hz,tilt)
 	print("FOOT_CONTACT_RESULT ",failures)

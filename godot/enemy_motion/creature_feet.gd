@@ -6,6 +6,10 @@ const Rat = preload("res://enemy_motion/dormouse.gd")
 const Warden = preload("res://enemy_motion/warden.gd")
 const Quarry = preload("res://enemy_motion/quarry_motion.gd")
 
+# Lowest vertex relative to the rounded authored pivot, in mesh metres.
+const PAW_BOTTOM := -0.000667
+const SLAB_BOTTOM := Quarry.SOLE_Y - 0.002059
+
 static func apply(rig: Dictionary, dt: float, moving: bool, gait: float, stride: float, planet):
 	if rig.type not in ["rat","boss","golem"]: return
 	if not rig.has("contacts"):
@@ -21,6 +25,13 @@ static func apply(rig: Dictionary, dt: float, moving: bool, gait: float, stride:
 	else:
 		_quarry(feet,rig.joints,gait)
 
+static func _place(joint: Node3D, world: Transform3D):
+	# Orchard Planet is 6 km from the world origin. Subtract before rotating
+	# into parent space to avoid cancelling two large, rounded translations.
+	var parent: Transform3D = joint.get_parent_node_3d().global_transform
+	var inverse := parent.basis.inverse()
+	joint.transform = Transform3D(inverse * world.basis,inverse * (world.origin - parent.origin))
+
 static func _paws(feet: Contacts, j: Dictionary, gait: float):
 	# Front and opposite rear move as a pair, with the hind paw trailing.
 	feet.turns("paw_fl","paw_fr")
@@ -33,7 +44,7 @@ static func _paws(feet: Contacts, j: Dictionary, gait: float):
 		var foot := feet.step(Rat.PAWS[i],Rat.FEET[i],phase,0.58,0.051*scale)
 		if foot.is_empty(): continue
 		var paw: Node3D = j[Rat.PAWS[i]]
-		paw.global_transform = foot.pose.scaled_local(Vector3.ONE * scale)
+		_place(paw,foot.pose.scaled_local(Vector3.ONE * scale).translated_local(Vector3.DOWN * PAW_BOTTOM))
 		var ankle := paw.transform * (Vector3.UP * Rat.ANKLE)
 		var leg: Node3D = j[Rat.LEGS[i]]
 		leg.basis = Rat._aim(ankle - leg.position)
@@ -42,13 +53,13 @@ static func _quarry(feet: Contacts, j: Dictionary, gait: float):
 	# The imported lower leg is a single rigid piece. Rotate about the bottom
 	# of its long sole, not the hip, so neither end sweeps during stance.
 	var scale := feet.actor.global_basis.x.length()
-	var pad := Vector3(0,Quarry.SOLE_Y,(Quarry.HEEL_Z + Quarry.TOE_Z) * 0.5)
+	var pad := Vector3(0,SLAB_BOTTOM,(Quarry.HEEL_Z + Quarry.TOE_Z) * 0.5)
 	for sd in ["_l","_r"]:
 		var rest := Quarry.LEG_L_REST if sd == "_l" else Quarry.LEG_R_REST
 		var phase := fposmod(gait + (0.0 if sd == "_l" else 0.5),1.0)
 		var foot := feet.step(sd,rest + pad,phase,0.62,0.148*scale)
 		if foot.is_empty(): continue
-		j["leg"+sd].global_transform = foot.pose.scaled_local(Vector3.ONE*scale).translated_local(-pad)
+		_place(j["leg"+sd],foot.pose.scaled_local(Vector3.ONE*scale).translated_local(-pad))
 
 static func _warden(feet: Contacts, j: Dictionary, gait: float):
 	var scale := feet.actor.global_basis.x.length()
