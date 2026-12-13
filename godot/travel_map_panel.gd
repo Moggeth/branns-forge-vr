@@ -7,17 +7,26 @@ signal travel_requested(zone_id: String)
 signal closed
 signal reset_requested
 
-const C_DIM := Color(0.04, 0.035, 0.03, 0.72)
-const C_PANEL := Color("1d1a17")
-const C_TIMBER := Color("2b231c")
-const C_TIMBER_HI := Color("3a2f25")
-const C_BRASS := Color("b08d57")
-const C_BRASS_DIM := Color("6e5a3a")
-const C_CREAM := Color("efe6d2")
-const C_MUTED := Color("b3a78f")
-const C_TEAL := Color("3fa39a")
-const C_TEAL_BG := Color("1f3a37")
-const C_WARN := Color("d08a5c")
+const F=preload("res://interface/forge.gd")
+const Chart=preload("res://interface/atlas.gd")
+const C_PANEL=F.INK
+const C_TIMBER=F.SLATE
+const C_TIMBER_HI=F.RAISED
+const C_BRASS=F.BRASS
+const C_BRASS_DIM=F.BRONZE
+const C_CREAM=F.IVORY
+const C_MUTED=F.FADED
+const C_TEAL=F.MINT
+const C_TEAL_BG=F.SEAL
+const C_WARN=F.RED
+var _chart:Chart
+var _search:LineEdit
+var _portrait:TextureRect
+var _index:VBoxContainer
+var _swap:Button
+var _sup_tabs:HBoxContainer
+var _section_key:="Materials"
+var _pictured:=""
 
 var _model: Dictionary = {}
 var _page := "map"
@@ -65,8 +74,7 @@ func set_model(model: Dictionary) -> void:
 	if sel != "":
 		_selected = sel
 	_sync_destinations()
-	_sync_supplies()
-	_layout.call_deferred()
+	if _page=="supplies": _sync_supplies()
 	var n := str(model.get("notice", ""))
 	_notice.text = n
 	_notice.visible = _page == "map" and n != ""
@@ -76,9 +84,14 @@ func set_page(page_id: String) -> void:
 	_page = "supplies" if page_id == "supplies" else "map"
 	if not is_node_ready():
 		return
+	if _index.visible: toggle_index()
 	_map_page.visible = _page == "map"
 	_notice.visible = _map_page.visible and _notice.text != ""
 	_sup_scroll.visible = _page == "supplies"
+	_sup_tabs.visible=_sup_scroll.visible
+	_swap.visible=_map_page.visible
+	if not _map_page.visible: _search.release_focus()
+	if _sup_scroll.visible: _sync_supplies()
 	_tab_map.set_pressed_no_signal(_page == "map")
 	_tab_sup.set_pressed_no_signal(_page == "supplies")
 
@@ -99,112 +112,161 @@ func request_travel() -> void:
 # ---------------------------------------------------------------- build (once)
 
 func _build() -> void:
+	theme = F.theme()
 	var dim := ColorRect.new()
-	dim.color = C_DIM
+	dim.color = Color("030b12bb")
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
-
 	_panel = PanelContainer.new()
-	_panel.add_theme_stylebox_override("panel", _box(C_PANEL, C_BRASS, 2, 10, 18))
+	_panel.add_theme_stylebox_override("panel", F.cover(15))
 	add_child(_panel)
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 10)
+	root.add_theme_constant_override("separation", 9)
 	_panel.add_child(root)
 
-	# Header: title, tabs, close
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 10)
+	head.add_theme_constant_override("separation", 9)
 	root.add_child(head)
-	var title := _label("Travel Folio", 26, C_BRASS)
+	var title := _label("Brann’s Atlas", 26, C_CREAM)
+	F.heading(title)
+	title.size_flags_horizontal=SIZE_EXPAND_FILL
 	head.add_child(title)
-	var gap := Control.new()
-	gap.custom_minimum_size.x = 16
-	head.add_child(gap)
 	var group := ButtonGroup.new()
-	_tab_map = _button("Map  [M]", 128)
-	_tab_sup = _button("Supplies", 128)
+	_tab_map = _button("Map   M", 103)
+	_tab_sup = _button("Supplies   I", 122)
 	for t in [_tab_map, _tab_sup]:
 		t.toggle_mode = true
 		t.button_group = group
-		t.add_theme_stylebox_override("pressed", _box(C_TEAL_BG, C_TEAL, 2, 6, 8))
 		head.add_child(t)
 	_tab_map.pressed.connect(func(): set_page("map"))
 	_tab_sup.pressed.connect(func(): set_page("supplies"))
-	var fill := Control.new()
-	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(fill)
-	var close := _button("Close  [Esc]", 128)
+	var close := _button("Close   Esc", 114)
 	close.pressed.connect(func(): closed.emit())
 	head.add_child(close)
-
 	root.add_child(_rule())
-	_notice = _label("", 15, C_WARN, true)
-	_notice.visible = false
-	root.add_child(_notice)
 
-	# Map page: destination list | selected detail
 	_map_page = HBoxContainer.new()
-	_map_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_map_page.size_flags_vertical = SIZE_EXPAND_FILL
 	_map_page.add_theme_constant_override("separation", 14)
 	root.add_child(_map_page)
-	var list_scroll := _scroll()
-	list_scroll.size_flags_stretch_ratio = 1.1
-	_map_page.add_child(list_scroll)
+	_chart = Chart.new()
+	_chart.size_flags_horizontal = SIZE_EXPAND_FILL
+	_chart.size_flags_stretch_ratio = 1.93
+	_chart.picked.connect(_select)
+	_map_page.add_child(_chart)
+	_index = VBoxContainer.new()
+	_index.size_flags_horizontal = SIZE_EXPAND_FILL
+	_index.size_flags_stretch_ratio = 1.93
+	_index.hide()
+	_map_page.add_child(_index)
+	_search = LineEdit.new()
+	_search.placeholder_text = "Find a destination"
+	_search.clear_button_enabled = true
+	_search.text_changed.connect(_filter)
+	_search.text_submitted.connect(_match_first)
+	_reg(_search,17,Vector2(0,42))
+	_index.add_child(_search)
+	var list_scroll:=_scroll()
+	_index.add_child(list_scroll)
 	_dest_list = VBoxContainer.new()
-	_dest_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_dest_list.add_theme_constant_override("separation", 6)
+	_dest_list.size_flags_horizontal = SIZE_EXPAND_FILL
+	_dest_list.add_theme_constant_override("separation", 5)
 	list_scroll.add_child(_dest_list)
-	_dest_empty = _label("No destinations are charted yet.", 16, C_MUTED, true)
+	_dest_empty = _label("No matching places",16,C_MUTED,true)
 	_dest_list.add_child(_dest_empty)
 
-	var detail := PanelContainer.new()
-	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	detail.add_theme_stylebox_override("panel", _box(C_TIMBER, C_BRASS_DIM, 1, 8, 14))
+	var detail:=VBoxContainer.new()
+	detail.size_flags_horizontal=SIZE_EXPAND_FILL
+	detail.add_theme_constant_override("separation",9)
 	_map_page.add_child(detail)
-	var dv := VBoxContainer.new()
-	dv.add_theme_constant_override("separation", 8)
-	detail.add_child(dv)
-	var dscroll := _scroll()
-	dscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	dv.add_child(dscroll)
-	var dinner := VBoxContainer.new()
-	dinner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dinner.add_theme_constant_override("separation", 8)
-	dscroll.add_child(dinner)
-	_d_name = _label("", 24, C_CREAM, true)
-	_d_desc = _label("", 16, C_CREAM, true)
-	_d_res = _label("", 15, C_MUTED, true)
-	_d_reason = _label("", 15, C_WARN, true)
-	for l in [_d_name, _d_desc, _d_res, _d_reason]:
-		dinner.add_child(l)
-	_d_current = _label("", 14, C_MUTED, true)
-	dv.add_child(_d_current)
-	_travel_btn = _button("Travel  [G]", 0, 52, 20)
-	_travel_btn.add_theme_stylebox_override("normal", _box(C_TEAL_BG, C_TEAL, 2, 6, 8))
-	_travel_btn.add_theme_stylebox_override("hover", _box(C_TEAL.darkened(0.45), C_TEAL.lightened(0.2), 2, 6, 8))
+	_portrait=TextureRect.new()
+	_portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	_portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_reg(_portrait,0,Vector2(0,124))
+	detail.add_child(_portrait)
+	var scroll:=_scroll()
+	detail.add_child(scroll)
+	var notes:=VBoxContainer.new()
+	notes.size_flags_horizontal=SIZE_EXPAND_FILL
+	notes.add_theme_constant_override("separation", 9)
+	scroll.add_child(notes)
+	_d_name = _label("",23,F.LIGHT,true)
+	F.heading(_d_name)
+	_d_desc = _label("",17,C_CREAM,true)
+	_d_res = _label("",15,C_MUTED,true)
+	_d_reason = _label("",15,C_WARN,true)
+	_d_current = _label("",14,F.MINT,true)
+	for l in [_d_name,_d_current,_d_desc,_rule(),_d_res,_d_reason]: notes.add_child(l)
+	_travel_btn = _button("Travel   G",0,46,18)
+	F.gild(_travel_btn)
 	_travel_btn.pressed.connect(request_travel)
-	dv.add_child(_travel_btn)
-	dv.add_child(_label("F  Next destination", 14, C_MUTED, true))
+	detail.add_child(_travel_btn)
 
-	# Supplies page
+	_sup_tabs=HBoxContainer.new()
+	root.add_child(_sup_tabs)
+	for key in ["Materials","Equipment","Recipes & skills"]:
+		var tab:=_button(key,0,36,15)
+		tab.size_flags_horizontal=SIZE_EXPAND_FILL
+		tab.toggle_mode=true
+		tab.pressed.connect(_category.bind(key))
+		_sup_tabs.add_child(tab)
 	_sup_scroll = _scroll()
-	_sup_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(_sup_scroll)
 	_sup_box = VBoxContainer.new()
-	_sup_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sup_box.size_flags_horizontal = SIZE_EXPAND_FILL
 	_sup_box.add_theme_constant_override("separation", 10)
 	_sup_scroll.add_child(_sup_box)
-
 	root.add_child(_rule())
 	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation",12)
 	root.add_child(foot)
-	foot.alignment = BoxContainer.ALIGNMENT_END
-	var reset := _button("Reset World…", 160, 40, 16)
-	reset.tooltip_text = "Restore the Orchard. Keeps character progress and saves a backup. Confirmation required."
+	_swap=_button("Find a place",125,36,15)
+	_swap.pressed.connect(toggle_index)
+	foot.add_child(_swap)
+	_notice = _label("",14,C_MUTED,true)
+	foot.add_child(_notice)
+	var filler:=Control.new()
+	filler.size_flags_horizontal=SIZE_EXPAND_FILL
+	foot.add_child(filler)
+	_notice.visibility_changed.connect(func(): filler.visible=not _notice.visible)
+	var reset:=_button("Reset world…",122,36,14)
+	reset.tooltip_text="Restore the Orchard and keep character progress. Confirmation required."
 	reset.pressed.connect(func(): reset_requested.emit())
 	foot.add_child(reset)
 	_update_detail()
 
+func toggle_index() -> void:
+	_index.visible=not _index.visible
+	_chart.visible=not _index.visible
+	_swap.text="View atlas" if _index.visible else "Find a place"
+	if _index.visible:
+		_search.clear()
+		_filter("")
+		_search.grab_focus()
+	else: _search.release_focus()
+
+func searching() -> bool:
+	return _search.has_focus() and _index.visible and _page=="map"
+
+func _filter(query:String) -> void:
+	var count:=0
+	for row in _dest_rows.values():
+		row.btn.visible=query.strip_edges().is_empty() or row.name.text.to_lower().contains(query.strip_edges().to_lower())
+		if row.btn.visible: count+=1
+	_dest_empty.visible=count==0
+
+func _match_first(_words:String) -> void:
+	for id in _dest_ids:
+		if _dest_rows[id].btn.visible:
+			_select(id)
+			return
+
+func _category(key:String) -> void:
+	_section_key=key
+	for tab in _sup_tabs.get_children(): tab.set_pressed_no_signal(tab.text==key)
+	for c in _sup_box.get_children():
+		if c.has_meta("chapter"): c.visible=c.get_meta("chapter")==key
+	_sup_scroll.scroll_vertical=0
 
 # ---------------------------------------------------------------- map sync
 
@@ -213,14 +275,15 @@ func _sync_destinations() -> void:
 	var ids: Array = []
 	for d in dests:
 		ids.append(str(d.get("id", "")))
-	if ids != _dest_ids:
+	var changed:=ids!=_dest_ids
+	if changed:
 		_dest_ids = ids
 		for id in _dest_rows:
 			_dest_rows[id].btn.queue_free()
 		_dest_rows.clear()
 		for id in ids:
 			_dest_rows[id] = _make_dest_row(id)
-	_dest_empty.visible = ids.is_empty()
+
 	if _selected != "" and not ids.has(_selected):
 		_selected = ""
 	for d in dests:
@@ -229,17 +292,28 @@ func _sync_destinations() -> void:
 		row.sub.text = _status_text(d)
 		row.sub.visible = row.sub.text != ""
 		row.sub.add_theme_color_override("font_color", C_MUTED if bool(d.get("available", false)) else C_WARN)
+	if changed:
+		_filter(_search.text)
+		_layout.call_deferred()
 	_restyle_rows()
 	_update_detail()
 
 
 func _make_dest_row(id: String) -> Dictionary:
-	var btn := _button("", 0, 60)
+	var btn := _button("", 0, 54)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.offset_left = 12
+	v.offset_left = 80
+	var thumb:=TextureRect.new()
+	thumb.texture=Chart.portrait(id)
+	thumb.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	thumb.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	thumb.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	thumb.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	thumb.offset_left=5; thumb.offset_top=5; thumb.offset_bottom=-5; thumb.offset_right=71
+	btn.add_child(thumb)
 	v.offset_right = -12
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 0)
@@ -258,6 +332,7 @@ func _make_dest_row(id: String) -> Dictionary:
 
 func _select(id: String) -> void:
 	_selected = id
+	if _index.visible: toggle_index()
 	_restyle_rows()
 	_update_detail()
 	destination_selected.emit(id)
@@ -267,6 +342,9 @@ func _restyle_rows() -> void:
 	var cur := str(_model.get("current", ""))
 	for id in _dest_rows:
 		var btn: Button = _dest_rows[id].btn
+		var marker:=2 if id==_selected else (1 if id==cur else 0)
+		if btn.get_meta("marker",-1)==marker: continue
+		btn.set_meta("marker",marker)
 		if id == _selected:
 			btn.add_theme_stylebox_override("normal", _box(C_TEAL_BG, C_TEAL, 2, 6, 8))
 			btn.add_theme_stylebox_override("hover", _box(C_TEAL_BG.lightened(0.08), C_TEAL, 2, 6, 8))
@@ -287,7 +365,12 @@ func _update_detail() -> void:
 			d = x
 		if str(x.get("id", "")) == cur:
 			cur_name = str(x.get("name", cur))
-	_d_current.text = "Travelling from " + cur_name
+	_chart.sync(_model.get("destinations",[]),cur,_selected)
+	if _pictured!=_selected:
+		_pictured=_selected
+		_portrait.texture=Chart.portrait(_selected)
+		_d_desc.get_parent().get_parent().scroll_vertical=0
+	_d_current.text = "From " + cur_name
 	_d_current.visible = cur_name != "" and _selected != cur
 	if d.is_empty():
 		_d_name.text = "Choose a destination"
@@ -298,7 +381,7 @@ func _update_detail() -> void:
 		_d_name.text = str(d.get("name", _selected))
 		_d_desc.text = str(d.get("description", ""))
 		var res := _join(d.get("resources", ""))
-		_d_res.text = ("Resources · " + res) if res != "" else ""
+		_d_res.text = res if res != "" else ""
 		_d_reason.text = str(d.get("reason", "")) if not bool(d.get("available", false)) else ""
 	_d_reason.visible = _d_reason.text != ""
 	_d_res.visible = _d_res.text != ""
@@ -306,13 +389,13 @@ func _update_detail() -> void:
 	var ok := _can_travel()
 	_travel_btn.disabled = not ok
 	if d.is_empty():
-		_travel_btn.text = "Travel  [G]"
+		_travel_btn.text = "Travel    G"
 	elif _selected == cur:
 		_travel_btn.text = "You are here"
 	elif not ok:
 		_travel_btn.text = "Travel unavailable"
 	else:
-		_travel_btn.text = "Travel  [G]"
+		_travel_btn.text = "Travel    G"
 
 
 func _can_travel() -> bool:
@@ -347,18 +430,22 @@ func _sync_supplies() -> void:
 			c.queue_free()
 		_scaled = _scaled.filter(func(e): return is_instance_valid(e.n) and not _sup_box.is_ancestor_of(e.n))
 		_build_supplies(wallets, items, costs)
+		_category(_section_key)
+		_layout.call_deferred()
 	_fill_supplies(wallets, items, costs)
 
 
 func _build_supplies(wallets: Array, items: Array, costs: Array) -> void:
-	_sup_box.add_child(_label("Balances are separate. Checking supplies is free.", 14, C_MUTED, true))
+	var first:=_sup_box.get_child_count()
 	_section("HOLDING & EQUIPMENT")
 	_sup_box.add_child(_tag(_label("", 16, C_CREAM, true), "equip"))
 	if items.is_empty():
 		_sup_box.add_child(_label("No items available.", 15, C_MUTED, true))
 	for i in items.size():
 		_sup_box.add_child(_entry("item%d" % i))
-	_section("WALLETS")
+	for i in range(first,_sup_box.get_child_count()): _sup_box.get_child(i).set_meta("chapter","Equipment")
+	first=_sup_box.get_child_count()
+	_section("MATERIALS & STORES")
 	if wallets.is_empty():
 		_sup_box.add_child(_label("No wallets recorded.", 15, C_MUTED, true))
 	for w in wallets.size():
@@ -376,7 +463,8 @@ func _build_supplies(wallets: Array, items: Array, costs: Array) -> void:
 			var h := HBoxContainer.new()
 			h.add_theme_constant_override("separation", 12)
 			var nm := _tag(_label("", 16, C_CREAM, true), "rn%d_%d" % [w, r])
-			_reg(nm, 16, Vector2(170, 0))
+			nm.size_flags_horizontal=SIZE_FILL
+			_reg(nm, 16, Vector2(182, 0))
 			var am := _tag(_label("", 16, C_TEAL), "ra%d_%d" % [w, r])
 			am.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			_reg(am, 16, Vector2(90, 0))
@@ -386,11 +474,14 @@ func _build_supplies(wallets: Array, items: Array, costs: Array) -> void:
 				h.add_child(x)
 			v.add_child(h)
 		_sup_box.add_child(card)
+	for i in range(first,_sup_box.get_child_count()): _sup_box.get_child(i).set_meta("chapter","Materials")
+	first=_sup_box.get_child_count()
 	_section("RECIPES & ACTIONS")
 	if costs.is_empty():
 		_sup_box.add_child(_label("No recipes or actions listed.", 15, C_MUTED, true))
 	for i in costs.size():
 		_sup_box.add_child(_entry("cost%d" % i))
+	for i in range(first,_sup_box.get_child_count()): _sup_box.get_child(i).set_meta("chapter","Recipes & skills")
 
 
 func _fill_supplies(wallets: Array, items: Array, costs: Array) -> void:
@@ -423,7 +514,7 @@ func _fill_tags(node: Node, t: Dictionary) -> void:
 			continue
 		if c is Label and c.has_meta("k") and t.has(c.get_meta("k")):
 			c.text = t[c.get_meta("k")]
-			c.visible = c.text != ""
+			c.visible = c.text != "" and c.get_meta("chapter",_section_key)==_section_key
 		_fill_tags(c, t)
 
 
@@ -453,11 +544,12 @@ func _section(text: String) -> void:
 func _layout() -> void:
 	if _panel == null:
 		return
-	_s = clampf(minf(size.x / 960.0, size.y / 620.0), 1.0, 2.6)
-	var w := minf(size.x - 32.0, 1120.0 * _s)
+	_s = clampf(minf(size.x / 1060.0, size.y / 690.0), 0.78, 3.2)
+	var w := minf(size.x - 32.0, 1130.0 * _s)
 	var h := minf(size.y - 32.0, 760.0 * _s)
 	_panel.position = ((size - Vector2(w, h)) * 0.5).round()
 	_panel.size = Vector2(w, h)
+	_portrait.visible = h>510*_s and size.y>=530
 	_scaled = _scaled.filter(func(e): return is_instance_valid(e.n))
 	for e in _scaled:
 		if e.font > 0:
@@ -470,7 +562,7 @@ func _layout() -> void:
 
 func _fit_panel() -> void:
 	if _panel == null: return
-	var extent := Vector2(minf(size.x-32.0,1120.0*_s),minf(size.y-32.0,760.0*_s))
+	var extent := Vector2(minf(size.x-32.0,1130.0*_s),minf(size.y-32.0,760.0*_s))
 	_panel.size=extent
 	_panel.position=((size-extent)*0.5).round()
 
@@ -497,6 +589,7 @@ func _apply(e: Dictionary) -> void:
 func _label(text: String, font: int, color: Color, wrap := false) -> Label:
 	var l := Label.new()
 	l.text = text
+	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	l.add_theme_color_override("font_color", color)
 	if wrap:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -509,17 +602,7 @@ func _button(text: String, min_w: int, min_h := 40, font := 16) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_ALL
-	b.add_theme_color_override("font_color", C_CREAM)
-	b.add_theme_color_override("font_hover_color", C_CREAM)
-	b.add_theme_color_override("font_pressed_color", C_CREAM)
-	b.add_theme_color_override("font_disabled_color", C_MUTED.darkened(0.3))
-	b.add_theme_stylebox_override("normal", _box(C_TIMBER, C_BRASS_DIM, 1, 6, 8))
-	b.add_theme_stylebox_override("hover", _box(C_TIMBER_HI, C_BRASS, 1, 6, 8))
-	b.add_theme_stylebox_override("pressed", _box(C_TEAL_BG, C_TEAL, 2, 6, 8))
-	b.add_theme_stylebox_override("disabled", _box(C_PANEL, C_TIMBER_HI, 1, 6, 8))
-	var f := _box(Color(0, 0, 0, 0), C_TEAL.lightened(0.25), 2, 6, 8)
-	f.draw_center = false
-	b.add_theme_stylebox_override("focus", f)
+	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	_reg(b, font, Vector2(min_w, maxi(min_h, 36)))
 	return b
 

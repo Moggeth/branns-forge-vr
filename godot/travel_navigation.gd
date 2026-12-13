@@ -13,6 +13,9 @@ const REGIONS := {
 	"crystal_hollow": ["Experiment with Hollow's Song in the crystal chambers.", "Hero crystals are separate from the settlement's star gems."],
 	"sky_garden": ["Explore the elevated garden and practise traversal.", "Sky blooms for workshop progression."],
 	"ember_foundry": ["Explore the foundry and face its guardians.", "Ember cores for workshop progression."],
+	"starfall_ridge": ["Follow the high ridge to a fallen star.", "Look for the meteor among the blue peaks."],
+	"cloudbreak_keep": ["Explore a fortress high above the clouds.", "Follow the snow-covered paths into the keep."],
+	"gloamfen": ["Find a path through the mist and twisted trees.", "Search the marsh and its islands."],
 	"glowroot_grotto": ["Little Wing's glow wakes sleeping mushroom caps.", "Light and companionship; no travel cost."],
 	"starlace_archive": ["Reveal the three hidden seals with Little Wing.", "Exploration and light puzzles."],
 	"moonwater_causeway": ["Illuminate stepping stones to guide your companion.", "Fairy light reveals safe crossings."],
@@ -42,7 +45,7 @@ func destinations() -> Array:
 func model() -> Dictionary:
 	var result: Dictionary = Guide.build(game)
 	result.merge({"current": game.adventure.zone, "selected": selected, "destinations": destinations(),
-		"notice": "Both companions travel together for free."}, true)
+		"notice": "Choose a landmark   ·   F  Next   ·   G  Travel"}, true)
 	if game.adventure.travelling: result.notice = "Finding a clear landing on the current terrain…"
 	return result
 
@@ -140,12 +143,25 @@ func close_all(restore: bool = true) -> void:
 		game.desktop_look.capture()
 
 func input_event(event: InputEvent, target: Node, fairy_owner = null) -> bool:
+	if is_open_for(target):
+		var panel=views[target.get_instance_id()].panel
+		if panel.searching():
+			if event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE:
+				panel.toggle_index()
+			return true
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode in [KEY_M, KEY_I]:
-			if is_open_for(target): close_all()
+			if is_open_for(target):
+				var view=views[target.get_instance_id()].panel
+				var next_page:="supplies" if event.physical_keycode==KEY_I else "map"
+				if view._page==next_page: close_all()
+				else: view.set_page(next_page)
 			else: show_for(target, "supplies" if event.physical_keycode == KEY_I else "map", fairy_owner)
 			return true
 	if not is_open_for(target): return false
+	if views[target.get_instance_id()].panel._page=="supplies":
+		if (event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE) or (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_B): close_all()
+		return true
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_ESCAPE: close_all()
