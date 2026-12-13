@@ -20,7 +20,28 @@ static func bends(tracker:XRHandTracker,chain:Array)->Array:
 		result.append(clampf(a.angle_to(b),0,MAX_BEND))
 	return result
 
-static func tick(hand:Node3D,holding:bool,delta:float):
+const Motion = preload("res://presence/adventurer_motion.gd")
+# The shape describes the part inside the palm. A basket has a narrow handle
+# even though its whole bounding box is much larger than a hand.
+static func profile(item, held_id: String) -> Array:
+	if held_id=="pouch": return ["carry",0.023]
+	if held_id=="lever": return ["round",0.046]
+	if not is_instance_valid(item): return ["wrap",0.021]
+	if item.has_meta("grip_shape"):
+		return [str(item.get_meta("grip_shape")),float(item.get_meta("grip_radius",0.02))]
+	var kind := str(item.get_meta("kind",""))
+	var id := str(item.get_meta("resource",item.get_meta("id",kind)))
+	match id:
+		"rat_tail","sky_bloom","magical_seed": return ["pinch",0.012]
+		"iron","stone","star_iron","crystal","star_gem","lumber": return ["broad",0.047]
+		"apple","ember_core","skull","pumpkin": return ["round",0.056]
+		"spore","bottle","fire_vial": return ["round",0.034]
+		"lumber_log": return ["broad",0.078]
+		"skull_basket","basket","lantern": return ["carry",0.014]
+		"haunted_bone","hearth_torch": return ["wrap",0.026]
+	return ["wrap",float(item.get_meta("grip_radius",0.021))]
+
+static func tick(hand:Node3D,holding:bool,delta:float,item=null,held_id: String=""):
 	if not hand.has_meta("finger_joints"): return
 	holding=holding or hand.get_meta("anchored_grip",false)
 	var left=hand is XRController3D and str(hand.tracker).begins_with("left")
@@ -29,15 +50,14 @@ static func tick(hand:Node3D,holding:bool,delta:float):
 	var trigger=clampf(hand.get_float("trigger"),0,1) if hand is XRController3D else 0.0
 	var joints:Array=hand.get_meta("finger_joints",[])
 	var valid=0
+	var form := profile(item,held_id) if holding else ["free",0.0]
 	for finger in range(5):
 		var values=bends(tracker,CHAINS[finger])
 		if not values.is_empty(): valid+=1
 		var finger_nodes:Array=joints.slice(finger*3,finger*3+3) if finger<4 else hand.get_meta("thumb_joints",[])
 		for segment in range(finger_nodes.size()):
-			var fallback=(trigger if finger==0 else grip)*1.05
-			var angle=float(values[segment]) if segment<values.size() else fallback
-			# Held tools need a stable wrapped silhouette, but lifted fingers can still articulate.
-			if holding: angle=clampf(angle,0.35,1.15) if not values.is_empty() else 0.95
+			var angle: float = float(values[segment]) if segment<values.size() else Motion.curl(
+				finger,segment,1.0 if holding else grip,trigger,form[0],form[1])
 			if hand.get_meta("archery_arrow",false):
 				angle=clampf(angle,0.15,1.2) if not values.is_empty() else (0.9 if finger in [0,4] else (0.55 if finger==1 else 0.22))
 			if finger==0 and hand.get_meta("siege_trigger",-1.0)>=0:
@@ -73,3 +93,29 @@ static func seat_index(joints:Array,target:Vector3,delta:float,tip:Node3D=null):
 		var up=palm_basis.y if absf(direction.dot(palm_basis.y))<0.95 else palm_basis.x
 		var desired=Basis.looking_at(direction,up)
 		joints[i].global_basis=desired.scaled(joints[i].global_basis.get_scale())
+
+static func bind_glove(hand: Node3D,socket: Node3D,tag: String):
+	var visual=Node3D.new()
+	socket.add_child(visual)
+	hand.set_meta("hand_visual",visual)
+	var scene_path="res://assets/hands/pocket_thunder_hand_%s.glb"%tag
+	var scene=load(scene_path)
+	if not scene is PackedScene:
+		push_error("Pocket Thunder hand art missing: "+scene_path)
+		return
+	var art=scene.instantiate()
+	visual.add_child(art)
+	var joints=[]
+	for finger in ["Index","Middle","Ring","Pinky"]:
+		for segment in [1,2,3]:
+			var joint=art.find_child("%s_%s_%d"%[tag,finger,segment],true,false)
+			if joint==null: push_error("Pocket Thunder finger joint missing: %s_%s_%d"%[tag,finger,segment])
+			else: joints.append(joint)
+	var thumb_joints=[]
+	for segment in [1,2]:
+		var joint=art.find_child("%s_Thumb_%d"%[tag,segment],true,false)
+		if joint==null: push_error("Pocket Thunder thumb joint missing: %s_Thumb_%d"%[tag,segment])
+		else: thumb_joints.append(joint)
+	hand.set_meta("finger_joints",joints)
+	hand.set_meta("thumb_joints",thumb_joints)
+	hand.set_meta("index_tip",art.find_child(tag+"_Index_Tip",true,false))
