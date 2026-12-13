@@ -20,6 +20,7 @@ func setup(owner_game) -> void:
 	pickups.setup(game, _credit, _pickup_art, game.camera)
 	pickups.load_pending(data.mining_pending.filter(func(v): return str(v.id) not in data.mining_claimed))
 	pickups.pending_changed.connect(_pending_changed)
+	pickups.received.connect(_received)
 	deposits = Deposits.new()
 	add_child(deposits)
 	deposits.setup(game)
@@ -102,8 +103,6 @@ func _credit(reward: Dictionary) -> bool:
 		return false
 	var use := "Two focus Crystal Fault." if kind == "meteor_gem" else ("Two raise an Earthen Wall." if kind == "star_iron" else "Goes to your Hero pouch for Brann's workshop.")
 	game._notice("Collected %d %s. %s" % [units,kind.replace("meteor_gem","star-gem").replace("_"," "),use], 3)
-	if game.impact_feedback != null:
-		game.impact_feedback.contact(null,game.camera.global_position,Vector3.UP,0.6,"quarry_pick","glass" if kind in ["crystal","meteor_gem"] else "metal")
 	return true
 
 func _flush_hero_reward() -> void:
@@ -119,9 +118,9 @@ func _flush_hero_reward() -> void:
 	syncing = false
 
 func _pickup_art(kind: String) -> Node3D:
-	if not ResourceLoader.exists("res://mining_visual_art.gd"): return null
-	var art = load("res://mining_visual_art.gd")
-	var node := MeshInstance3D.new()
-	node.mesh = art.crystal_mesh(3) if kind in ["meteor_gem","crystal"] else art.shell_chip_mesh(2)
-	if kind in ["meteor_gem","crystal"]: node.position.y = -0.085
+	var node := preload("res://presence/resource_art.gd").make("star_gem" if kind=="meteor_gem" else kind)
+	node.position.y=-0.078
 	return node
+
+func _received(point: Vector3,kind: String,units: int,hand: Node3D):
+	if game.get("feedback")!=null: game.feedback.gathered(point,kind,units,hand)

@@ -5,6 +5,8 @@ var game
 var distance := 0.0
 var phase := "away"
 var leaving_since := -1.0
+var shown_sample := 0
+var attention_age := 0.0
 @export var departure_grace_seconds := 6.0
 @export var conversation_max_distance := 6.0
 
@@ -44,7 +46,8 @@ func tick(delta: float) -> void:
 		label_node.visible = nearby
 	var towards := Vector2(camera.x - brann.global_position.x, camera.z - brann.global_position.z)
 	var engaged: bool = game.visiting and towards.y > 0.05 and towards.length() < conversation_max_distance
-	brann.tick(delta, camera, engaged, status == "speaking", game.speech_level if game.visiting else 0.0, game.workshop_delivery.revealing, game.speech_mouth)
+	var focus := _sample_focus(camera,engaged and status!="speaking" and not game.workshop_delivery.revealing,delta)
+	brann.tick(delta, focus, engaged, status == "speaking", game.speech_level if game.visiting else 0.0, game.workshop_delivery.revealing, game.speech_mouth)
 	var color := Color("74837c")
 	var caption := ""
 	match status:
@@ -61,3 +64,22 @@ func tick(delta: float) -> void:
 		glow.emission_energy_multiplier = 0.5 + 0.25 * game.speech_level
 	var label: Label3D = brann.get_meta("presence_label")
 	if label.text != caption: label.text = caption
+
+func _sample_focus(eye: Vector3, listening: bool, delta: float) -> Vector3:
+	var sample: Node3D
+	var shop = game.get("workshop")
+	if listening and shop!=null:
+		for id in shop.held.values():
+			if shop.tokens.has(id):
+				sample=shop.tokens[id]
+				break
+		if sample==null and shop.pouch_open: sample=shop.pouch_preview
+	if not is_instance_valid(sample) or not sample.is_visible_in_tree() or sample.global_position.distance_to(eye)>1.2:
+		shown_sample=0
+		return eye
+	if sample.get_instance_id()!=shown_sample:
+		shown_sample=sample.get_instance_id()
+		attention_age=0.0
+	attention_age+=delta
+	var amount := preload("res://presence/pickup_motion.gd").glance(attention_age)
+	return eye.lerp(sample.global_position,amount)
