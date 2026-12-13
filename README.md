@@ -1,5 +1,7 @@
 **Windows taskbar game:** Brann’s Forge Launcher opens the local, single-player Adventure. Its workshop, character, speech helper, saves and assets belong to the native game. [Brann and voice setup](docs/BRANN-CHARACTER.md) · [Smithy and armory](docs/NATIVE-SMITHY.md). The shareable multiplayer game runs separately in a browser.
 
+[Adventure motion, field folio controls and Godot previews](docs/ADVENTURE-PRESENCE.md)
+
 Mobile startup and adaptive rendering: [implementation, measurements and real-device limits](docs/MOBILE-RESPONSIVENESS-20261008.md).
 
 Cold opening release (2026-10-15): live code aea4f3c makes model downloads 39% smaller and avoids duplicate preparation. Hosted desktop check: 4.7 s cold, 2.3 s on reload; all 46 startup models reused from cache on reload. [Measurements, limits and recovery](docs/COLD-START-20261015.md).
