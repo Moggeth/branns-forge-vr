@@ -32,6 +32,7 @@ func setup(owner_game):
 	enabled=not game.smoke and not game.diagnostic_offline
 	if not enabled: return
 	status_label=Label3D.new()
+	status_label.font=preload("res://interface/forge.gd").face(false,true)
 	game.camera.add_child(status_label)
 	status_label.position=Vector3(-0.24,0.23,-0.9)
 	status_label.font_size=23

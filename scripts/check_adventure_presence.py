@@ -1,4 +1,4 @@
-"""Run the offline Adventure character and reward checks against one imported Godot project."""
+"""Run the offline Adventure character, reward and interface checks against one imported Godot project."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PREVIEW = "--world-builder-preview --experimental-fuel-combat"
 ALL_ZONES = PREVIEW + " --orchard-planet-preview"
 MAIN = {
+    "desktop_hero": "--desktop-hero-check",
+    "desktop_focus": "--desktop-focus-check",
     "expedition": "--expedition-check",
     "planet": "--orchard-planet-check",
     "guardian": "--guardian-check",
@@ -23,10 +25,14 @@ CASES = dict.fromkeys((
     "mining_pickup", "foot_contact", "golem", "guardian_foot_placement", "orchard_planet_motion",
 ), "")
 CASES.update(dict.fromkeys(("grip_pose", "enemy_motion", "fairy_trails", "discoveries", "foot_contact_scene"), PREVIEW))
-CASES.update(dict.fromkeys(("world_builder_ents", "mining_update", "actor_timing"), "--world-builder-check"))
+CASES.update(dict.fromkeys(("travel_navigation", "supplies_toolbelt", "world_builder_panel", "dual_view", "world_reset",
+                            "world_builder_ents", "mining_update", "actor_timing"), "--world-builder-check"))
 CASES.update(presence_scene=ALL_ZONES, zone_craft=ALL_ZONES, god_role_live="--orchard-planet-preview")
 CASES.update(MAIN)
 MARKERS = {
+    "desktop_hero": "DESKTOP_HERO_INTEGRATION_RESULT",
+    "desktop_focus": "DESKTOP_FOCUS_INPUT_RESULT",
+    "world_builder_panel": "COMMAND_PANEL_RESULT",
     "planet": "ORCHARD_PLANET_INTEGRATION_RESULT",
     "mining_pickup": "MINING_PICKUP_CHECKS PASS",
     "workshop": "WORKSHOP_ISOLATED_CHECK",
@@ -40,7 +46,7 @@ def main():
     bundled = ROOT / "tools/godot/Godot_v4.7.2-stable_win64_console.exe"
     parser.add_argument("--godot", default=str(bundled) if bundled.is_file() else "godot")
     parser.add_argument("--project", type=Path, default=ROOT / "godot")
-    parser.add_argument("cases", nargs="*", help="Case names, defaults to all 27 checks")
+    parser.add_argument("cases", nargs="*", help="Case names, defaults to all checks")
     args = parser.parse_args()
     engine = shutil.which(args.godot)
     project = args.project.resolve()

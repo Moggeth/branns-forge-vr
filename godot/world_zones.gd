@@ -106,7 +106,8 @@ static func label(p: Node3D, text: String, v: Vector3, size: int = 28, color: St
 	n.font_size = size
 	n.pixel_size = 0.005
 	n.modulate = Color(color)
-	n.outline_size = 2
+	n.outline_size = 4
+	n.outline_modulate=Color("0b1a20")
 	p.add_child(n)
 	return n
 

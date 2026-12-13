@@ -523,10 +523,20 @@ Fuel %.1f / 40 potions · click to throw"%[int(snow[0]*100),int(wet[0]*100),flam
 
 func make_ui():
 	var layer=CanvasLayer.new(); add_child(layer)
-	var panel=PanelContainer.new(); panel.position=Vector2(1030,24); layer.add_child(panel)
-	var style=StyleBoxFlat.new(); style.bg_color=Color(.04,.065,.09,.94); style.content_margin_left=16; style.content_margin_right=16; style.content_margin_top=16; style.content_margin_bottom=16; panel.add_theme_stylebox_override("panel",style)
+	var panel=PanelContainer.new(); layer.add_child(panel)
+	var forge=preload("res://interface/forge.gd")
+	panel.theme=forge.theme()
+	panel.add_theme_stylebox_override("panel",forge.cover(16))
+	# Let the lab shrink to fit even on a projector or narrow companion window.
+	var fit_panel=func():
+		var frame:Vector2=panel.get_viewport_rect().size-Vector2(40,40)
+		panel.scale=Vector2.ONE*clampf(minf(frame.x/maxf(panel.size.x,1),frame.y/maxf(panel.size.y,1)),.15,1)
+		panel.position=Vector2(20,20)+Vector2(frame.x-panel.size.x*panel.scale.x,0)
+	panel.resized.connect(fit_panel)
+	panel.get_viewport().size_changed.connect(fit_panel)
+	fit_panel.call_deferred()
 	var col=VBoxContainer.new(); col.add_theme_constant_override("separation",10); panel.add_child(col)
-	var title=Label.new(); title.text="WEATHER & WILDFIRE"; title.add_theme_font_size_override("font_size",22); col.add_child(title)
+	var title=Label.new(); title.text="WEATHER & WILDFIRE"; title.add_theme_font_size_override("font_size",22); col.add_child(title); forge.heading(title)
 	clock_label=Label.new(); col.add_child(clock_label)
 	hour_slider=HSlider.new(); hour_slider.custom_minimum_size.x=325; hour_slider.min_value=0; hour_slider.max_value=23.99; hour_slider.step=.05; hour_slider.value=hour; hour_slider.value_changed.connect(func(v):hour=v); col.add_child(hour_slider)
 	var run=CheckButton.new(); run.text="Run day / night (4 minutes)"; run.toggled.connect(func(v):cycle=v); col.add_child(run)

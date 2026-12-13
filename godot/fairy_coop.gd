@@ -55,7 +55,9 @@ var test_mode=false
 var camera_position=Vector3.ZERO
 var perch_block_until=0.0
 var mark_folder:Node3D
-var panel:ColorRect
+const F=preload("res://interface/forge.gd")
+var panel:Panel
+var vitality:ProgressBar
 var practice_hand:Node3D
 var practice_toss=0.0
 var launch_coast=0.0
@@ -98,9 +100,25 @@ func setup(g,show_window=true):
 	# The fairy is hidden only from her own first-person camera, never from VR.
 	camera.cull_mask=0xFFFFF & ~Art.BODY_LAYER
 	var canvas=CanvasLayer.new(); window.add_child(canvas)
-	panel=ColorRect.new(); canvas.add_child(panel); panel.color=Color(.025,.07,.085,.85); panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); panel.offset_top=-165; panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	status=Label.new(); panel.add_child(status); status.position=Vector2(18,10); status.add_theme_font_size_override("font_size",19); status.modulate=Color("d4fff0")
-	hint=Label.new(); panel.add_child(hint); hint.position=Vector2(18,40); hint.add_theme_font_size_override("font_size",15); hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	panel=Panel.new()
+	canvas.add_child(panel)
+	panel.theme=F.theme()
+	panel.add_theme_stylebox_override("panel",F.plate(Color("091c24eb"),F.BRONZE,0,7))
+	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	panel.offset_top=-140
+	panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	status=Label.new()
+	panel.add_child(status)
+	F.heading(status)
+	vitality=ProgressBar.new()
+	vitality.show_percentage=false
+	vitality.max_value=18
+	vitality.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	panel.add_child(vitality)
+	hint=Label.new()
+	panel.add_child(hint)
+	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color",F.IVORY)
 	var cross=Label.new(); canvas.add_child(cross); cross.text="·"; cross.add_theme_font_size_override("font_size",30); cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER); cross.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	window.window_input.connect(input_event); window.focus_exited.connect(_focus_lost); window.focus_entered.connect(_capture_mouse)
 	window.close_requested.connect(stop)
@@ -696,17 +714,27 @@ func _camera_tick(dt):
 	if third_person and camera_position.distance_to(target)>.1: camera.look_at(target,orientation.y)
 
 func _hud():
-	var ui_scale=clampf(window.size.y/900.0,1.0,2.0)
-	hint.size.x=window.size.x-36*ui_scale
-	status.position=Vector2(18,10)*ui_scale; hint.position=Vector2(18,40)*ui_scale
-	status.add_theme_font_size_override("font_size",roundi((19 if window.size.x>=1000 else 14)*ui_scale))
+	panel.visible=not discoveries.opened and not game.travel_navigation.is_open_for(window)
+	if not panel.visible: return
+	var ui_scale=clampf(minf(window.size.y/820.0,window.size.x/780.0),.75,2.5)
+	panel.offset_left=16*ui_scale
+	panel.offset_right=-16*ui_scale
+	panel.offset_bottom=-16*ui_scale
+	vitality.position=Vector2(17,39)*ui_scale
+	vitality.size=Vector2(160,6)*ui_scale
+	vitality.value=health
+	hint.size.x=window.size.x-72*ui_scale
+	status.position=Vector2(17,9)*ui_scale
+	hint.position=Vector2(17,54)*ui_scale
+	status.add_theme_font_size_override("font_size",roundi(17*ui_scale))
 	hint.add_theme_font_size_override("font_size",roundi(15*ui_scale))
-	panel.offset_top=(-(245 if window.size.x>=1000 else 330) if help_visible else -115)*ui_scale
-	status.text="LITTLE WING   •   %d / 18   •   %s   •   %s   •   %s"%[ceili(health),"ACRO" if acro else "HOVER", "THIRD PERSON" if third_person else "FIRST PERSON",PING_NAMES[ping_kind]]
+	status.text="Little Wing   ·   %d / 18      %s   ·   %s   ·   %s"%[ceili(health),"Acro" if acro else "Hover","Third person" if third_person else "First person",PING_NAMES[ping_kind]]
 	var prompt=message if game.elapsed<message_until else ("Perched on your friend" if is_instance_valid(perch) else ("Returning to your friend" if recall else "Fly, explore, and leave a little light behind."))
 	if help_visible:
 		hint.text="WASD / left stick fly · Space/Ctrl / shoulders rise/fall · Mouse / right stick look · Shift / L3 boost\nClick / RT use item or dart · Right click / LT dust · 1–4 / D-pad mark · Back mouse / E / X carry · F / A perch · Middle / R / Y reveal\nV / B camera · C / Back acro · Q/Z roll (map rear paddles) · Alt / R3 brake · Esc cursor · F1 help\nF2 practice · F3 hand · F4 fling · H shoulder · J night walks · K Ember Creek · Delete clear pings\nHold Start + Y guide / X retry / A hand / B fling / LB clear / RB home\n"+prompt
-	else: hint.text=prompt+"\nF3 hand · F4 launch · Delete clear pings · F11 fullscreen · F6/F7 half screen · F10 maximize · [ / ] sensitivity\nF1 / Start: controls   •   Host: Right B or Toolbelt → Comfort → Call Little Wing"
+		hint.text+="\nN journeys  ·  M atlas  ·  I supplies  ·  F11 fullscreen  ·  F6 / F7 split  ·  F10 maximise  ·  [ / ] sensitivity"
+	else: hint.text=prompt+"\nM  Atlas     I  Supplies     N  Journeys     F1 / Start  Controls"
+	panel.offset_top=-85*ui_scale-hint.get_combined_minimum_size().y
 
 func _reload_settings():
 	if game.elapsed<next_config: return

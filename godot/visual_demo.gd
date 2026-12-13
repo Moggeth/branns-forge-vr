@@ -163,10 +163,20 @@ func make_details():
 func make_ui():
 	var layer=CanvasLayer.new(); root.add_child(layer)
 	var panel=PanelContainer.new(); panel.position=Vector2(24,24); layer.add_child(panel)
-	var style=StyleBoxFlat.new(); style.bg_color=Color(.045,.075,.09,.94); style.corner_radius_top_left=12; style.corner_radius_top_right=12; style.corner_radius_bottom_left=12; style.corner_radius_bottom_right=12; style.content_margin_left=20; style.content_margin_right=20; style.content_margin_top=16; style.content_margin_bottom=16; panel.add_theme_stylebox_override("panel",style)
+	var forge=preload("res://interface/forge.gd")
+	panel.theme=forge.theme()
+	panel.add_theme_stylebox_override("panel",forge.cover(16))
+	# Let the lab shrink to fit even on a projector or narrow companion window.
+	var fit_panel=func():
+		var frame:Vector2=panel.get_viewport_rect().size-Vector2(40,40)
+		panel.scale=Vector2.ONE*clampf(minf(frame.x/maxf(panel.size.x,1),frame.y/maxf(panel.size.y,1)),.15,1)
+		panel.position=Vector2(20,20)
+	panel.resized.connect(fit_panel)
+	panel.get_viewport().size_changed.connect(fit_panel)
+	fit_panel.call_deferred()
 	var col=VBoxContainer.new(); col.add_theme_constant_override("separation",10); panel.add_child(col)
 	var eyebrow=Label.new(); eyebrow.text="BRANN’S FORGE  /  VISUAL LAB"; eyebrow.add_theme_color_override("font_color",Color("b8bdad")); col.add_child(eyebrow)
-	heading=Label.new(); heading.add_theme_font_size_override("font_size",28); col.add_child(heading)
+	heading=Label.new(); heading.add_theme_font_size_override("font_size",28); col.add_child(heading); forge.heading(heading)
 	caption=Label.new(); caption.custom_minimum_size.x=385; caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(caption)
 	var row=HBoxContainer.new(); col.add_child(row)
 	for i in range(4):

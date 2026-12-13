@@ -20,7 +20,6 @@ var motion = {}
 var thrown = []
 var cache: Node3D
 var panel: Label3D
-var overlay: Label
 var attack_at = 0.0
 var local_resources = {}
 var operation = false
@@ -73,9 +72,6 @@ func setup(owner_game):
 	panel.modulate = Color("ffebbb")
 	panel.no_depth_test = true
 	panel.visible = game.vr
-	overlay = Label.new()
-	game.hud.get_parent().add_child(overlay)
-	overlay.hide()
 	panel.font=preload("res://interface/forge.gd").face(false,true)
 	panel.outline_size=7
 	panel.outline_modulate=Color("101c23")
