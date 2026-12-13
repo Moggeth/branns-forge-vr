@@ -68,8 +68,9 @@ func turns(left: String, right: String, balance: bool = false):
 		for key in [next, right if next == left else left]:
 			var foot: Dictionary = state.get(key,{})
 			if not foot.has("anchor"): continue
-			var error: Vector3 = foot.anchor - actor.to_global(foot.rest)
-			if error.slide(up).length() > stride * 0.20 or absf(forward.signed_angle_to(foot.pose.basis.z, up)) > 0.32:
+			var supported := _support(foot)
+			var error: Vector3 = supported.origin - actor.to_global(foot.rest)
+			if error.slide(up).length() > stride * 0.20 or absf(forward.signed_angle_to(supported.basis.z, up)) > 0.32:
 				turn_side = key
 				break
 	if not turn_side.is_empty():
@@ -104,7 +105,20 @@ func _ground(point: Vector3) -> Dictionary:
 	query.from = center + up * reach
 	query.to = center - up * reach
 	state.rays_last_update += 1
+	if kind=="adventurer": query.exclude=[]
 	var hit := actor.get_world_3d().direct_space_state.intersect_ray(query)
+	if kind=="adventurer" and not hit.is_empty():
+		var ignored: Array[RID]=[]
+		# A grabbable lying on the floor must not become a stair.
+		while not hit.is_empty() and ignored.size()<6:
+			var node: Node=hit.collider
+			while node!=null and not node.has_meta("kind") and not node.is_in_group("pickup"):
+				node=node.get_parent()
+			if node==null or (not node.is_in_group("pickup") and node.get_meta("kind","") not in ["tail","resource","mining_pickup","workshop_token","weapon","enemy","button"]): break
+			ignored.append(hit.rid)
+			query.exclude=ignored
+			state.rays_last_update+=1
+			hit=actor.get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty() or hit.normal.dot(up) < 0.55: return {}
 	return hit
 

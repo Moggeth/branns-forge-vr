@@ -14,6 +14,10 @@ var landings: Array[String] = []
 var last: Vector3
 var ready := false
 var airborne := false
+var support_id := 0
+var relative := Vector3.ZERO
+var local_heading := Vector3.ZERO
+var cadence_distance := 1.0
 
 func _init(parent: Node3D):
 	frame = Node3D.new()
@@ -26,7 +30,19 @@ func solve(dt: float, floor_point: Vector3, forward: Vector3, up: Vector3, half_
 		size: float, planet, flying: bool, stride_length := 1.15):
 	landings.clear()
 	var step := (floor_point - last).slide(up)
+	# Resolve travel in the frame of a shared deck. Carried translation
+	# and rotation of the whole platform must not start a new walk cycle.
+	var support_node: Node3D
+	if support_id!=0 and is_instance_id_valid(support_id):
+		support_node=instance_from_id(support_id) as Node3D
+		if support_node!=null and support_node.global_position.is_finite():
+			var carried := support_node.to_global(relative)
+			if carried.distance_to(last)>0.0001:
+				step=(floor_point-carried).slide(up)
+				planner.state.last=carried
+			planner.state.forward=(support_node.global_basis*local_heading).normalized()
 	var snap := not ready or dt > 0.35 or last.distance_to(floor_point) > 0.5 or frame.global_basis.z.dot(forward) < -0.5
+	support_id=0
 	last = floor_point
 	frame.global_transform = Transform3D(Basis.looking_at(-forward,up),floor_point)
 	if snap or flying or airborne:
@@ -47,7 +63,10 @@ func solve(dt: float, floor_point: Vector3, forward: Vector3, up: Vector3, half_
 	speed = travel.length()
 	var was_walking := walking
 	walking = speed > (0.09 if walking else 0.22) * size and velocity.length() > 0.035
-	var stride := stride_length * size
+	var target_length := stride_length*size*lerpf(0.38,1.0,smoothstep(0.15,1.35,speed/size))
+	if not was_walking: cadence_distance=target_length
+	cadence_distance=lerpf(cadence_distance,target_length,1.0-exp(-dt*9.0))
+	var stride := cadence_distance
 	if walking:
 		# Start on double support. Advance by actual ground travel only, including
 		# strafing and reverse. Never move a planted foot to catch up with a clip.
@@ -67,6 +86,17 @@ func solve(dt: float, floor_point: Vector3, forward: Vector3, up: Vector3, half_
 			continue
 		feet[side] = contact
 		if contact.has("anchor") and (was_swinging or landed): landings.append(side)
+	if planet==null:
+		for contact in feet.values():
+			if not contact.has("support") or not is_instance_id_valid(contact.support): continue
+			if support_id!=0 and support_id!=contact.support:
+				support_id=0
+				break
+			support_id=contact.support
+		if support_id!=0:
+			support_node=instance_from_id(support_id)
+			relative=support_node.to_local(floor_point)
+			local_heading=support_node.global_basis.inverse()*forward
 	var weight := 0.0
 	for side in feet:
 		if feet[side].has("from"):

@@ -46,10 +46,28 @@ func check():
 	await physics_frame
 	stride.solve(0.016,point+Vector3.RIGHT*0.1,stride.frame.global_basis.z,Vector3.UP,0.1,1,null,false)
 	if stride.feet.L.pose.origin.distance_to(l+Vector3.RIGHT*0.1)>0.001: failed.append("moving support")
+	for i in 24:
+		floor_body.position.x+=0.035
+		await physics_frame
+		stride.solve(0.016,point+Vector3.RIGHT*floor_body.position.x,stride.frame.global_basis.z,Vector3.UP,0.1,1,null,false)
+		if stride.walking or not stride.landings.is_empty(): failed.append(["carried motion counted as walking",i,stride.speed,stride.walking,stride.landings.duplicate(),stride.planner.turn_side])
 	stride.solve(0.016,point,Vector3.FORWARD,Vector3.UP,0.1,1,null,true)
 	if not stride.feet.is_empty(): failed.append("jump anchors")
 	stride.solve(0.016,Vector3.ZERO,Vector3.FORWARD,Vector3.UP,0.1,1,null,false)
 	if stride.feet.L.pose.origin.length()>0.13: failed.append("teleport")
+	var loose := StaticBody3D.new()
+	actor.add_child(loose)
+	loose.add_to_group("pickup")
+	var collision := CollisionShape3D.new()
+	loose.add_child(collision)
+	var obstacle := BoxShape3D.new()
+	obstacle.size=Vector3(0.45,0.12,0.42)
+	collision.shape=obstacle
+	loose.position.y=0.08
+	await physics_frame
+	await physics_frame
+	stride.solve(0.016,Vector3.ZERO,Vector3.FORWARD,Vector3.UP,0.1,1,null,false)
+	if absf(stride.feet.L.pose.origin.y)>0.001: failed.append("stepped on pickup")
 	var knee := Stride.hinge(Vector3.ZERO,Vector3.DOWN*0.58,Vector3.FORWARD,0.42,0.41)
 	if absf(knee.length()-0.42)>0.0001 or absf(knee.distance_to(Vector3.DOWN*0.58)-0.41)>0.0001 or knee.z>=0: failed.append("chain lengths")
 	print("STRIDE_RESULT ",[steps,count,drift,failed])
