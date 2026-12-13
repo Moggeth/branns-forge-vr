@@ -9,38 +9,9 @@ static func text(p,value,pos,size=18):
 	return label
 
 static func material_piece(id:String)->Node3D:
-	var n=Node3D.new(); n.set_meta("kind","workshop_material"); n.set_meta("resource",id)
-	var gold=WorkshopScene.material("c9a168",0.5)
-	match id:
-		"iron":
-			preload("res://workshop_details.gd").clipped_box(n,Vector3(0,0.05,0),Vector3(0.23,0.10,0.13),WorkshopScene.material("95a3aa",0.75))
-			WorkshopScene.box(n,Vector3(0,0.103,0),Vector3(0.055,0.006,0.045),gold)
-		"lumber":
-			for i in range(3): WorkshopScene.box(n,Vector3((i-1)*0.055,0.04,0),Vector3(0.05,0.07,0.25),WorkshopScene.material("b28856"))
-			for z in [-0.07,0.07]: WorkshopScene.box(n,Vector3(0,0.04,z),Vector3(0.18,0.08,0.012),WorkshopScene.material("6d5e45"))
-		"haunted_bone":
-			WorldZones.bone(n,Vector3(-0.10,0.04,0),Vector3(0.10,0.04,0),0.06,"dfd1ad")
-			WorkshopScene.ball(n,Vector3(0,0.06,0),Vector3.ONE*0.035,WorkshopScene.material("9bcac7",0,0.5,0.5))
-		"rat_tail":
-			for i in range(8):
-				var a=i*0.7; WorldZones.line(n,Vector3(cos(a)*0.08,0.04,sin(a)*0.08),Vector3(cos(a+0.7)*0.08,0.04,sin(a+0.7)*0.08),0.016,"af7d6d")
-			WorkshopScene.box(n,Vector3(0,0.05,0),Vector3(0.035,0.055,0.05),gold)
-		"crystal","ember_core":
-			preload("res://crystal_art.gd").shard(n,Vector3(0,0.11,0),Vector3(0.10,0.23,0.10),Color("ad96e9" if id=="crystal" else "ffa35e"))
-			WorkshopScene.cylinder(n,Vector3(0,0.03,0),0.07,0.035,gold)
-		"apple":
-			WorldZones.rock(n,Vector3(0,0.08,0),Vector3(0.15,0.15,0.15),"cd6048")
-			WorkshopScene.cylinder(n,Vector3(0,0.17,0),0.009,0.06,WorkshopScene.material("795740"))
-		"spore":
-			WorkshopScene.cylinder(n,Vector3(0,0.055,0),0.05,0.10,WorkshopScene.material("6d8c77"))
-			WorkshopScene.cylinder(n,Vector3(0,0.115,0),0.057,0.025,gold)
-			for i in range(4): WorkshopScene.ball(n,Vector3(cos(i*2.4)*0.035,0.15,sin(i*2.4)*0.035),Vector3.ONE*0.04,WorkshopScene.material("cba5e0",0,0.5,0.5))
-		"sky_bloom":
-			for i in range(5): WorldZones.rock(n,Vector3(cos(i*TAU/5)*0.07,0.07,sin(i*TAU/5)*0.07),Vector3(0.10,0.04,0.075),"d7e8c6")
-			WorkshopScene.ball(n,Vector3(0,0.08,0),Vector3.ONE*0.06,gold)
-		_:
-			WorldZones.rock(n,Vector3(0,0.06,0),Vector3(0.20,0.12,0.15),"8c9c9f")
-	bake(n)
+	var n := preload("res://presence/resource_art.gd").make(id)
+	n.set_meta("kind","workshop_material")
+	n.set_meta("resource",id)
 	return n
 
 static func module_piece(kind:String)->Node3D:
