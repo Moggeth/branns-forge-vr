@@ -55,6 +55,9 @@ function Save-LauncherView([string]$page,[string]$file,[int]$width=1000,[int]$he
   $scene.Measure([Windows.Size]::new($width,$height))
   $scene.Arrange([Windows.Rect]::new(0,0,$width,$height))
   $scene.UpdateLayout()
+  foreach ($id in 'Options','LaunchGame','GoBack','OpenLogs','OpenLabs','Mode','Maximize') {
+    if ([string]::IsNullOrWhiteSpace([Windows.Automation.AutomationProperties]::GetName($ui[$id]))) { throw "Missing accessible name for $id" }
+  }
   $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new($width,$height,96,96,[Windows.Media.PixelFormats]::Pbgra32)
   $bitmap.Render($scene)
   $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
@@ -135,6 +138,11 @@ Write-Output 'Brann is ready.'
     Save-LauncherView Notice launcher-error
     Invoke-TestButton $ui.Cancel
     if (!$ui.LaunchGame.IsEnabled) { throw 'Play did not recover after a failed launch.' }
+    Select-GameMode 4
+    $script:launchSucceeded = $false
+    Invoke-TestButton $ui.LaunchGame
+    Wait-TestTask
+    if (!$script:launchSucceeded) { throw 'A retry must work after a failed launch.' }
   } finally {
     $script:root = $original
     $script:logs = $originalLogs

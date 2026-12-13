@@ -243,13 +243,13 @@
               <TextBlock Name="ActiveTitle" FontSize="21" FontWeight="SemiBold" TextAlignment="Center" Foreground="#FFE3AC" TextWrapping="Wrap"/>
               <TextBlock Text="End this session to switch modes." TextAlignment="Center" Margin="0,6,0,0" Foreground="{StaticResource Quiet}"/>
             </StackPanel>
-            <Button Name="LaunchGame" Style="{StaticResource Action}" IsDefault="True" AutomationProperties.Name="Play">
+            <Button Name="LaunchGame" Style="{StaticResource Action}" IsDefault="True" AutomationProperties.Name="{Binding Text,ElementName=PlayLabel}">
               <StackPanel Orientation="Horizontal">
                 <Path Data="M0,0 L14,9 0,18Z" Fill="#46280F" VerticalAlignment="Center" Margin="0,1,12,0"/>
                 <TextBlock Name="PlayLabel" FontFamily="Georgia" FontSize="22" FontWeight="Bold" Text="Play"/>
               </StackPanel>
             </Button>
-            <Button Name="Options" HorizontalAlignment="Center" Margin="0,12,0,0" Padding="14,8" Foreground="#E1E8E5">
+            <Button Name="Options" AutomationProperties.Name="{Binding Text,ElementName=OptionsLabel}" HorizontalAlignment="Center" Margin="0,12,0,0" Padding="14,8" Foreground="#E1E8E5">
               <StackPanel Orientation="Horizontal"><Path Data="{StaticResource Sliders}" Style="{StaticResource Glyph}" Width="17" Margin="0,1,9,0"/><TextBlock Name="OptionsLabel" Text="Game options" FontSize="14.5"/></StackPanel>
             </Button>
           </StackPanel>
@@ -297,21 +297,21 @@
     </Border>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,7,0">
       <Button Name="Minimize" Style="{StaticResource Caption}" ToolTip="Minimize" AutomationProperties.Name="Minimize"><Path Data="M0,5 H11" Stroke="White" StrokeThickness="1.2"/></Button>
-      <Button Name="Maximize" Style="{StaticResource Caption}" ToolTip="Maximize" AutomationProperties.Name="Maximize"><Path Name="MaxShape" Data="M0,0 H10 V10 H0Z" Stroke="White" StrokeThickness="1.2"/></Button>
+      <Button Name="Maximize" Style="{StaticResource Caption}" ToolTip="Maximize" AutomationProperties.Name="{Binding ToolTip,RelativeSource={RelativeSource Self}}"><Path Name="MaxShape" Data="M0,0 H10 V10 H0Z" Stroke="White" StrokeThickness="1.2"/></Button>
       <Button Name="Exit" Style="{StaticResource Caption}" ToolTip="Close launcher" AutomationProperties.Name="Close launcher"><Path Data="M0,0 L11,11 M0,11 L11,0" Stroke="White" StrokeThickness="1.4"/></Button>
     </StackPanel>
-    <Button Name="GoBack" Margin="19,10,0,0" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Back (Esc)">
+    <Button Name="GoBack" AutomationProperties.Name="Back" Margin="19,10,0,0" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Back (Esc)">
       <StackPanel Orientation="Horizontal"><Path Data="{StaticResource Back}" Style="{StaticResource Glyph}" Width="16" Margin="0,0,9,0"/><TextBlock Text="Back"/></StackPanel>
     </Button>
     <Border Background="#F40A161C" Height="51" VerticalAlignment="Bottom" BorderBrush="#4C95A0A0" BorderThickness="0,1,0,0" Padding="24,0,15,0">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
           <Button Name="StopGame" Content="End session" Foreground="#FFBDA8" Visibility="Collapsed" FontSize="14"/>
-          <Button Name="OpenLabs" FontSize="14">
+          <Button Name="OpenLabs" AutomationProperties.Name="Labs and demos" FontSize="14">
             <StackPanel Orientation="Horizontal"><Path Data="{StaticResource Flask}" Style="{StaticResource Glyph}" Width="16" Height="17" Margin="0,1,8,0"/><TextBlock Text="Labs &amp; demos"/></StackPanel>
           </Button>
           <Rectangle Fill="#405258" Width="1" Height="16" Margin="4,0"/>
-          <Button Name="OpenLogs" ToolTip="Open the launcher and game logs" FontSize="14">
+          <Button Name="OpenLogs" AutomationProperties.Name="Logs" ToolTip="Open the launcher and game logs" FontSize="14">
             <StackPanel Orientation="Horizontal"><Path Data="{StaticResource Folder}" Style="{StaticResource Glyph}" Width="17" Height="16" Margin="0,2,8,0"/><TextBlock Text="Logs"/></StackPanel>
           </Button>
         </StackPanel>

@@ -150,6 +150,7 @@ function Update-GameSummary {
   $ui.ModeTag.Text = if ($role -eq 0 -and $ui.Fairy.IsChecked) { 'With Little Wing' } else { $mode.tag }
   $ui.ModeIcon.Data = $window.FindResource($mode.icon)
   $ui.Mode.ToolTip = $mode.help
+  [Windows.Automation.AutomationProperties]::SetHelpText($ui.Mode,$mode.help)
   [Windows.Automation.AutomationProperties]::SetName($ui.Mode,"Change game mode, $($mode.title)")
   $ui.DirectorOptions.Visibility = if ($role -eq 1) { 'Visible' } else { 'Collapsed' }
   $ui.Fairy.IsEnabled = $role -ne 2
@@ -218,9 +219,11 @@ function New-Choice([int]$index,$entry,[bool]$isMode) {
     $note.TextWrapping = 'Wrap'
     $note.Foreground = '#BFCDD0'
     [void]$words.Children.Add($note)
+    [Windows.Automation.AutomationProperties]::SetHelpText($button,$entry.help)
     $button.Add_Click({ Select-GameMode $this.Tag; Set-LauncherPage Home })
     [void]$ui.Choices.Children.Add($button)
   } else {
+    [Windows.Automation.AutomationProperties]::SetHelpText($button,$entry.summary)
     $button.ToolTip = $entry.summary
     $button.Add_Click({ Select-Experiment $this.Tag })
     [void]$ui.Experiments.Children.Add($button)
