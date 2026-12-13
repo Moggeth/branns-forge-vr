@@ -11,13 +11,13 @@ func hint_text(action:String)->String:
 	var vr=game!=null and game.get("vr")==true
 	match action.trim_prefix("demo:"):
 		"ring":
-			return "SUNSKIPPER · Grip takes; release throws. Trigger: power/recall.\nFollow the bell board from behind the gold line.\nNext: Bankshot Bell. Bounce off its wall, then hit the target." if vr else "SUNSKIPPER · E takes or drops. X throws. Click recalls or changes power.\nFollow the bell board from behind the gold line.\nNext: Bankshot Bell. Bounce off its wall, then hit the target."
+			return "SUNSKIPPER · Grip takes; release throws. Trigger: power/recall.\nFollow the bell board from behind the gold line.\nNext: Bankshot Bell. Bounce off its wall, then hit the target." if vr else "SUNSKIPPER · E takes. X throws. Click recalls or changes power.\nFollow the bell board from behind the gold line.\nNext: Bankshot Bell. Bounce off its wall, then hit the target."
 		"cargo":
 			return "COPPER KITE · Grip equips; trigger pulls/drops.\nA flings. Settle SUN, LEAF and MOON in their nests.\nThen grip and pull the bloom lever." if vr else "COPPER KITE · E equips; click pulls/drops.\nX flings. Settle SUN, LEAF and MOON in their nests.\nThen click GROW COPPER BLOOM."
 		"garden":
 			return "LULLABY · Prepare in archive; wait for Ready; Enter Experiment.\nBring light and the warm pebble to matching buds.\nBring the handbell to SOUND; trigger/click rings it."
 		"cinderloop":
-			return "CINDERLOOP · Prepare in archive; take from stand near Brann.\nGrip/release (desktop E) takes/throws the ring.\nEmpty trigger/click recalls; impacts light its lantern."
+			return "CINDERLOOP · Prepare in archive; take from stand near Brann.\nGrip and release in VR. E takes and X throws on desktop.\nEmpty trigger/click recalls; impacts light its lantern."
 		"relay":
 			return "FESTIVAL RELAY · Choose Practice or Timed at the board.\nRing, cargo, then Lullaby light + sound.\nRestart or Abandon at the board; visiting does not start."
 	return ""

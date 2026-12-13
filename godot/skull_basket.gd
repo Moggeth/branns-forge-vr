@@ -40,7 +40,7 @@ func setup(owner_game,spawn_position=Vector3.INF):
 	basket.add_to_group("pickup")
 	basket.set_meta("kind","weapon")
 	basket.set_meta("id","skull_basket")
-	basket.set_meta("display_name","Skull basket · E carry/drop · F store/take")
+	basket.set_meta("display_name","Skull basket · F store/take")
 	basket.set_meta("no_secondary_grip",true)
 	game.add_child(basket)
 	var starting=spawn_position if spawn_position!=Vector3.INF else game.scene.brann.global_position+Vector3(.8,.95,.45)
@@ -282,7 +282,7 @@ func try_grab(hand:Node3D,desktop:bool)->bool:
 	basket.freeze=true
 	game.grips._attach(hand,basket)
 	zone=game.adventure.zone
-	game._notice("Basket carried · E drop · F store a skull. Stored skulls count after you accept Brann's first job.",6)
+	game._notice("Basket carried · F store a skull. Stored skulls count after you accept Brann's first job.",6)
 	return true
 
 func release(hand:Node3D,desktop:bool)->bool:

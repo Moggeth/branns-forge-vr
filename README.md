@@ -1,5 +1,9 @@
 **Windows taskbar game:** Brann’s Forge Launcher opens the local, single-player Adventure. Its workshop, character, speech helper, saves and assets belong to the native game. [Brann and voice setup](docs/BRANN-CHARACTER.md) · [Smithy and armory](docs/NATIVE-SMITHY.md). The shareable multiplayer game runs separately in a browser.
 
+[Siegebird before and after, with a Forge Yard screenshot](docs/SIEGEBIRD-ART.md)
+
+[Copperpot's Promise before and after, Standard and Classic desktop controls](docs/COPPERPOT.md)
+
 [Adventure HUD, atlas, journal and hand menu with gameplay screenshots](docs/ADVENTURE-INTERFACE.md)
 
 [Windows launcher preview, modes and troubleshooting](launcher/README.md)

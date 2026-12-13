@@ -1110,7 +1110,7 @@ func travel(id: String, via_gateway: bool = false):
 	travelling = false
 	if game.get("travel_navigation")!=null: game.travel_navigation.on_travel(id)
 	game.held_pose.refresh(game)
-	game._notice(data.get("name",id.replace("_"," "))+" · M map · F next destination · G travel.",6)
+	game._notice(data.get("name",id.replace("_"," "))+("  ·  M   Atlas" if game._standard_controls() else " · M map · F next destination · G travel."),6)
 	if previous_zone != id:
 		var arriving_visual := _portal_visual(id, previous_zone)
 		if arriving_visual != null: arriving_visual.play_exit()

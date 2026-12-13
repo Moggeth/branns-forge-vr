@@ -32,6 +32,7 @@ var hurts_until = 0.0
 var status_until = 0.0
 var desktop_pitch = 0.0
 var desktop_look
+var desktop_menu
 var desktop_locomotion=preload("res://desktop_locomotion.gd").new()
 var portal_walkthrough=preload("res://portal_walkthrough.gd").new()
 var desktop_release_mode="drop"
@@ -268,6 +269,10 @@ func _ready():
 	add_child(player_avatar)
 	player_avatar.setup(self)
 	_hud()
+	if not vr:
+		desktop_menu=preload("res://interface/desktop_menu.gd").new()
+		add_child(desktop_menu)
+		desktop_menu.setup(self)
 	adventure = preload("res://adventure_runtime.gd").new()
 	add_child(adventure)
 	adventure.setup(self)
@@ -979,7 +984,7 @@ func _process(delta):
 		print("FRAME_HITCH ms=",snappedf(delta*1000,0.1)," forge=",forge_stage," zone=",adventure.zone if adventure!=null else "startup")
 	if desktop_look!=null:
 		var survey_owns_input=is_instance_valid(world_builder_view) and world_builder_view.has_focus() and not world_builder_view.hero_has_input()
-		desktop_look.set_enabled(not smoke and not desktop_help_panel.visible and not survey_owns_input and not (fairy!=null and fairy.active) and not (discoveries!=null and discoveries.opened) and not (qol!=null and qol.opened) and not (travel_navigation!=null and travel_navigation.hero_modal_open()))
+		desktop_look.set_enabled(not smoke and not desktop_menu.visible and not desktop_help_panel.visible and not survey_owns_input and not (fairy!=null and fairy.active) and not (discoveries!=null and discoveries.opened) and not (qol!=null and qol.opened) and not (travel_navigation!=null and travel_navigation.hero_modal_open()))
 	if recording!=null: recording.tick(delta)
 	if wyrmspout!=null: wyrmspout.tick(delta)
 	if sunfall!=null: sunfall.tick(delta)
@@ -1167,15 +1172,33 @@ func _world_builder_hero_input(event: InputEvent) -> void:
 	_unhandled_input(forwarded)
 
 func _unhandled_input(event):
-	# Escape is a cursor release while Hero look owns the pointer. Handle it before
-	# modal, tool and adventure routes, including events forwarded by World Builder.
-	if not vr and desktop_look!=null and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and desktop_look.captured:
+	if desktop_menu!=null and desktop_menu.visible: return
+	var escape:bool=event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE
+	if escape and not vr and desktop_look!=null and desktop_look.captured:
 		desktop_look.release_capture()
-		get_viewport().set_input_as_handled()
-		return
+		if not _standard_controls() or (is_instance_valid(world_builder_view) and world_builder_view.has_focus()):
+			get_viewport().set_input_as_handled()
+			return
 	if desktop_help_panel!=null and desktop_help_panel.visible:
 		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_F1,KEY_ESCAPE]:
 			field_ui.toggle_help()
+		return
+	if escape and not vr and desktop_menu!=null and not smoke:
+		if discoveries!=null and discoveries.opened:
+			discoveries.close_menu()
+			return
+		if qol!=null and qol.opened:
+			qol.toggle()
+			return
+		if workshop!=null and workshop.desktop_reading:
+			workshop.desktop_folio(KEY_ESCAPE)
+			return
+		if travel_navigation!=null and travel_navigation.is_open_for(self):
+			travel_navigation.input_event(event,self)
+			return
+		if not (fairy!=null and fairy.active) and not (is_instance_valid(world_builder_view) and world_builder_view.has_focus()):
+			desktop_menu.open_menu()
+			get_viewport().set_input_as_handled()
 		return
 	if travel_navigation!=null and travel_navigation.input_event(event,self): return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F9:
@@ -1200,6 +1223,15 @@ func _unhandled_input(event):
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F:
 		if skull_basket!=null and skull_basket.desktop_action(KEY_F,desktop_hand): return
 	if event is InputEventKey and event.pressed and not event.echo and workshop.desktop_folio(event.physical_keycode): return
+	if _standard_controls() and event is InputEventKey and event.pressed and not event.echo:
+		match event.physical_keycode:
+			KEY_E:
+				_desktop_interact()
+				return
+			KEY_G:
+				if _hand_occupied(): _desktop_release(false)
+				return
+			KEY_F: return # The atlas owns F / G travel. The basket had first refusal.
 	if adventure.keyboard(event): return
 	var mouse_action=preload("res://desktop_hero_actions.gd").route(event,false,false,Callable(self,"_desktop_primary"),Callable(self,"_desktop_alternate"))
 	if mouse_action.handled: return
@@ -1221,6 +1253,32 @@ func _unhandled_input(event):
 			KEY_T: _teleport(camera)
 			KEY_H: _button("upgrade")
 			KEY_V: _button("retry")
+
+func _standard_controls()->bool:
+	return desktop_menu!=null and not desktop_menu.uses_classic
+
+func _hand_occupied()->bool:
+	return held.has(str(desktop_hand.get_instance_id())) or _activity_in_hand(desktop_hand)
+
+func _desktop_interact():
+	# The aimed object gets first refusal, even with a full hand.
+	var hit:=_ray(camera,3.0)
+	var target=_owner(hit.get("collider"))
+	if target!=null and target.is_visible_in_tree():
+		if target.get_meta("kind","")=="brann":
+			visiting=true
+			await _send_context()
+			await _button("retry")
+			return
+		if zone_details!=null and zone_details.interact(target,desktop_hand): return
+		if target.has_meta("action"):
+			if button_feedback.press(target,desktop_hand): _button(str(target.get_meta("action")))
+			return
+	if _hand_occupied():
+		if mining!=null and mining.try_grab(desktop_hand,true): return
+		_notice("Hands full  ·  G to put the item down",2)
+		return
+	_grip(desktop_hand,true)
 
 func _desktop_siegebird_item()->Node3D:
 	for weapon in siegebird.weapons:
@@ -1312,7 +1370,7 @@ func _desktop_hero_has_keyboard_focus()->bool:
 	return get_window().has_focus()
 
 func _desktop_input(delta):
-	if desktop_help_panel.visible: return
+	if desktop_help_panel.visible or (desktop_menu!=null and desktop_menu.visible): return
 	if travel_navigation!=null and travel_navigation.hero_modal_open(): return
 	if adventure.travelling: return
 	if discoveries!=null and discoveries.opened: return
@@ -1325,13 +1383,14 @@ func _desktop_input(delta):
 	if Input.is_physical_key_pressed(KEY_S): movement.z += 1
 	if Input.is_physical_key_pressed(KEY_A): movement.x -= 1
 	if Input.is_physical_key_pressed(KEY_D): movement.x += 1
-	var step = rig.basis * movement.normalized() * delta * tuning.value("locomotion.speed") * guardians.movement_multiplier()
+	var pace:=1.65 if Input.is_physical_key_pressed(KEY_SHIFT) else 1.0
+	var step = rig.basis * movement.normalized() * delta * pace * tuning.value("locomotion.speed") * guardians.movement_multiplier()
 	if orchard_planet_motion.active(): orchard_planet_motion.move(step)
 	else: desktop_locomotion.step(self,step,delta)
 
 func _desktop_weapon_motion(delta:float):
 	if desktop_hand==null: return
-	if adventure!=null and (desktop_help_panel.visible or adventure.dying or adventure.travelling or (travel_navigation!=null and travel_navigation.hero_modal_open())):
+	if adventure!=null and ((desktop_menu!=null and desktop_menu.visible) or desktop_help_panel.visible or adventure.dying or adventure.travelling or (travel_navigation!=null and travel_navigation.hero_modal_open())):
 		_desktop_cancel_swing()
 		return
 	var distance=rig.global_position.distance_to(desktop_last_position)
@@ -1394,12 +1453,12 @@ func _desktop_fullscreen():
 func _desktop_hint()->String:
 	var item=held.get(str(desktop_hand.get_instance_id()))
 	if skull_basket!=null and item==skull_basket.basket:
-		return "Skull basket %d/3 · F store/take skull · E drop · X throw · Space jump · F1 controls"%skull_basket.contents.size()
+		return "Skull basket %d/3 · F store/take skull · %s drop · X throw · Space jump · F1 controls"%[skull_basket.contents.size(),"G" if _standard_controls() else "E"]
 	return ItemControlHints.desktop(self,item,desktop_hand)
 
 func _desktop_release(throwing:bool=false)->void:
 	var key=str(desktop_hand.get_instance_id())
-	# E discards animation velocity as well as the explicit forward throw assist.
+	# A gentle drop discards animation velocity as well as the explicit forward throw assist.
 	# The tracked VR path retains its original sampled release momentum.
 	desktop_release_mode="throw" if throwing else "drop"
 	tuning.history.erase(key)
@@ -3107,13 +3166,13 @@ func _start_playful_demo():
 		return
 	if OS.get_cmdline_user_args().has("--ember-gallery-demo"):
 		ember_gallery.act("visit")
-		desktop_hint_override="EMBER GALLERY · Offline · Tab > Travel for every activity\nWASD walk · right mouse look · E take / drop / throw · click trigger\nTake a torch. Pour, ignite and tame the fire. Progress saved separately."
+		desktop_hint_override="EMBER GALLERY · Offline · Tab > Travel for every activity\nWASD move · Mouse look · E take · X throw · Click use\nTake a torch. Pour, ignite and tame the fire. Progress saved separately."
 		return
 	if OS.get_cmdline_user_args().has("--atelier-demo"):
-		desktop_hint_override="ATELIER · Offline four-item trial\nWASD walk · right mouse look · E take / drop · click alternate action"
+		desktop_hint_override="ATELIER · Offline four-item trial\nWASD move · Mouse look · E take · Right click alternate"
 		return
 	playful_encounters.act("enter")
-	desktop_hint_override="BELLWORKS · Offline demo · "+("Tab > Demo for save status" if demo_session!=null else "progress resets when closed")+"\nWASD walk · hold right mouse to look · E take / drop · X throw · left click power / recall\nTake Sunskipper from the left stand. Hit all three bells, then follow the board."
+	desktop_hint_override="BELLWORKS · Offline demo · "+("Tab > Demo for save status" if demo_session!=null else "progress resets when closed")+"\nWASD move · Mouse look · E take · X throw · Click power / recall\nTake Sunskipper from the left stand. Hit all three bells, then follow the board."
 	_notice("Welcome to Bellworks. Take the Sunskipper and try the three bell trials.",10)
 
 func _playful_context()->Dictionary:

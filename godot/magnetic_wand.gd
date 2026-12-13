@@ -30,7 +30,7 @@ func setup(owner_game):
 	WorldZones.cyl(stand,Vector3(0,1.04,0),.43,.12,"b58652")
 	var body=WorldZones.body(stand,Vector3(0,.52,0),Vector3(.58,1.04,.58),"magnetic_wand_stand")
 	body.set_meta("magnetic_wand_stand",true)
-	label=WorldZones.label(stand,"COPPER KITE\nGrip / E: take or put away\nTrigger / click: pull, then drop\nA / X: toss · marked blocks only",Vector3(0,1.85,0),20,"b5f6f2")
+	label=WorldZones.label(stand,"COPPER KITE\nGrip / E: take\nTrigger / click: pull, then drop\nA / X: toss · marked blocks only",Vector3(0,1.85,0),20,"b5f6f2")
 	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED; label.pixel_size=.0035
 	wand=Node3D.new(); wand.name="CopperKiteWand"; game.add_child(wand)
 	var shaft=WorldZones.cyl(wand,Vector3(0,0,-.16),.035,.37,"674d35"); shaft.rotation.x=PI/2
@@ -104,7 +104,7 @@ func try_grab(hand,desktop=false)->bool:
 		if hit.has("collider") and hit.collider.get_meta("magnetic_wand_stand",false):nearby=true
 	if not nearby:return false
 	holder=hand; wand.visible=true; _pose(); game.adventure.haptic(hand,"ready")
-	game._notice("Copper Kite: aim at a marked block. Trigger / click pulls or drops; A / X tosses. Release grip / E puts away.",7)
+	game._notice("Copper Kite: aim at a marked block. Trigger / click pulls or drops; A / X tosses. Release grip in VR to put away.",7)
 	return true
 
 func release(hand)->bool:

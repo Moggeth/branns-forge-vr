@@ -200,6 +200,11 @@ func _update_aim():
 		entry.label.global_position=target.get_meta("hint_position",Vector3(bounds.get_center().x,bounds.end.y+0.22,bounds.get_center().z))
 		entry.label.modulate=color
 		entry.label.text=str(verdict.reason)
+		if not game.vr and game.has_method("_standard_controls") and game._standard_controls() and verdict.compatible:
+			if distance<=3.0 and (target.has_meta("action") or target.get_meta("kind","")=="discovery"):
+				entry.label.text="E   "+str(verdict.reason)
+			elif entry.label.text.begins_with("Grip") and not game._hand_occupied():
+				entry.label.text="E   Take   "+entry.label.text.trim_prefix("Grip · ")
 		last_hint=str(verdict.reason)
 
 ## Pure read-only action description; usable by a native smoke assertion.

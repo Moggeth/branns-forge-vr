@@ -49,7 +49,7 @@ func setup(owner_game):
 	body.set_meta("playful_ring_stand",true)
 	title=WorkshopScene.label(stand,"SUNSKIPPER",Vector3(0,.83,.351),20)
 	title.pixel_size = .0026
-	var controls := WorkshopScene.label(stand,"Grip to take · release to throw\nTrigger for power or recall" if game.vr else "E to take or drop · X to throw\nClick for power or recall",Vector3(0,.58,.36),15)
+	var controls := WorkshopScene.label(stand,"Grip to take · release to throw\nTrigger for power or recall" if game.vr else "E to take · X to throw\nClick for power or recall",Vector3(0,.58,.36),15)
 	controls.pixel_size = .0020
 	preload("res://smithy_layout.gd").set_label_ranges(stand)
 	court_stand=Node3D.new(); court_stand.name="SunskipperCourtStand"; game.add_child(court_stand)
@@ -85,7 +85,7 @@ func setup(owner_game):
 	_home()
 	var feedback=game.get("playful_feedback")
 	if feedback!=null:
-		feedback.register_hint("sunskipper",stand,"SUNSKIPPER","E: take / drop · X: throw · Click: power / recall","Grip: take / throw | Trigger: power / recall",Vector3(0,1.48,0),2.6)
+		feedback.register_hint("sunskipper",stand,"SUNSKIPPER","E: take · X: throw · Click: power / recall","Grip: take / throw | Trigger: power / recall",Vector3(0,1.48,0),2.6)
 	print("PLAYFUL_TOOLS ready home=",HOME," mode=",MODES[mode])
 
 func _tone(pitch:float)->AudioStreamWAV:
@@ -189,14 +189,14 @@ func _attach(hand):
 	_clear_trail(); _sound(1)
 	_pulse(ring.global_position,"catch")
 	game.adventure.haptic(hand,"ready")
-	game._notice("Sunskipper: bank your wrist to curve. Trigger changes power; release throws in VR. Desktop E drops, X throws, Q / R bank.",7)
+	game._notice("Sunskipper: bank your wrist to curve. Trigger changes power; release throws in VR. Desktop X throws, Q / R bank.",7)
 
 func trigger(hand)->bool:
 	if busy(hand):
 		mode=(mode+1)%SPEEDS.size(); charge_flash=.4
 		held_label.text=MODES[mode]; _sound(mode)
 		game.adventure.haptic(hand,"ready")
-		game._notice("Sunskipper · "+MODES[mode]+". Release grip in VR; desktop X throws, E drops.",3)
+		game._notice("Sunskipper · "+MODES[mode]+". Release grip in VR; desktop X throws.",3)
 		return true
 	if state in ["flying","returning"] and caller==hand and _free_hand(hand):
 		state="returning"; _pulse(ring.global_position,"recall"); game.adventure.haptic(hand,"release"); return true

@@ -38,6 +38,7 @@ static func run(game: Node) -> void:
 	var escape := InputEventKey.new()
 	escape.pressed = true
 	escape.physical_keycode = KEY_ESCAPE
+	game.desktop_menu.select(true)
 	var navigation := ConsumingNavigation.new()
 	game.travel_navigation = navigation
 	game.desktop_look.capture()
@@ -46,6 +47,7 @@ static func run(game: Node) -> void:
 	if game.desktop_look.captured or navigation.calls != 0:
 		failures.append("Escape did not release capture before modal keyboard routing")
 	game.travel_navigation = original_navigation
+	game.desktop_menu.select(false)
 
 	var left := InputEventMouseButton.new()
 	left.pressed = true
@@ -74,6 +76,30 @@ static func run(game: Node) -> void:
 	if routed.handled or probe.presses != 0:
 		failures.append("UI-owned right click reached weapon route")
 
+	var menu=game.desktop_menu
+	game.desktop_look.capture()
+	game._unhandled_input(escape)
+	checks+=1
+	if not menu.visible or game.desktop_look.captured or not game.get_tree().paused:
+		failures.append("Standard Escape must release look and pause solo play")
+	menu.response.value=150
+	menu.invert.button_pressed=true
+	checks+=1
+	if not is_equal_approx(game.desktop_look.sensitivity,.0039) or not game.desktop_look.inverted:
+		failures.append("Control preferences do not reach the Hero camera")
+	menu.select(true)
+	var disk:=ConfigFile.new()
+	disk.parse(menu._preferences().encode_to_text())
+	menu._defaults()
+	menu._restore(disk)
+	checks+=1
+	if not menu.uses_classic or not game.desktop_look.inverted or not is_equal_approx(game.desktop_look.sensitivity,.0039):
+		failures.append("Control preferences did not survive a config round trip")
+	menu._defaults()
+	game.get_viewport().push_input(escape)
+	checks+=1
+	if game.get_tree().paused or game.desktop_look.inverted or menu.uses_classic or not is_equal_approx(game.desktop_look.sensitivity,.0026):
+		failures.append("Reset or resume did not restore defaults")
 	game.held = original_held
 	game.desktop_swing_started = original_swing
 	if originally_captured: game.desktop_look.capture()

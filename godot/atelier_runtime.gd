@@ -46,7 +46,7 @@ func showroom():
  var order=["woodland_axe","apprentice_hammer","glowmoth","stormbell"]
  for i in range(order.size()):
   var home=game.collection.homes[order[i]]; home.stand.global_position=center+Vector3((i-1.5)*2.4,0,0); home.stand.rotation.y=0; game.collection.return_item(order[i])
- var label=WorldZones.label(stage,"BRANN'S ATELIER\nFour creations · grip / E to take · trigger / click to use\nWASD: walk · hold right mouse: look · return buttons restore dropped items",Vector3(0,2.8,-1.2),25,"fff0d2"); label.pixel_size=.0025
+ var label=WorldZones.label(stage,"BRANN'S ATELIER\nFour creations · grip / E to take · trigger / click to use\nWASD: walk · mouse: look · return buttons restore dropped items",Vector3(0,2.8,-1.2),25,"fff0d2"); label.pixel_size=.0025
  var dummy=game.scene.dummies[0]; dummy.global_position=center+Vector3(5,0,-2)
  game.adventure.travel("forge_yard"); game.rig.global_position=center+Vector3(0,0,4); game.rig.rotation=Vector3.ZERO; game.camera.rotation=Vector3.ZERO
  game._notice("Atelier trial · four creations, no progression cost. Stormbell charges on the training dummy.",10)

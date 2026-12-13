@@ -3,6 +3,7 @@ extends Node
 
 var rig: Node3D
 var camera: Camera3D
+var inverted:=false
 var sensitivity := 0.0026
 var pitch_limit := 1.2
 var enabled := true
@@ -60,7 +61,7 @@ func apply_motion(relative: Vector2) -> void:
 		return
 	# Read the current transform so keyboard/gamepad turns and external camera changes coexist.
 	rig.rotate_object_local(Vector3.UP, -relative.x * sensitivity)
-	camera.rotation.x = clampf(camera.rotation.x - relative.y * sensitivity, -pitch_limit, pitch_limit)
+	camera.rotation.x = clampf(camera.rotation.x - relative.y * sensitivity * (-1 if inverted else 1), -pitch_limit, pitch_limit)
 
 func _exit_tree() -> void:
 	release_capture()

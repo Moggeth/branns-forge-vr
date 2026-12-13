@@ -2,7 +2,7 @@ extends Control
 ## The scaled safe frame keeps the horizon and both hands free of panels.
 const F=preload("res://interface/forge.gd")
 const VEIL=Color("08171eed")
-const ACTIONS=["M   Atlas","I   Supplies","J   Journal","F1   Help"]
+const ACTIONS=["M   Atlas","I   Supplies","J   Journal","F1   Help","Esc   Menu"]
 var game
 var vitals:Label
 var xp:Label
@@ -10,6 +10,7 @@ var idle:Label
 var goal:Label
 var toast:Label
 var keys:HBoxContainer
+var guide_template:String
 var help_title:Label
 var help_keys:Label
 var hp:=-1
@@ -70,7 +71,8 @@ func setup(owner_game)->void:
 	guide.size_flags_vertical=SIZE_SHRINK_BEGIN
 	guide.add_theme_font_size_override("font_size",16)
 	guide.add_theme_constant_override("line_spacing",13)
-	guide.text="\n\nWASD walk    ·    Space jump    ·    Mouse look    ·    Esc release cursor\nE take or drop    ·    X throw    ·    Left / right click for item actions\n1–8 equip tools    ·    Hold right click and swing the axe for Power Cleave\n9 equip    ·    R reload or hold to reel    ·    C fit or return reel at rack\n0 equip    ·    Hold left click to draw, release to fire    ·    Right click to bend\n1 then right click for Forge Pulse    ·    Only fire hurts ghosts\nCarry the basket    ·    F store or take a skull    ·    Deposit three\nM atlas    ·    F next stop    ·    G travel    ·    T teleport    ·    J journal\nP pouch    ·    I supplies    ·    Tab toolbelt    ·    U workshop    ·    V talk\nF8 Little Wing    ·    F9 World Builder    ·    F11 fullscreen"
+	guide_template="\n\nWASD move   ·   Shift sprint   ·   Space jump   ·   Mouse look   ·   {escape}\n{hands}   ·   X throw   ·   Left / right click for item actions\n1–8 equip tools    ·    Hold right click and swing the axe for Power Cleave\n9 equip    ·    R reload or hold to reel    ·    C fit or return reel at rack\n0 equip    ·    Hold left click to draw, release to fire    ·    Right click to bend\n1 then right click for Forge Pulse    ·    Only fire hurts ghosts\nCarry the basket    ·    F store or take a skull    ·    Deposit three\nM atlas   ·   {travel}   ·   T teleport   ·   J journal\nP pouch    ·    I supplies    ·    Tab toolbelt    ·    U workshop    ·    V talk\nF8 Little Wing    ·    F9 World Builder    ·    F11 fullscreen"
+	refresh_controls(true)
 	help_keys=_label(16,F.BRASS,false,true)
 	help_keys.add_theme_constant_override("line_spacing",13)
 	help_keys.text="\n\nMovement\nHands\nTools\nSiegebird\nEmberwing\nFire\nSkulls\nTravel\nWorkshop\nView"
@@ -80,11 +82,22 @@ func setup(owner_game)->void:
 	get_viewport().size_changed.connect(_fit)
 	_fit()
 
+func refresh_controls(classic:bool):
+	var guide:Label=game.desktop_help_panel.get_child(0)
+	guide.text=guide_template.format({
+		"escape":"Esc cursor" if classic else "Esc menu",
+		"hands":"E take or drop" if classic else "E interact / take   ·   G drop",
+		"travel":"F next stop   ·   G travel" if classic else "Enter to travel on map"
+	})
+	idle.text="F   Choose a destination" if classic else "M   Open atlas"
+
 func _shortcut(index:int)->void:
 	match index:
 		0,1: game.travel_navigation.show_for(game,"map" if index==0 else "supplies")
 		2: game.discoveries.show_menu()
 		3: toggle_help()
+		4:
+			if game.desktop_menu!=null and not (game.fairy!=null and game.fairy.active): game.desktop_menu.open_menu()
 
 func toggle_help()->void:
 	game.desktop_help_panel.visible=not game.desktop_help_panel.visible

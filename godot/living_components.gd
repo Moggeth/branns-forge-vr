@@ -128,7 +128,7 @@ func _decorate(e):
 
 func _hint(e)->String:
 	var c=e.components
-	if c.has("returning_projectile"): return "Grip / E: take · release / E: throw\nEmpty-hand trigger / click: recall"
+	if c.has("returning_projectile"): return "Grip / E: take · release / X: throw\nEmpty-hand trigger / click: recall"
 	if c.has("portal"): return "Point + trigger: travel"
 	if c.has("grapple"): return "Grip tool · trigger: attach / detach\nHold trigger: reel · release grip: let go"
 	if c.has("maker"): return {"record":"Grip · trigger: record / replay gesture","join":"Grip · point + trigger: select two objects to hinge","paint":"Grip · point + trigger: paint a climbing surface"}.get(str(c.maker.get("mode","record")),"")

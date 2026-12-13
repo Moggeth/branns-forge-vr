@@ -143,7 +143,7 @@ func journal()->String:
 	var location={"skeleton":"Pinewood Ruins","skeleton_skull":"Pinewood Ruins → portable basket","rat":"Enchanted Kitchen","lumber":"Pinewood Ruins","stone":"Sandstone Quarry"}.get(str(quest.get("target","")),"Explore the world")
 	var status=str(quest.get("status","available"))
 	var hint=("Accept near Brann; skulls already stored in the basket will count." if quest.get("kind")=="delivery" else "Accept near Brann before setting out.") if status=="available" else ("Return to Brann to collect your reward." if status=="ready" else "Progress stays saved between visits.")
-	var objective="Place real Skeleton Skulls in the basket · E carry/drop · F store/take" if quest.get("kind")=="delivery" else ("Defeat " if quest.get("kind")=="enemy" else "Gather ")+str(quest.get("target","")).replace("_"," ")
+	var objective="Place real Skeleton Skulls in the basket · E carry · F store/take" if quest.get("kind")=="delivery" else ("Defeat " if quest.get("kind")=="enemy" else "Gather ")+str(quest.get("target","")).replace("_"," ")
 	return "%s · %s\n\n%s  [%d/%d]\n%s\n%d / %d · %s · Reward %d XP\n%s%s"%[level_line(),data.get("title","Adventurer"),quest.get("name","Job"),index+1,data.quests.size(),location+" · "+objective,quest.get("progress",0),quest.get("goal",3),status.capitalize(),quest.get("xpReward",0),hint,hollow_line]
 
 func act(action:String):

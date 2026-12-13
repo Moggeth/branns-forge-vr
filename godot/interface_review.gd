@@ -33,11 +33,31 @@ func _run():
 	await game.adventure.travel("forge_yard")
 	game.camera.global_position=Vector3(1.4,2.3,7.2)
 	game.camera.look_at(Vector3(-.2,2.04,-3.3))
+	if "--siegebird-review" in OS.get_cmdline_user_args():
+		var bird=preload("res://siegebird_checks.gd").load_sample(game)
+		if bird==null:
+			push_error("Could not render Siegebird artwork")
+			quit(1)
+			return
+		bird.set_meta("display_name","Siegebird")
+		game.grips._attach(game.desktop_hand,bird)
+		game._desktop_weapon_motion(.016)
+		if bird.find_child("Kingfisher",true,false)==null: failures.append("Missing Hero plumage")
+		for frame in 12: await process_frame
+		await capture("siegebird")
+		game.queue_free()
+		for frame in 3: await process_frame
+		quit(0 if failures.is_empty() else 1)
+		return
 	var nav=game.travel_navigation
 	nav.select_destination("crystal_hollow")
 	nav.next_refresh=0
 	nav.tick()
 	await capture("hero")
+	game.desktop_menu.open_menu()
+	await capture("pause")
+	if not Rect2(Vector2.ZERO,Vector2(root.size)).encloses(game.desktop_menu.panel.get_global_rect()): failures.append("Menu clipped")
+	game.desktop_menu.close(false)
 	game.field_ui.toggle_help()
 	await capture("controls")
 	for label in [game.field_ui.vitals,game.field_ui.xp,game.field_ui.help_title,game.field_ui.help_keys]:
@@ -56,6 +76,11 @@ func _run():
 	await capture("journal")
 	if not Rect2(Vector2.ZERO,Vector2(root.size)).encloses(game.discoveries.sheet.get_global_rect()): failures.append("Journal bounds")
 	game.discoveries.close_menu()
+	var copperpot=game.adventure._tool_model("apprentice_hammer")
+	game.add_child(copperpot)
+	game.grips._attach(game.desktop_hand,copperpot)
+	game._desktop_weapon_motion(.016)
+	await capture("copperpot")
 	game.qol.toggle()
 	for page in ["quick","travel","supplies","tuning","journal"]:
 		game.qol.page=page

@@ -9,6 +9,7 @@ const Living=preload("res://living_components.gd")
 class FakeAdventure:
 	extends RefCounted
 	var motion={}
+	var zone="forge_yard"
 	func haptic(_hand,_kind): pass
 
 class FakeTuning:
@@ -44,8 +45,8 @@ func run():
 	ring.sound=AudioStreamPlayer3D.new(); ring.add_child(ring.sound)
 	for i in range(3): ring.sounds.append(AudioStreamWAV.new())
 	ring.holder=game.desktop_hand; ring.state="held"
-	check(ring.release(game.desktop_hand),"Desktop E releases held ring")
-	check(ring.state=="dropped" and ring.velocity==Vector3.ZERO and ring.throw_id==0,"E has zero launch speed and creates no scoring throw")
+	check(ring.release(game.desktop_hand),"Desktop drop releases held ring")
+	check(ring.state=="dropped" and ring.velocity==Vector3.ZERO and ring.throw_id==0,"Drop has zero launch speed and creates no scoring throw")
 	check(ring.ring.get_parent()==game,"Dropped ring is world anchored")
 	ring._flight_step(.02)
 	check(ring.velocity.y<0 and ring.velocity.z==0,"Dropped ring falls without forward drift")

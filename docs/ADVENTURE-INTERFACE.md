@@ -4,12 +4,12 @@ Start **Adventure** from the existing Windows taskbar launcher. A running game p
 
 ![Forge Yard with the Hero HUD](adventure-interface/hero.webp)
 
-The red gauge tracks health. The bar below it shows progress through the current level when the forge has supplied an XP balance. The compass points north. The text next to it names the current area and the chosen destination. The item ribbon changes as you pick things up. Esc releases the mouse so the shortcuts are clickable.
+The red gauge tracks health. The bar below it shows progress through the current level when the forge has supplied an XP balance. The compass points north. The text next to it names the current area and the chosen destination. The item ribbon changes as you pick things up. Esc opens [controls](COPPERPOT.md#keyboard-and-mouse) in Standard. In Classic it releases the mouse first.
 
 | Control | Action |
 | --- | --- |
 | M | Open the atlas. Pick a pin or use **Find a place**. Enter selects the first search match. |
-| F and G | Cycle destinations and travel. The basket keeps priority for its contextual F action. |
+| F and G | Cycle and confirm inside the atlas or use these shortcuts from the world in Classic. F keeps priority for the basket. |
 | I | Read materials, equipment or recipes. M and I switch between the atlas and ledger. |
 | J | Browse the field journal. Pick Forge Yard for the next workshop goal. |
 | P | Unfold the physical pouch book. |
@@ -20,7 +20,7 @@ The red gauge tracks health. The bar below it shows progress through the current
 
 ![Map with Forge Yard and Crystal Hollow selected](adventure-interface/atlas.webp)
 
-The atlas is an illustrated travel guide. The line shows the link between two places. Use terrain landmarks when walking. Only places registered for this session are selectable. The green marker shows where you are. Use **Travel** or G to confirm. **Reset world** has a separate confirmation. Little Wing’s companion-specific guidance appears in the journal.
+The atlas is an illustrated travel guide. The line shows the link between two places. Use terrain landmarks when walking. Only places registered for this session are selectable. The green marker shows where you are. Use **Travel** or Enter to confirm. G also works inside the atlas. **Reset world** has a separate confirmation. Little Wing’s companion-specific guidance appears in the journal.
 
 ![Field journal at Moonwater Causeway](adventure-interface/journal.webp)
 
