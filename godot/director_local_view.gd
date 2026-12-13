@@ -141,11 +141,13 @@ func _build_ui() -> void:
 	world_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(world_picture)
 	overlay = Control.new()
+	overlay.theme=preload("res://interface/forge.gd").theme()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(overlay)
 	top_panel = _panel(Vector2(0, 0), Vector2(1280, 102))
 	header = _label(top_panel, "THE DIRECTOR'S TABLE", Vector2(24, 9), Vector2(700, 34), 27, Color("ffe4aa"))
+	preload("res://interface/forge.gd").heading(header)
 	status = _label(top_panel, "", Vector2(25, 48), Vector2(1110, 44), 18, Color("e9e9dc"))
 	bottom_panel = _panel(Vector2(0, 643), Vector2(1280, 157))
 	help = _label(bottom_panel, "Hover an approach + 1–4 to cast · W/N/E selects approach · click card then lane · right-drag orbit · wheel zoom · F11 fullscreen", Vector2(20, 9), Vector2(1210, 24), 15, Color("c7d8d4"))
@@ -255,11 +257,7 @@ func _panel(pos: Vector2, panel_size: Vector2) -> Panel:
 	panel.position = pos
 	panel.size = panel_size
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.04, 0.08, 0.11, 0.92)
-	style.border_color = Color("9fbfae")
-	style.set_border_width_all(1)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel",preload("res://interface/forge.gd").plate(Color("0b1a20ee"),Color("876849"),0))
 	overlay.add_child(panel)
 	return panel
 

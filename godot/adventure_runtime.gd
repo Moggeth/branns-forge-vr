@@ -20,7 +20,6 @@ var motion = {}
 var thrown = []
 var cache: Node3D
 var panel: Label3D
-var overlay: Label
 var attack_at = 0.0
 var local_resources = {}
 var operation = false
@@ -73,12 +72,10 @@ func setup(owner_game):
 	panel.modulate = Color("ffebbb")
 	panel.no_depth_test = true
 	panel.visible = game.vr
-	overlay = Label.new()
-	game.hud.get_parent().add_child(overlay)
-	overlay.custom_minimum_size.x=450
-	overlay.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	overlay.add_theme_font_size_override("font_size",14)
-	overlay.add_theme_color_override("font_color",Color("ffebbb"))
+	panel.font=preload("res://interface/forge.gd").face(false,true)
+	panel.outline_size=7
+	panel.outline_modulate=Color("101c23")
+	panel.position.y=-0.48
 	for hand in game.hands: build_hand(hand)
 	for enemy in game.scene.get("enemies", []):
 		_initialize_enemy(enemy)
@@ -123,21 +120,13 @@ func register_enemy(enemy: Node3D) -> void:
 
 func tick(delta):
 	if hollow != null: hollow.tick(delta, zone)
-	var resource_text = ""
-	for key in game.state.get("resources",local_resources):
-		var count = int(game.state.get("resources",local_resources)[key])
-		if count > 0: resource_text += key.replace("_"," ")+" "+str(count)+"   "
-	var text = "%s · Health %d/100%s" % [zone.replace("_"," ").capitalize(),ceili(hp)," · "+resource_text if not resource_text.is_empty() else ""]
-	if game.quests!=null and not game.quests.data.is_empty(): text+=" · Level "+str(game.quests.data.get("level",1))
-	text += "\n" + _requirements()
-	if zone in ["pinewood_ruins", "crystal_hollow"]:
-		text += "\nGhosts: only fire hurts them. Copperpot's Promise: desktop 1 then right-click; VR grip hammer then trigger."
-	panel.text = text
-	overlay.text = "%s · Health %d/100" % [zone.replace("_"," ").capitalize(),ceili(hp)]
-	if game.quests!=null and not game.quests.data.is_empty(): overlay.text+=" · Level "+str(game.quests.data.get("level",1))
-	overlay.text += "\n" + _requirements()
-	if zone in ["pinewood_ruins", "crystal_hollow"]:
-		overlay.text += "\nGhosts: only fire hurts them. Copperpot's Promise: press 1, then right-click for Forge Pulse."
+	if game.vr:
+		var route=""
+		if game.travel_navigation!=null and game.travel_navigation.selected!=zone:
+			route="   ·   "+game.travel_navigation.destination_name()
+		panel.text="%s    ·    %d / 100 HP%s"%[game.scene.zones.get(zone,{}).get("name",zone.capitalize()),ceili(hp),route]
+		panel.modulate=Color("ff9271") if hp<=25 else Color("ffebbb")
+		panel.visible=not (game.qol!=null and game.qol.opened)
 	for hand in game.hands + [game.desktop_hand]:
 		var key = str(hand.get_instance_id())
 		var last = motion.get(key,{"position":hand.global_position,"rotation":hand.global_rotation})

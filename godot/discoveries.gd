@@ -15,6 +15,12 @@ var back:Button
 var home:Button
 var selected=0
 var action_index=0
+const F=preload("res://interface/forge.gd")
+const Chart=preload("res://interface/atlas.gd")
+var portrait:TextureRect
+var heading:Label
+var notes:ScrollContainer
+var shade:ColorRect
 const HINTS={
  "forge_yard":"Brann, common goods and your collection. Rest on a friendly hand; H / D-pad down + A perches on a shoulder.",
  "glowroot_grotto":"Your glow wakes sleeping mushroom caps. Fly close and watch the cave blossom.",
@@ -26,46 +32,111 @@ const HINTS={
 func setup(g,target,f=null):
  game=g; fairy=f
  layer=CanvasLayer.new(); layer.layer=70; target.add_child(layer)
- var shortcut=Button.new(); layer.add_child(shortcut); shortcut.text="Map · M"; shortcut.position=Vector2(18,200); shortcut.pressed.connect(func():
-  if game.get("travel_navigation")!=null: game.travel_navigation.show_for(target,"map",fairy)
-  else: show_menu())
- if fairy==null:
-  shortcut.anchor_top=1; shortcut.anchor_bottom=1
-  shortcut.offset_left=18; shortcut.offset_right=150
-  shortcut.offset_top=-54; shortcut.offset_bottom=-20
- sheet=PanelContainer.new(); layer.add_child(sheet); sheet.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); sheet.offset_left=24; sheet.offset_top=24; sheet.offset_right=-24; sheet.offset_bottom=-24
- var backdrop=StyleBoxFlat.new(); backdrop.bg_color=Color("142a32"); backdrop.border_color=Color("78b8bc"); backdrop.set_border_width_all(2); backdrop.set_corner_radius_all(12); sheet.add_theme_stylebox_override("panel",backdrop)
- var margin=MarginContainer.new(); sheet.add_child(margin)
- for side in ["left","right","top","bottom"]: margin.add_theme_constant_override("margin_"+side,20)
- var column=VBoxContainer.new(); margin.add_child(column); column.add_theme_constant_override("separation",14)
- var title=Label.new(); title.text="DISCOVERIES  ·  Take a little excursion"; title.add_theme_font_size_override("font_size",26); column.add_child(title)
- var help=Label.new(); help.text="Choose a place, then Visit. D-pad ↑↓ selects · ←→ actions · A confirms · B / Esc closes"; help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; column.add_child(help)
- var row=HBoxContainer.new(); row.size_flags_vertical=Control.SIZE_EXPAND_FILL; row.add_theme_constant_override("separation",24); column.add_child(row)
- places=ItemList.new(); places.custom_minimum_size=Vector2(270,120); places.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(places); places.item_selected.connect(select_place)
- detail=Label.new(); detail.custom_minimum_size=Vector2(220,100); detail.size_flags_vertical=Control.SIZE_EXPAND_FILL; detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL; detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; detail.vertical_alignment=VERTICAL_ALIGNMENT_TOP; detail.add_theme_font_size_override("font_size",20); row.add_child(detail)
- var actions=HBoxContainer.new(); column.add_child(actions)
- go=make_button(actions,"Visit",visit_selected); reset_button=make_button(actions,"Reset activity…",request_reset); home=make_button(actions,"Return to Brann",return_home); back=make_button(actions,"Close",close_menu)
- sheet.hide()
+ if fairy!=null:
+  var shortcut=Button.new(); layer.add_child(shortcut); shortcut.text="M   Atlas"; shortcut.position=Vector2(18,200); shortcut.theme=preload("res://interface/forge.gd").theme()
+  shortcut.pressed.connect(func(): game.travel_navigation.show_for(target,"map",fairy))
+ shade=ColorRect.new()
+ layer.add_child(shade)
+ shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ shade.color=F.SHADE
+ sheet=PanelContainer.new()
+ shade.add_child(sheet)
+ sheet.theme=F.theme()
+ sheet.add_theme_stylebox_override("panel",F.cover(22))
+ var column=VBoxContainer.new()
+ sheet.add_child(column)
+ column.add_theme_constant_override("separation",16)
+ var title=Label.new()
+ title.text="Little Wing’s travels" if fairy!=null else "Field journal"
+ F.heading(title)
+ title.add_theme_font_size_override("font_size",29)
+ column.add_child(title)
+ var row=HBoxContainer.new()
+ row.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ row.add_theme_constant_override("separation",22)
+ column.add_child(row)
+ places=ItemList.new()
+ places.custom_minimum_size=Vector2(300,100)
+ places.fixed_icon_size=Vector2i(54,38)
+ places.add_theme_constant_override("v_separation",10)
+ places.add_theme_constant_override("icon_margin",13)
+ places.item_selected.connect(select_place)
+ row.add_child(places)
+ var entry=VBoxContainer.new()
+ entry.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ entry.add_theme_constant_override("separation",12)
+ row.add_child(entry)
+ portrait=TextureRect.new()
+ portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+ portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+ entry.add_child(portrait)
+ heading=Label.new()
+ F.heading(heading)
+ heading.add_theme_font_size_override("font_size",23)
+ entry.add_child(heading)
+ notes=ScrollContainer.new()
+ notes.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ notes.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ entry.add_child(notes)
+ detail=Label.new()
+ detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ detail.add_theme_font_size_override("font_size",18)
+ notes.add_child(detail)
+ var help=Label.new()
+ help.text="↑ ↓  Choose a place      ·      ← →  Actions      ·      Enter / A  Confirm      ·      Esc / B  Back"
+ help.add_theme_color_override("font_color",F.FADED)
+ column.add_child(help)
+ var actions=HBoxContainer.new()
+ actions.add_theme_constant_override("separation",10)
+ column.add_child(actions)
+ go=make_button(actions,"Visit",visit_selected)
+ F.gild(go)
+ reset_button=make_button(actions,"Reset activity…",request_reset)
+ home=make_button(actions,"Return to Brann",return_home)
+ back=make_button(actions,"Close",close_menu)
+ shade.resized.connect(_fit)
+ _fit()
+ shade.hide()
+func _fit():
+ var s=maxf(.1,minf(shade.size.x/840,minf(shade.size.y/545,maxf(1,shade.size.y/850))))
+ var bounds=(shade.size/s-Vector2(36,36)).min(Vector2(1040,744))
+ sheet.scale=Vector2.ONE*s
+ sheet.size=bounds
+ sheet.position=(shade.size-bounds*s)/2
+ portrait.custom_minimum_size.y=clampf(bounds.y*.31,110,230)
 func make_button(parent,text,callback):
  var b=Button.new(); b.text=text; b.size_flags_horizontal=Control.SIZE_EXPAND_FILL; b.custom_minimum_size.y=48; b.pressed.connect(callback); parent.add_child(b); return b
 func show_menu():
  ids.clear(); places.clear()
  for id in game.scene.zones:
-  ids.append(id); places.add_item(str(game.scene.zones[id].get("name",id.capitalize())))
- opened=true; confirming=false; sheet.show(); action_index=0
+  ids.append(id); places.add_item(str(game.scene.zones[id].get("name",id.capitalize())),Chart.portrait(id))
+ opened=true; confirming=false; shade.show(); action_index=0
+ F.reveal(shade)
  if fairy!=null: fairy._focus_lost(); fairy.focused=true
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  select_place(maxi(0,ids.find(game.adventure.zone)))
 func select_place(index):
  selected=index; confirming=false; places.select(index); places.ensure_current_is_visible()
  var id=ids[selected]
- detail.text=str(game.scene.zones[id].get("name",id))+"\n\n"+HINTS.get(id,"Explore, gather and try your inventions. Existing world progress stays intact.")+"\n\nTravel moves both companions. Carried fairy cargo is left safely in the old area; browsing never drops it."
- go.text="Visit"; reset_button.text="Reset activity…"; back.text="Close"
+ portrait.texture=Chart.portrait(id)
+ heading.text=str(game.scene.zones[id].get("name",id))
+ notes.scroll_vertical=0
+ var region=preload("res://travel_navigation.gd").REGIONS.get(id,["Explore, gather and try your inventions."])
+ detail.text=HINTS.get(id,region[0])
+ if id=="forge_yard": detail.text+="\n\n"+game.adventure._requirements()
+ if fairy!=null or (game.fairy!=null and game.fairy.active):
+  detail.text+="\n\nBoth companions travel together. Little Wing’s cargo stays safely behind."
+ elif region.size()>1: detail.text+="\n\n"+region[1]
+ go.text="Visit"
+ reset_button.text="Reset activity…"
+ back.text="Close"
  reset_button.disabled=id!="ember_creek" or game.adventure.zone!=id
- if reset_button.disabled: detail.text+="\n\nReset is available for Ember Creek while visiting it; other places retain their existing reset controls."
+ reset_button.visible=not reset_button.disabled
+ action_index=0
 func close_menu():
  if confirming: select_place(selected); return
- opened=false; sheet.hide()
+ opened=false; shade.hide()
  if fairy!=null:
   fairy.keys.clear(); fairy.pad_buttons.clear(); fairy.buttons={"dart":true,"ping":true}; fairy._capture_mouse()
 func visit_selected():
@@ -80,8 +151,10 @@ func return_home():
  confirming=false; close_menu(); game.adventure.travel("forge_yard")
 func request_reset():
  if reset_button.disabled: return
+ heading.text="Reset Ember Creek?"
+ notes.scroll_vertical=0
  confirming=true; go.text="Confirm reset"; back.text="Cancel reset"; reset_button.disabled=true
- detail.text="Reset Ember Creek only?\n\nClear its spilled fuel and close its puzzle gate. You and your companion return to the creek entrance. Held items, inventory, progression and every other area remain unchanged."
+ detail.text="Clear its spilled fuel and close its puzzle gate. You and your companion return to the creek entrance. Held items, inventory, progression and every other area remain unchanged."
  action_index=3; back.grab_focus()
 func input_event(event):
  if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==(KEY_N if fairy!=null else KEY_J):
@@ -97,7 +170,10 @@ func input_event(event):
  if code==JOY_BUTTON_B: close_menu()
  elif code in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN] and not confirming: select_place(posmod(selected+(-1 if code==JOY_BUTTON_DPAD_UP else 1),ids.size()))
  elif code in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
-  action_index=posmod(action_index+(-1 if code==JOY_BUTTON_DPAD_LEFT else 1),4); [go,reset_button,home,back][action_index].grab_focus()
+  var step=-1 if code==JOY_BUTTON_DPAD_LEFT else 1
+  action_index=posmod(action_index+step,4)
+  if action_index==1 and reset_button.disabled: action_index+=step
+  [go,reset_button,home,back][action_index].grab_focus()
  elif code==JOY_BUTTON_A:
   var button=[go,reset_button,home,back][action_index]
   if not button.disabled: button.pressed.emit()

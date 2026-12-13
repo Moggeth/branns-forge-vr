@@ -15,6 +15,9 @@ func _run() -> void:
 	root.add_child(game)
 	await physics_frame
 	game.set_process(false)
+	# Deferred mining placement writes on the first physics signal. Take both
+	# ledger snapshots after all of that signal’s listeners have finished.
+	await physics_frame
 	check(game.diagnostic_offline and game.adventure.zone == "orchard_highlands", "fixture is not offline Orchard Main")
 	var qol: Node = game.qol
 	check(qol.page == "quick" and not qol.opened, "toolbelt default is not closed Quick")

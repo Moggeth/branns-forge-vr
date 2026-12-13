@@ -48,6 +48,8 @@ static func cylinder(parent: Node3D, pos: Vector3, radius: float, height: float,
 
 static func label(parent: Node3D, text_value: String, pos: Vector3, size_value: int = 32, color: Color = Color("f9e5be")) -> Label3D:
 	var node: Label3D = Label3D.new()
+	node.font=preload("res://interface/forge.gd").face(size_value>=30,true)
+	node.outline_modulate=Color("0b1a20")
 	node.text = text_value
 	node.position = pos
 	node.font_size = size_value

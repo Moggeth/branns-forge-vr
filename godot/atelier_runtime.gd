@@ -37,7 +37,7 @@ func tick(delta):
 func showroom():
  await game.get_tree().process_frame
  await game.get_tree().process_frame
- game.adventure.overlay.hide()
+ game.field_ui.hide()
  var center=Vector3(500,0,0)
  var stage=Node3D.new(); game.adventure.zone_groups.forge_yard.add_child(stage); stage.position=center
  WorldZones.box(stage,Vector3(0,-.15,0),Vector3(16,.3,14),"586b68"); WorldZones.body(stage,Vector3(0,-.15,0),Vector3(16,.3,14))

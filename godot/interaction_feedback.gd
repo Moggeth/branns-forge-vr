@@ -38,6 +38,7 @@ func tick(_delta):
 
 func _label(parent: Node3D, size = 24) -> Label3D:
 	var label = Label3D.new()
+	label.font=preload("res://interface/forge.gd").face(false,true)
 	parent.add_child(label)
 	label.font_size = size
 	label.pixel_size = 0.0022

@@ -25,6 +25,7 @@ func setup(owner_game) -> void:
 func request(target: Node = null) -> void:
 	if busy or is_instance_valid(prompt): return
 	prompt = ConfirmationDialog.new()
+	prompt.theme = preload("res://interface/forge.gd").theme()
 	prompt.title = "Reset World — are you sure?"
 	prompt.dialog_text = "Reset Little Orchard to its original planet?\n\nIts terrain edits, grown trees, summoned encounters and meteorites will be cleared. Your character, the original Orchard and settlement resources stay. A planet backup is kept." if game.adventure.zone == "orchard_planet" else EXPLANATION
 	prompt.get_label().autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

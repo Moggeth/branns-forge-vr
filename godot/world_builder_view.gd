@@ -406,11 +406,13 @@ func _build_ui() -> void:
 	world_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(world_picture)
 	overlay = Control.new()
+	overlay.theme=preload("res://interface/forge.gd").theme()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(overlay)
 	top_panel = _panel(Vector2.ZERO, Vector2(size.x, TOP_HEIGHT))
 	title_label = _label(top_panel, "THE ORCHARD  ·  ONE SHARED WORLD", Vector2(18,8), Vector2(390,22), 18, Color("efddb6"))
+	preload("res://interface/forge.gd").heading(title_label)
 	status_label = _label(top_panel, "", Vector2(18,34), Vector2(760,22), 12, Color("b0c9be"))
 	quality_button = OptionButton.new()
 	quality_button.position = Vector2(760,8)
@@ -689,11 +691,7 @@ func _panel(pos: Vector2, extent: Vector2) -> Panel:
 	panel.position = pos
 	panel.size = extent
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = Color(0.035, 0.075, 0.085, 0.94)
-	skin.border_color = Color("95ad9b")
-	skin.set_border_width_all(1)
-	panel.add_theme_stylebox_override("panel", skin)
+	panel.add_theme_stylebox_override("panel",preload("res://interface/forge.gd").plate(Color("0b1a20ee"), Color("876849"),0))
 	overlay.add_child(panel)
 	return panel
 
