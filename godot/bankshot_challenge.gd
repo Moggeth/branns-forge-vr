@@ -66,7 +66,7 @@ func _build():
 	ART.cyl(medal,Vector3.ZERO,.26,.1,"ffd37c","cylinder",.25).rotation.x=PI/2
 	ART.label(medal,"THE BANKSHOT BELL\nA bounce well earned",Vector3(0,.65,0),20)
 	if game.get("playful_feedback")!=null:
-		game.playful_feedback.register_hint("bankshot",board,"BANKSHOT BELL","E: throw. Click: power / recall. Bounce off the teal panel first.","Release grip: throw. Trigger: power / recall. Panel, then bell.",Vector3(0,1.4,0))
+		game.playful_feedback.register_hint("bankshot",board,"BANKSHOT BELL","X: throw. Click: power / recall. Bounce off the teal panel first.","Release grip: throw. Trigger: power / recall. Panel, then bell.",Vector3(0,1.4,0))
 
 func _solid(pos,size,color):
 	ART.box(court,pos,size,color); ART.body(court,pos,size,"solid")

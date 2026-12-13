@@ -38,6 +38,10 @@ func _run():
 	nav.next_refresh=0
 	nav.tick()
 	await capture("hero")
+	game.desktop_menu.open_menu()
+	await capture("pause")
+	if not Rect2(Vector2.ZERO,Vector2(root.size)).encloses(game.desktop_menu.panel.get_global_rect()): failures.append("Menu clipped")
+	game.desktop_menu.close(false)
 	game.field_ui.toggle_help()
 	await capture("controls")
 	for label in [game.field_ui.vitals,game.field_ui.xp,game.field_ui.help_title,game.field_ui.help_keys]:
@@ -56,6 +60,11 @@ func _run():
 	await capture("journal")
 	if not Rect2(Vector2.ZERO,Vector2(root.size)).encloses(game.discoveries.sheet.get_global_rect()): failures.append("Journal bounds")
 	game.discoveries.close_menu()
+	var copperpot=game.adventure._tool_model("apprentice_hammer")
+	game.add_child(copperpot)
+	game.grips._attach(game.desktop_hand,copperpot)
+	game._desktop_weapon_motion(.016)
+	await capture("copperpot")
 	game.qol.toggle()
 	for page in ["quick","travel","supplies","tuning","journal"]:
 		game.qol.page=page

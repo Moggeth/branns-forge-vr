@@ -67,7 +67,7 @@ func _build():
 	ART.cyl(stand,Vector3(0,1.05,0),.44,.12,"d6b875")
 	var body=ART.body(stand,Vector3(0,.55,0),Vector3(.75,1.1,.75),"playful_ring_stand"); body.set_meta("playful_ring_stand",true)
 	ART.label(stand,"SUNSKIPPER\nGrip / E: retrieve",Vector3(0,1.75,0),25).pixel_size=.004
-	var controls=ART.label(court,"COURTYARD POWER\nGrip / E: take or throw\nTrigger / click: power or recall\nStand behind the gold line\nSix called lanterns. No time limit.",Vector3(4.5,2.2,4),24,"fff0cb"); controls.pixel_size=.0042
+	var controls=ART.label(court,"COURTYARD POWER\nE take / X throw · VR grip / release\nTrigger / click: power or recall\nStand behind the gold line\nSix called lanterns. No time limit.",Vector3(4.5,2.2,4),24,"fff0cb"); controls.pixel_size=.0042
 	_button(Vector3(-2.3,1.05,3.8),"start","START",1.9)
 	_button(Vector3(0,1.05,3.8),"retry","PLAY AGAIN",2.1)
 	_button(Vector3(2.3,1.05,3.8),"abandon","PUT AWAY",1.9)
@@ -77,7 +77,7 @@ func _build():
 	ART.cyl(medal,Vector3.ZERO,.3,.1,"ffd37c","cylinder",.5).rotation.x=PI/2
 	ART.label(medal,"PARADE KEEPER",Vector3(0,.58,0),24).pixel_size=.004
 	if game.get("playful_feedback")!=null:
-		game.playful_feedback.register_hint("lantern_gallery",stand,"LANTERN PARADE","E: throw | Click: power / recall | Match the called shape","Release grip: throw | Trigger: power / recall | Match the called shape",Vector3(0,2.3,0))
+		game.playful_feedback.register_hint("lantern_gallery",stand,"LANTERN PARADE","X: throw | Click: power / recall | Match the called shape","Release grip: throw | Trigger: power / recall | Match the called shape",Vector3(0,2.3,0))
 
 func _solid(position,size,color):
 	ART.box(court,position,size,color); ART.body(court,position,size,"solid")

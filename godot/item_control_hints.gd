@@ -50,19 +50,21 @@ static func has(id: String) -> bool:
 	return id==SIEGEBIRD or id=="siegebird" or DESKTOP.has(id) or VR.has(id)
 
 static func desktop_movement() -> String:
-	return "WASD move · Space jump"
+	return "WASD move · Shift sprint · Space jump"
 
-static func desktop_release(item: Node3D) -> String:
-	if not is_instance_valid(item): return "E take"
+static func desktop_release(item: Node3D, standard:=false) -> String:
+	if not is_instance_valid(item): return "E interact" if standard else "E take"
 	var id:=str(item.get_meta("id",""))
-	if id=="copper_kite": return "E drop" # Its X action tosses captured cargo.
-	return "E drop · X throw"
+	var drop:="G drop" if standard else "E drop"
+	if id=="copper_kite": return drop # Its X action tosses captured cargo.
+	return drop+" · X throw"
 
-static func _desktop_tail(item: Node3D) -> String:
-	return " · "+desktop_release(item)+" · Space jump · F1 controls"
+static func _desktop_tail(item: Node3D,standard:bool) -> String:
+	return " · "+desktop_release(item,standard)+" · Space jump · F1 controls"
 
 static func desktop(game, item: Node3D, hand: Node3D) -> String:
-	if not is_instance_valid(item): return desktop_movement()+" · LMB use · "+desktop_release(item)+" · F1 controls"
+	var standard:bool=game!=null and game.has_method("_standard_controls") and game._standard_controls()
+	if not is_instance_valid(item): return desktop_movement()+" · LMB use · "+desktop_release(item,standard)+" · F1 controls"
 	var id:=str(item.get_meta("id",""))
 	if id==SIEGEBIRD or id=="siegebird" or item.get_meta("crossbow",false):
 		var w=game.siegebird.desktop_weapon(hand) if game.siegebird!=null else null
@@ -70,13 +72,13 @@ static func desktop(game, item: Node3D, hand: Node3D) -> String:
 		var reel:="C at rack: fit reel"
 		if w!=null and w.reel_installed:
 			reel="tethered · LMB release line · hold R reel · C at rack return reel" if game.siegebird.extras.tethered(w) else ("%s bolts · RMB switch mode · C at rack return reel"%("grapple" if w.grapple_mode else "standard"))
-		return "Siegebird %s · LMB fire · unlimited bolts · %s%s"%[state,reel,_desktop_tail(item)]
+		return "Siegebird %s · LMB fire · unlimited bolts · %s%s"%[state,reel,_desktop_tail(item,standard)]
 	if id=="woodland_axe":
-		return ("POWER CLEAVE READY · " if item.get_meta("axe_power_ready",false) else "")+DESKTOP[id]+_desktop_tail(item)
-	if DESKTOP.has(id): return DESKTOP[id]+_desktop_tail(item)
+		return ("POWER CLEAVE READY · " if item.get_meta("axe_power_ready",false) else "")+DESKTOP[id]+_desktop_tail(item,standard)
+	if DESKTOP.has(id): return DESKTOP[id]+_desktop_tail(item,standard)
 	if item.has_meta("use_instructions"):
-		return "LMB use · RMB alternate where supported"+_desktop_tail(item)
-	return "LMB use"+_desktop_tail(item)
+		return "LMB use · RMB alternate where supported"+_desktop_tail(item,standard)
+	return "LMB use"+_desktop_tail(item,standard)
 
 static func vr(_game, item: Node3D) -> String:
 	if not is_instance_valid(item): return "Grip an item to use it"

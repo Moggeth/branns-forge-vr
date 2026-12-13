@@ -44,8 +44,9 @@ func destinations() -> Array:
 
 func model() -> Dictionary:
 	var result: Dictionary = Guide.build(game)
-	result.merge({"current": game.adventure.zone, "selected": selected, "destinations": destinations(),
-		"notice": "Choose a landmark   ·   F  Next   ·   G  Travel"}, true)
+	var confirm := "Enter" if game._standard_controls() else "G"
+	result.merge({"confirm_key": confirm, "current": game.adventure.zone, "selected": selected, "destinations": destinations(),
+		"notice": "Choose a landmark   ·   F  Next   ·   %s  Travel" % confirm}, true)
 	if game.adventure.travelling: result.notice = "Finding a clear landing on the current terrain…"
 	return result
 
@@ -56,7 +57,7 @@ func select_destination(id: String) -> void:
 	if index >= 0: game.adventure.destination_index = index
 	pulse_until = game.elapsed + 1.1
 	_refresh()
-	game._notice("Travel target: " + destination_name() + " · G travel · M map", 4)
+	game._notice(destination_name()+"  ·  Open the atlas with M" if game._standard_controls() else "Travel target: " + destination_name() + " · G travel · M map", 4)
 
 func destination_name() -> String:
 	return str(game.scene.zones.get(selected, {}).get("name", selected.replace("_", " ").capitalize()))
@@ -168,13 +169,13 @@ func input_event(event: InputEvent, target: Node, fairy_owner = null) -> bool:
 			KEY_ESCAPE: close_all()
 			KEY_F, KEY_DOWN: cycle()
 			KEY_UP: cycle(-1)
-			KEY_G: travel_selected()
+			KEY_G, KEY_ENTER, KEY_KP_ENTER: views[target.get_instance_id()].panel.request_travel()
 	if event is InputEventJoypadButton and event.pressed:
 		match event.button_index:
 			JOY_BUTTON_B: close_all()
 			JOY_BUTTON_DPAD_DOWN: cycle()
 			JOY_BUTTON_DPAD_UP: cycle(-1)
-			JOY_BUTTON_A: travel_selected()
+			JOY_BUTTON_A: views[target.get_instance_id()].panel.request_travel()
 	# Called by each window's input dispatcher. Native controls still receive GUI
 	# clicks, while the world behind the folio receives none of them.
 	return true
@@ -190,5 +191,5 @@ func tick() -> void:
 	next_refresh = game.elapsed + 0.2
 	_refresh()
 	if game.travel_target != null:
-		game.travel_target.text = "G   " + destination_name() if selected!=game.adventure.zone else destination_name()
+		game.travel_target.text = ("M   " if game._standard_controls() else "G   ") + destination_name() if selected!=game.adventure.zone else destination_name()
 		game.travel_target.modulate = Color("8de4d7") if game.elapsed < pulse_until else Color("d5e2d6")

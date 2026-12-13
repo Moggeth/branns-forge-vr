@@ -397,13 +397,13 @@ func _update_detail() -> void:
 	var ok := _can_travel()
 	_travel_btn.disabled = not ok
 	if d.is_empty():
-		_travel_btn.text = "Travel    G"
+		_travel_btn.text = "Travel    "+str(_model.get("confirm_key","G"))
 	elif _selected == cur:
 		_travel_btn.text = "You are here"
 	elif not ok:
 		_travel_btn.text = "Travel unavailable"
 	else:
-		_travel_btn.text = "Travel    G"
+		_travel_btn.text = "Travel    "+str(_model.get("confirm_key","G"))
 
 
 func _can_travel() -> bool:

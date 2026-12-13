@@ -4,6 +4,13 @@ const Main=preload("res://main.gd")
 const Pose=preload("res://desktop_weapon_pose.gd")
 const BoneContact=preload("res://skeleton_projectile_contact.gd")
 
+class GroundStub:
+	func active()->bool: return false
+
+class ControlsStub:
+	var visible:=false
+	var uses_classic:=false
+
 class AdventureStub:
 	var game
 	var dying=false
@@ -18,6 +25,7 @@ class AdventureStub:
 		game.held.erase(str(hand.get_instance_id()))
 
 class BusyStub:
+	func desktop_folio(_key)->bool: return false
 	func busy(_hand)->bool: return false
 
 class TuningStub:
@@ -55,6 +63,7 @@ class SiegebirdStub:
 	func desktop_weapon(_hand): return null
 
 class MeleeStub:
+	func clear_desktop_contact()->void: pass
 	var alternate_calls=0
 	func handles(item)->bool: return str(item.get_meta("id",""))=="woodland_axe"
 	func alternate(_item,_hand)->void: alternate_calls+=1
@@ -84,6 +93,7 @@ func _run()->void:
 	game.rig=Node3D.new(); game.add_child(game.rig)
 	game.camera=Camera3D.new(); game.rig.add_child(game.camera); game.camera.position.y=1.65
 	game.desktop_hand=Node3D.new(); game.camera.add_child(game.desktop_hand)
+	game.orchard_planet_motion=GroundStub.new()
 	game.adventure=AdventureStub.new(); game.adventure.game=game
 	game.tuning=TuningStub.new()
 	game.qol=QolStub.new()
@@ -100,6 +110,15 @@ func _run()->void:
 	var axe:=Node3D.new(); axe.set_meta("id","woodland_axe"); axe.set_meta("tip",Vector3.UP*.65)
 	game.desktop_hand.add_child(axe)
 	game.held[hand_key]=axe
+	game.desktop_menu=ControlsStub.new()
+	game._unhandled_input(_key(KEY_E))
+	if not game.held.has(hand_key) or not game.adventure.release_modes.is_empty(): failures.append("Standard E lost a carried item")
+	if not game._desktop_hint().contains("G drop"): failures.append("Standard drop hint")
+	game._unhandled_input(_key(KEY_G))
+	if game.held.has(hand_key) or game.adventure.release_modes!=["drop"]: failures.append("Standard drop action")
+	game.adventure.release_modes.clear()
+	game.held[hand_key]=axe
+	game.desktop_menu.uses_classic=true
 	game._unhandled_input(_key(KEY_E))
 	if game.adventure.release_modes!=["drop"] or game.held.has(hand_key): failures.append("E did not gently drop held item")
 	game.held[hand_key]=axe
@@ -128,10 +147,12 @@ func _run()->void:
 	game._unhandled_input(left)
 	if game.desktop_swing_started<0 or game.desktop_swing_ready<=game.elapsed: failures.append("axe LMB did not start visible swing")
 	var rest:=Pose.idle(0,0,0)
-	for progress in [0.2,0.5,0.8]:
+	# Sample the three authored keyframes. Anticipation is relative to the current rest pose.
+	var start_depth:float=(rest*(axe.transform*axe.get_meta("tip"))).z
+	for progress in [.13,.5,.76]:
 		game.desktop_hand.transform=Pose.swing(axe,progress,rest,1.4)
 		var tip:Vector3=game.camera.to_local(axe.to_global(Vector3.UP*.65))
-		var expected:=Vector3(.42,.36,-1.26) if progress==.2 else (Vector3(0,0,-1.4) if progress==.5 else Vector3(-.46,-.40,-1.26))
+		var expected:=Vector3(.4,.34,start_depth-.06) if progress==.13 else (Vector3(0,0,-1.4) if progress==.5 else Vector3(-.45,-.36,-1.2))
 		if tip.distance_to(expected)>.025: failures.append("swing tip missed aim at %.1f"%progress)
 	var idle:=Pose.idle(1.0,0.0,0.0)
 	if idle.origin.distance_to(Vector3(.35,-.35,-.55))>.01: failures.append("idle pose drifted out of view")

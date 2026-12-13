@@ -266,7 +266,7 @@ func act(action):
 			if game.firecraft.props.filter(func(p):return is_instance_valid(p) and p.get_meta("fire_kind","")=="vial").size()>=40: game._notice("Forty bottles are already out. Use those first."); return
 			var vial=game.firecraft._prop("vial",hand.global_position); game.firecraft._attach(hand,vial)
 			if action=="lit_bottle": game.firecraft._light(vial)
-			game._notice("Release grip to throw. Desktop E throws forward. Lit wicks last ten seconds.")
+			game._notice("Release grip to throw. Desktop X throws forward. Lit wicks last ten seconds.")
 
 func reset_session():
 	home(); wet_cells=0

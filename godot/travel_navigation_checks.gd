@@ -124,6 +124,11 @@ func _run() -> void:
 	_check(nav != null and nav.selected == "orchard_highlands", "startup target is visible Orchard selection")
 	var old_zone: String = game.adventure.zone
 	var old_position: Vector3 = game.rig.global_position
+	_check(game._standard_controls(),"New desktop profiles start in Standard")
+	game._unhandled_input(_key(KEY_F))
+	game._unhandled_input(_key(KEY_G))
+	_check(nav.selected==old_zone and not game.adventure.travelling,"Standard travel cannot be triggered in the world")
+	game.desktop_menu.select(true)
 	game._unhandled_input(_key(KEY_F))
 	nav.next_refresh = 0.0
 	nav.tick()
@@ -135,12 +140,18 @@ func _run() -> void:
 	await _await_travel(game)
 	_check(game.adventure.zone == nav.selected and game.rig.global_position.distance_to(old_position) > 10.0,
 		"G travels to the selected destination")
+	game.desktop_menu.select(false)
 	old_zone = game.adventure.zone
 	old_position = game.rig.global_position
 	game._unhandled_input(_key(KEY_M))
 	_check(nav.any_open() and nav.hero_modal_open(), "M opens Hero-owned Map")
+	var atlas=nav.views[game.get_instance_id()].panel
+	_check(atlas._travel_btn.disabled,"No travel to current zone")
+	game._unhandled_input(_key(KEY_ENTER))
+	_check(nav.any_open() and not game.adventure.travelling,"Enter respects the disabled travel button")
 	var direct := "forge_yard" if old_zone != "forge_yard" else "sandstone_quarry"
 	nav.select_destination(direct)
+	_check(atlas._travel_btn.text.contains("Enter"),"Standard atlas advertises Enter")
 	_check(nav.selected == direct and game.adventure.zone == old_zone and game.rig.global_position == old_position,
 		"direct Map selection does not teleport")
 	# The folio cancels a draw and gates all Hero controls behind its GUI.
@@ -160,9 +171,9 @@ func _run() -> void:
 	_check(not game.archery.desktop_down and game.archery._blocked(), "Map cancels and blocks bow draw")
 	game.rig.global_position = original_pose
 	game.wyrmspout.diagnostic_force_trigger = false
-	game._unhandled_input(_key(KEY_G))
+	game._unhandled_input(_key(KEY_ENTER))
 	await _await_travel(game)
-	_check(not nav.any_open() and game.adventure.zone == direct, "G executes direct Map target")
+	_check(not nav.any_open() and game.adventure.zone == direct, "Enter confirms selection in Standard atlas")
 	# Raise the original Orchard arrival after startup, leave, then use ordinary
 	# travel. This catches the previous under-ground spawn path without death.
 	var orchard: Dictionary = game.scene.zones.orchard_highlands

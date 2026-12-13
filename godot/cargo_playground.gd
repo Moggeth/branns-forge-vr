@@ -106,7 +106,7 @@ func _build():
 	ART.rock(trophy,Vector3(0,.14,0),Vector3(.2,.25,.2),"ffe4a6")
 	ART.label(trophy,"COPPER GARDENER\nEarned by careful hands",Vector3(0,.75,0),20)
 	if game.get("playful_feedback")!=null:
-		game.playful_feedback.register_hint("copper-cargo",board,"COPPER KITE CARGO","Click: pull / gently drop. X: toss. E: put wand away.","Trigger: pull / gently drop. A: toss. Release grip: put away.",Vector3(0,1.15,0))
+		game.playful_feedback.register_hint("copper-cargo",board,"COPPER KITE CARGO","Click: pull / gently drop. X: toss.","Trigger: pull / gently drop. A: toss. Release grip: put away.",Vector3(0,1.15,0))
 
 func _solid(pos,size,color):
 	ART.box(cargo_root,pos,size,color); ART.body(cargo_root,pos,size,"solid")
