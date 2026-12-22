@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Heartwood</title>
+<meta name="claude:search" content="Heartwood is a quiet first-person lumberjack game set in a mountain valley at the treeline. You fell fir, cedar and birch with an axe or an old twin-bolt ballista, buck them into logs, float them down the creek to the boom for the mill, replant, and read the history of the valley in the rings of every stump. Painterly low-poly forest, golden dusks, a log cabin by the lake.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,500;0,700;1,500&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#fff7ea;--dim:rgba(255,247,234,.72);--amber:#ffbf6b;--panel:rgba(24,20,18,.82);--line:rgba(255,232,200,.16)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#141018;color:var(--ink);font:16px/1.45 "Alegreya Sans",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.serif{font-family:Alegreya,Georgia,serif}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 3px rgba(0,0,0,.55)}
+#hud.hidden,#touchUI.hidden{display:none}
+#clock{position:absolute;left:max(18px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));font:500 17px/1.2 Alegreya,serif;letter-spacing:.02em}
+#purse{font:500 15px "Alegreya Sans";color:var(--dim);margin-top:3px}
+#order{position:absolute;right:max(18px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));text-align:right;max-width:min(320px,46vw)}
+#order b{display:block;font:700 15px Alegreya,serif;color:var(--amber)}
+#order span{font-size:15px;color:var(--dim)}
+#order .bar{height:3px;background:rgba(255,255,255,.18);margin-top:6px;border-radius:2px;overflow:hidden}
+#order .bar i{display:block;height:100%;background:var(--amber);width:0;transition:width .6s}
+#reticle{position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:rgba(255,247,234,.85);box-shadow:0 0 0 1.5px rgba(0,0,0,.25);transition:transform .15s,opacity .2s}
+#reticle.on{transform:scale(1.9);background:var(--amber)}
+#prompt{position:absolute;left:50%;top:calc(50% + 38px);transform:translateX(-50%);font:500 17px "Alegreya Sans";white-space:nowrap;opacity:0;transition:opacity .2s}
+#prompt.on{opacity:1}
+#prompt kbd{display:inline-block;min-width:24px;padding:1px 6px;margin-right:6px;border:1.5px solid var(--dim);border-radius:5px;font:700 13px "Alegreya Sans";text-align:center}
+#prompt .alt{margin-left:16px}
+#sub{position:absolute;left:50%;bottom:max(26px,env(safe-area-inset-bottom));transform:translateX(-50%);font:italic 500 19px/1.35 Alegreya,serif;text-align:center;width:min(720px,88vw);opacity:0;transition:opacity 1.2s}
+#sub.on{opacity:1}
+#toasts{position:absolute;left:max(18px,env(safe-area-inset-left));top:76px;display:flex;flex-direction:column;gap:6px}
+.toast{font:500 15px "Alegreya Sans";background:rgba(20,16,14,.45);padding:5px 11px;border-radius:6px;border-left:2px solid var(--amber);animation:tin .4s ease-out,tout .8s ease-in 4.2s forwards}
+@keyframes tin{from{opacity:0;transform:translateX(-10px)}}
+@keyframes tout{to{opacity:0}}
+#carry{position:absolute;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);font:500 15px "Alegreya Sans";color:var(--dim)}
+#tools{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));display:flex;gap:8px;font:500 14px "Alegreya Sans";color:var(--dim)}
+#tools span{padding:3px 9px;border-radius:5px;border:1px solid transparent}
+#tools span.on{border-color:var(--dim);color:var(--ink)}
+#fade{position:fixed;inset:0;background:#0b0a10;opacity:0;pointer-events:none;transition:opacity 1.6s}
+#fade.on{opacity:1}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 55%,transparent 55%,rgba(10,6,4,.38))}
+
+/* touch */
+#touchUI{position:fixed;inset:0;pointer-events:none;display:none}
+body.touch #touchUI{display:block}
+body.touch #tools,body.touch #prompt{display:none}
+#stick{position:fixed;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid rgba(255,247,234,.35);display:none;pointer-events:none}
+#stickKnob{position:absolute;left:50%;top:50%;width:48px;height:48px;border-radius:50%;background:rgba(255,247,234,.35);transform:translate(-50%,-50%)}
+.tbtn{position:fixed;pointer-events:auto;border-radius:50%;border:2px solid rgba(255,247,234,.55);background:rgba(20,16,14,.35);color:var(--ink);font:700 14px "Alegreya Sans";display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.05;padding:6px;backdrop-filter:blur(2px)}
+#btnUse{width:92px;height:92px;right:max(22px,env(safe-area-inset-right));bottom:max(30px,env(safe-area-inset-bottom));font-size:16px}
+#btnAct{width:72px;height:72px;right:calc(max(22px,env(safe-area-inset-right)) + 104px);bottom:max(34px,env(safe-area-inset-bottom))}
+#btnAlt{width:62px;height:62px;right:calc(max(22px,env(safe-area-inset-right)) + 14px);bottom:calc(max(30px,env(safe-area-inset-bottom)) + 108px);font-size:12px}
+#btnTool{width:52px;height:52px;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));font-size:12px;border-radius:12px}
+#btnJournal{width:48px;height:48px;right:max(18px,env(safe-area-inset-right));top:calc(max(14px,env(safe-area-inset-top)) + 86px);font-size:12px;border-radius:12px}
+.tbtn.off{opacity:.25}
+.tbtn:active{background:rgba(255,191,107,.35)}
+
+/* panels */
+.panel{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(8,6,10,.45);backdrop-filter:blur(3px);z-index:5;padding:16px}
+.panel.on{display:flex}
+.sheet{background:var(--panel);border:1px solid var(--line);border-radius:14px;width:min(760px,100%);max-height:min(88vh,100%);overflow:auto;padding:22px 24px 26px;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.sheet h2{font:700 30px/1.05 Alegreya,serif;margin:0 0 4px}
+.sheet h3{font:700 18px Alegreya,serif;margin:18px 0 6px;color:var(--amber)}
+.sheet p{margin:6px 0;color:var(--dim)}
+.tabs{display:flex;gap:6px;margin:12px 0 4px;flex-wrap:wrap}
+.tabs button,.btn{font:600 15px "Alegreya Sans";color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:8px;padding:9px 14px;min-height:44px;cursor:pointer}
+.tabs button.on{background:rgba(255,191,107,.18);border-color:rgba(255,191,107,.5)}
+.btn.primary{background:var(--amber);color:#2a1a0c;border-color:transparent}
+.btn:disabled{opacity:.4;cursor:default}
+.close{float:right;font:600 15px "Alegreya Sans";background:none;border:0;color:var(--dim);cursor:pointer;min-height:44px;padding:0 4px}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.row .grow{flex:1}
+.row b{font:700 16px Alegreya,serif}
+.row small{display:block;color:var(--dim);font-size:14px}
+.entry{border-top:1px solid var(--line);padding:9px 0}
+.entry i{font:italic 500 16px/1.45 Alegreya,serif;color:var(--ink)}
+.entry small{display:block;color:var(--dim);font-size:13px}
+.stat{display:inline-block;margin:6px 18px 6px 0}
+.stat b{display:block;font:700 26px Alegreya,serif}
+.stat span{color:var(--dim);font-size:14px}
+#ringSheet{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:22px;align-items:start}
+#ringCanvas{width:100%;aspect-ratio:1;border-radius:50%;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+@media(max-width:640px){#ringSheet{grid-template-columns:minmax(0,1fr)}#ringCanvas{max-width:240px;margin:0 auto;display:block}.sheet h2{font-size:24px}}
+
+/* title */
+#title{position:fixed;inset:0;z-index:6;display:flex;flex-direction:column;justify-content:flex-end;padding:0 max(28px,6vw) max(9vh,40px);background:linear-gradient(180deg,rgba(10,8,14,0) 40%,rgba(10,8,14,.62));transition:opacity 1.2s}
+#title.gone{opacity:0;pointer-events:none}
+#title h1{font:700 clamp(52px,10vw,112px)/.95 Alegreya,serif;margin:0;letter-spacing:-.01em;text-shadow:0 4px 30px rgba(0,0,0,.35)}
+#title .tag{font:italic 500 clamp(18px,2.4vw,24px) Alegreya,serif;color:var(--dim);margin:10px 0 26px}
+#title .go{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+#title .help{margin-top:20px;color:var(--dim);font-size:14px;max-width:640px}
+#loadbar{height:2px;width:min(340px,70vw);background:rgba(255,255,255,.15);margin-bottom:18px;border-radius:2px;overflow:hidden}
+#loadbar i{display:block;height:100%;width:0;background:var(--amber);transition:width .3s}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="vignette"></div>
+<div id="hud" class="hidden">
+  <div id="clock">Day 1 · Dawn<div id="purse">0 coin</div></div>
+  <div id="order"></div>
+  <div id="toasts"></div>
+  <div id="reticle"></div>
+  <div id="prompt"></div>
+  <div id="sub"></div>
+  <div id="carry"></div>
+  <div id="tools"><span data-t="axe">1 Axe</span><span data-t="seed">2 Seedlings</span><span>J Journal</span></div>
+</div>
+<div id="touchUI" class="hidden">
+  <div id="stick"><div id="stickKnob"></div></div>
+  <button class="tbtn" id="btnUse">Chop</button>
+  <button class="tbtn off" id="btnAct">·</button>
+  <button class="tbtn off" id="btnAlt">·</button>
+  <button class="tbtn" id="btnTool">Axe</button>
+  <button class="tbtn" id="btnJournal">Journal</button>
+</div>
+<div id="fade"></div>
+
+<div class="panel" id="journal"><div class="sheet">
+  <button class="close" data-close>Close</button>
+  <h2>Journal</h2>
+  <div class="tabs" id="jtabs"><button data-tab="days" class="on">Days</button><button data-tab="orders">Orders</button><button data-tab="bench">Workbench</button><button data-tab="ledger">Ledger</button><button data-tab="rings">Rings</button></div>
+  <div id="jbody"></div>
+</div></div>
+
+<div class="panel" id="rings"><div class="sheet">
+  <button class="close" data-close>Close</button>
+  <div id="ringSheet"><canvas id="ringCanvas" width="512" height="512"></canvas><div id="ringText"></div></div>
+</div></div>
+
+<div id="title">
+  <div id="loadbar"><i></i></div>
+  <h1>Heartwood</h1>
+  <div class="tag">A quiet season at the timberline</div>
+  <div class="go"><button class="btn primary" id="begin" disabled>Loading the valley…</button><button class="btn" id="fresh" hidden>Start a new season</button></div>
+  <div class="help" id="help">Walk with WASD and look with the mouse (or drag to look). Click to swing the axe. E to pick up, man the Timberline, read a stump. T to tow the Timberline. J for the journal.</div>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"}}
+</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
