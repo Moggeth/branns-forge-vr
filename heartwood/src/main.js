@@ -422,6 +422,8 @@ events.on('log_boomed', ({log}) => {
   updateHud();
 });
 
+events.on('raft_full', () => toast('The pen is full · the mill’s tug takes the raft down the lake'));
+
 function completeOrder() {
   const o = orderFor(G.orderIdx);
   G.coins += o.pay; G.stats.earned += o.pay;
@@ -714,10 +716,11 @@ function sleep() {
 // ------------------------------------------------------------------ save / load
 function snapshot() {
   const ground = logs.logs.filter((l) => l.state === 'ground').map((l) => ({sp: l.species, t: l.tree.id, x: +l.pos.x.toFixed(2), z: +l.pos.z.toFixed(2), yaw: +l.yaw.toFixed(3), r: +l.r.toFixed(3)}));
-  const water = logs.logs.filter((l) => l.state === 'water').length;
-  // Fallen trees not yet bucked are saved as their logs.
-  const pending = falls.filter((f) => f.state !== 'falling').map((f) => ({id: f.t.id, dx: +f.dir.x.toFixed(3), dz: +f.dir.z.toFixed(3)}));
-  return {v: 1, day: G.day, tod: +G.tod.toFixed(4), coins: G.coins, orderIdx: G.orderIdx, got: G.got + water, seeds: G.seeds, upgrades: G.upgrades,
+  // Logs still drifting are saved by species and delivered to the boom on load.
+  const water = logs.logs.filter((l) => l.state === 'water').map((l) => ({sp: l.species, t: l.tree.id, r: +l.r.toFixed(3)}));
+  // Fallen (or still falling) trees not yet bucked are saved as their logs.
+  const pending = falls.map((f) => ({id: f.t.id, dx: +f.dir.x.toFixed(3), dz: +f.dir.z.toFixed(3)}));
+  return {v: 1, day: G.day, tod: +G.tod.toFixed(4), coins: G.coins, orderIdx: G.orderIdx, got: G.got, water, seeds: G.seeds, upgrades: G.upgrades,
     ringsRead: G.ringsRead, journal: G.journal, felled: G.felled, planted: G.planted, ground, pending, carry: G.carry, stats: G.stats,
     tl: tl ? {x: +tl.state.pos.x.toFixed(2), z: +tl.state.pos.z.toFixed(2), yaw: +tl.state.yaw.toFixed(3)} : G.tl,
     player: {x: +P.pos.x.toFixed(2), z: +P.pos.z.toFixed(2), yaw: +P.yaw.toFixed(3)}, tlFirst: G.tlFirst};
@@ -760,6 +763,15 @@ function applySave(s) {
     logs.group.add(mesh);
     logs.logs.push({tree, species: g.sp, mesh, r: g.r, len: 4.2, state: 'ground', pos: new THREE.Vector3(g.x, heightAt(g.x, g.z) + g.r, g.z), yaw: g.yaw,
       roll: 0, settle: 1, startY: 0, s: 0, off: 0, bob: 0, spin: 0, slot: -1, value: SPECIES[g.sp].value});
+  }
+  for (const w of Array.isArray(s.water) ? s.water : []) {
+    const tree = forest.trees[w.t] || {id: `w${w.t}`, species: w.sp, seed: 7, radius: 0.4};
+    const mesh = logs.makeMesh(tree, w.r * 1.05, w.r * 0.95, 4.2);
+    logs.group.add(mesh);
+    const log = {tree, species: w.sp, mesh, r: w.r, len: 4.2, state: 'water', pos: new THREE.Vector3(BOOM.x, WATER_Y, BOOM.z), yaw: 0,
+      roll: 0, settle: 1, startY: 0, s: 0, off: 0, bob: 0, spin: 0, slot: -1, value: SPECIES[w.sp].value};
+    logs.logs.push(log);
+    logs.toRaft(log);
   }
   P.carrying = G.carry.length;
   if (s.player) { P.pos.set(s.player.x, 0, s.player.z); P.yaw = s.player.yaw; }
@@ -1030,6 +1042,6 @@ function renderPrompt(c) {
 }
 
 // Debug hooks for automated captures.
-window.__hw = {DEBUG, heightAt, setTitleYaw(v) { TITLE_YAW = v; }, G, P, scene, camera, forest, logs, falls, get tl() { return tl; }, fell, buck, begin, skyS, renderer, readRings, openJournal, events, chop, targetTree, mount, dismount};
+window.__hw = {DEBUG, snapshot, saveGame, heightAt, setTitleYaw(v) { TITLE_YAW = v; }, G, P, scene, camera, forest, logs, falls, get tl() { return tl; }, fell, buck, begin, skyS, renderer, readRings, openJournal, events, chop, targetTree, mount, dismount};
 
 requestAnimationFrame(frame);

@@ -83,8 +83,9 @@ export function createLogs(scene, events) {
   }
 
   function toRaft(log) {
-    const slot = raft.indexOf(null);
-    if (slot < 0) { log.state = 'gone'; log.mesh.visible = false; return; }
+    let slot = raft.indexOf(null);
+    // A full pen never swallows a log: the mill's tug clears it first.
+    if (slot < 0) { towRaft(); events.emit('raft_full', {}); slot = 0; }
     raft[slot] = log;
     log.slot = slot;
     log.state = 'boom';
