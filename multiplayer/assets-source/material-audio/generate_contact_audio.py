@@ -6,7 +6,7 @@ import json,time,wave
 import numpy as np
 from generate_material_audio import band
 SR=32000
-OUT=Path(__file__).resolve().parents[2]/'public/assets/material-audio'
+OUT=Path(__file__).resolve().parent/'legacy'
 def render(kind, seed):
     rng=np.random.default_rng(seed); duration=.62 if kind=='phoenix_call' else .34
     t=np.arange(round(duration*SR))/SR
@@ -35,5 +35,5 @@ if __name__=='__main__':
             x=render(kind,641+k*31+j);name=f'{kind}_{suffix}.wav'
             with wave.open(str(OUT/name),'wb') as w:w.setnchannels(1);w.setsampwidth(2);w.setframerate(SR);w.writeframes((x*32767).astype('<i2').tobytes())
             stats.append({'file':name,'seconds':len(x)/SR,'peak':float(np.max(np.abs(x))),'rms':float(np.sqrt(np.mean(x*x)))})
-    Path(__file__).with_name('contact-audio-metrics.json').write_text(json.dumps({'elapsedSeconds':time.perf_counter()-start,'assets':stats},indent=2),encoding='utf-8')
+    (OUT/'contact-audio-metrics.json').write_text(json.dumps({'elapsedSeconds':time.perf_counter()-start,'assets':stats},indent=2),encoding='utf-8')
     print(f'Generated {len(stats)} mono contact/call variants in {time.perf_counter()-start:.3f}s')

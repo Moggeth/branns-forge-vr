@@ -1,5 +1,6 @@
 """python test_wood_audio_assets.py — objective properties of the shipped audio (not a listening test)."""
 import json
+import hashlib
 import time
 import wave
 from pathlib import Path
@@ -16,7 +17,8 @@ budgets = {  # max duration s; bounds keep one-shots short and the rustle/fractu
     "log_land_heavy": 1.9, "log_settle": 1.2, "log_bounce": .5, "log_grab": .4, "log_stow": .6, "log_toss": .45}
 rows = []
 for name in gen.KIT:
-    path = gen.OUT / f"{name}.wav"
+    path = (ROOT.parent.parent / "public/assets/wood-audio") / f"{name}.wav"
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == m["sounds"][name]["sha256"], name
     with wave.open(str(path), "rb") as w:
         assert (w.getnchannels(), w.getsampwidth(), w.getframerate()) == (1, 2, gen.SR), name
         x = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(float) / 32767
@@ -37,12 +39,12 @@ for name in gen.KIT:
     hi = float(np.sum(spec[f > 6000]) / np.sum(spec))
     assert hi < (.3 if name == "foliage_rustle" else .08), f"{name} bright {hi:.3f}"
     rows.append((name, round(peak, 2), round(tonal, 3), round(hi * 100, 2)))
-    assert m["sounds"][name]["wav_bytes"] == path.stat().st_size, "metrics.json stale: rerun the generator"
+    assert m["sounds"][name]["wav_bytes"] == path.stat().st_size, "metrics.json does not match the reviewed master"
 
 # Character checks that would fail for generic noise: bite has a sharp attack and decays fast;
 # the deep cut carries a creak tail; glance is brighter and lighter than a bite; the landing is the bassiest.
 def load(n):
-    with wave.open(str(gen.OUT / f"{n}.wav"), "rb") as w:
+    with wave.open(str((ROOT.parent.parent / "public/assets/wood-audio") / f"{n}.wav"), "rb") as w:
         return np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(float) / 32767
 def centroid(x):
     s = np.abs(np.fft.rfft(x)) ** 2; f = np.fft.rfftfreq(len(x), 1 / gen.SR); return float(np.sum(f * s) / np.sum(s))
