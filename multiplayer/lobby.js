@@ -8,6 +8,7 @@ import {bindHoldOverlays} from './client/hold-overlays.js';
 import './client/field-overlays.css';
 import {createMenuTabs} from './mobile-compact.js';
 import {performanceSummary} from './client/performance-log.js';
+import {createSessionSender} from './client/session-sender.js';
 import {RESOURCE_RECIPES} from './shared/resources.js';
 import {settlementView} from './shared/resources.js';
 import {spellbookReadiness} from './client/ability-readiness.js';
@@ -392,6 +393,39 @@ function syncActive() {
   updateLookHint();
 }
 
+// Only builds paired with the private receiver can send performance reports.
+const reporting = import.meta.env.VITE_SESSION_REPORTS === '1';
+let reports = null, visitOpen = false;
+if (reporting) {
+  const key = 'branns-forge.share-performance';
+  const choices = [$('sharePerformance'), $('sharePerformanceMenu')];
+  const enabled = store.get(key) !== 'off';
+  const status = message => setText($('deliveryStatus'), message + ' · 30 days');
+  reports = createSessionSender({read:() => game?.performanceReport()?.current, enabled, status});
+  function change(value) {
+    for (const choice of choices) choice.checked = value;
+    reports.setEnabled(value);
+  }
+  for (const choice of choices) {
+    choice.parentElement.hidden = false;
+    choice.checked = enabled;
+    choice.addEventListener('change', () => {
+      store.set(key, choice.checked ? 'on' : 'off');
+      change(choice.checked);
+    });
+  }
+  status(enabled ? 'On' : 'Off');
+  window.addEventListener('storage', e => { if (e.key === key) change(e.newValue === 'on'); });
+  window.addEventListener('online', reports.retry);
+  window.addEventListener('pageshow', reports.retry);
+  window.addEventListener('pagehide', () => reports.checkpoint('hidden'));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) reports.checkpoint('hidden');
+    else reports.retry();
+  });
+  $('world').addEventListener('webglcontextlost', () => reports.checkpoint('context-lost'));
+}
+
 // ---------------------------------------------------------------- connection
 function teardown() {
   startRevision++;
@@ -400,6 +434,8 @@ function teardown() {
   restoreFieldLock=false;holdOverlays?.close();
   clearTimeout(joinTimer);
   game?.setActive(false);
+  reports?.finish();
+  visitOpen = false;
   const old = session; session = null;
   try { old?.dispose(); } catch (error) { console.warn('Session cleanup failed', error); }
   connected = false; playerId = null; appliedRole = null; lastSnapshot = null;
@@ -494,6 +530,11 @@ async function start(attempt) {
 }
 
 function onWelcome(detail) {
+  if (!visitOpen) {
+    game?.resetPerformance();
+    reports?.begin(!!detail.local);
+    visitOpen = true;
+  }
   directoryPending=null;roomBrowser.close();
   playerId = detail.peerId;
   room = String(detail.room || '');
@@ -833,6 +874,7 @@ function openMenu() {
   body.classList.add('menu-open');
   syncActive();
   renderTech();
+  reports?.checkpoint('menu');
   renderPerformance();
   $('resumePlay').focus();
 }
@@ -911,8 +953,8 @@ function renderPerformance() {
   $('copyPerformance').disabled = $('savePerformance').disabled = !run;
   $('performanceFallback').hidden = true;
   setText($('performanceStatus'), data?.storageAvailable === false ? 'Storage unavailable. Save before leaving.'
-    : data?.previous && data.current ? 'Log includes this and the previous session. Stored on this device.'
-    : 'Stored on this device. Only you can share it.');
+    : data?.previous && data.current ? 'Save log includes this and the previous visit.'
+    : 'Save log downloads a copy to this device.');
 }
 function selectPerformanceText(text) {
   const field = $('performanceFallback');

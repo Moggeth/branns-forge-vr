@@ -202,6 +202,10 @@
           <button id="create" class="btn btn-primary btn-large" type="button">Play</button>
           <p class="hint">Joins the busiest world near you, or starts one if they’re all full.</p>
           <button id="newWorld" class="btn btn-secondary new-world-btn" type="button">New world…</button>
+          <label class="performance-choice" hidden>
+            <input type="checkbox" id="sharePerformance">
+            <span>Share performance with the developer<br><small>Frame stats and error counts · 30 days</small></span>
+          </label>
           <button id="runLaunch" hidden class="btn btn-quiet rx-launch-entry" type="button">Expedition Roguelite <span class="rx-exp">Experimental</span></button>
           <!-- Kept for scripts; the welcome screen is just role + Play + guides now. -->
           <button id="solo" class="btn btn-quiet" type="button" hidden>Play solo · no room service needed</button>
@@ -609,6 +613,10 @@
       <summary>Technical details</summary>
       <section class="performance" aria-label="Performance log">
         <h3>Performance</h3>
+        <label class="performance-choice" hidden>
+          <input type="checkbox" id="sharePerformanceMenu">
+          <span>Share performance with the developer<br><small id="deliveryStatus">Private · 30 days</small></span>
+        </label>
         <p id="performanceSummary"></p>
         <div class="performance-actions">
           <button id="copyPerformance" type="button" class="btn btn-quiet" disabled>Copy stats</button>

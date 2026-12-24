@@ -12,7 +12,7 @@ const average = g => g.frames ? {
 } : null;
 
 export function createPerformanceLog({context, build, store = () => localStorage}) {
-  let previous = null, storageAvailable = true, pending = false, idle = null;
+  let previous = null, storageAvailable = true, pending = false, idle = null, xrFrames = 0, lastXR = false;
   try {
     const raw = store().getItem(KEY);
     if (raw && raw.length < 160000) {
@@ -53,7 +53,7 @@ export function createPerformanceLog({context, build, store = () => localStorage
   }
   function current() {
     if (!all.frames) return null;
-    return {version:1, build, started, all:average(all), turning:average(turning), steady:average(steady),
+    return {version:1, build, started, xrFrames, all:average(all), turning:average(turning), steady:average(steady),
       windows:window.frames ? [...windows.slice(-59), summarize()] : windows.slice(),
       worstFrames:hitches.slice(), events:events.slice()};
   }
@@ -65,11 +65,12 @@ export function createPerformanceLog({context, build, store = () => localStorage
       storageAvailable = true;
     } catch { storageAvailable = false; }
   }
-  function sample(ms, moved, cpu, submit, render) {
+  function sample(ms, moved, cpu, submit, render, xr = false) {
     if (pending && ms > 0 && Number.isFinite(ms)) {
       intervals[window.frames] = ms;
       record(all, ms); record(window, ms); record(last.turning ? turning : steady, ms);
       if (last.turning) turns++;
+      if (lastXR) xrFrames++;
       dirty = true;
       if (ms > worst) {
         hitches.push({atMs:round(all.ms), intervalMs:round(ms), ...last,
@@ -85,6 +86,7 @@ export function createPerformanceLog({context, build, store = () => localStorage
     }
     last.turning = moved; last.cpuMs = cpu; last.renderSubmitMs = submit;
     last.calls = render.calls; last.triangles = render.triangles;
+    lastXR = xr;
     pending = true;
   }
   function pause() {

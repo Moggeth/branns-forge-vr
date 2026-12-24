@@ -1777,9 +1777,8 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     else if(event.code==='KeyR'&&active&&!event.ctrlKey&&!event.metaKey&&!event.altKey){event.preventDefault();event.stopImmediatePropagation();if(!event.repeat)turnPlacement((event.shiftKey?-1:1)*Math.PI/4);}},true);
   // Esc while the mouse is captured is swallowed by the browser to release it; treat that release as the cancel.
   listen(document,'pointerlockchange',()=>{if(document.pointerLockElement!==canvas&&inventionPlacement&&wasCaptured&&document.hasFocus()&&!document.hidden)cancelInventionPlacement();});
-  // Prime both sound banks on the first game gesture, before the first physical impact.
   const lastView = new THREE.Quaternion();
-  const perf = createPerformanceLog({
+  const makePerformanceLog = () => createPerformanceLog({
     build: typeof __BRANN_BUILD__ !== 'undefined' ? String(__BRANN_BUILD__) : 'dev',
     context: () => ({
       role, tool, players:snapshot.players.length, enemies:snapshot.enemies?.length ?? 0,
@@ -1789,12 +1788,14 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
       geometries:renderer.info.memory.geometries, detail:content.detailStats() ?? null
     })
   });
+  let perf = makePerformanceLog();
   listen(document, 'visibilitychange', () => { if (document.hidden) perf.pause(); });
-  listen(window, 'pagehide', perf.pause);
+  listen(window, 'pagehide', () => perf.pause());
   listen(canvas, 'webglcontextlost', () => { perf.event('context-lost'); perf.pause(); });
   listen(canvas, 'webglcontextrestored', () => perf.event('context-restored'));
   listen(window, 'error', () => perf.event('error'));
   listen(window, 'unhandledrejection', () => perf.event('rejection'));
+  // Prime both sound banks on the first game gesture, before the first physical impact.
   listen(window, 'pointerdown', () => { if (active) unlockAudio(); });
   listen(window, 'keydown', event => {
     if (!active || /INPUT|TEXTAREA|SELECT/.test(event.target?.tagName) || event.target?.isContentEditable) return;
@@ -1879,7 +1880,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     if (active && role === 'god') { event.preventDefault(); orbitRadius = THREE.MathUtils.clamp(orbitRadius + event.deltaY * 0.03, 10, 70); }
   }, { passive: false });
   listen(renderer.xr, 'sessionstart', () => { perf.pause(); clearInput(); onXRChange(true); camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0); weaponAnchor.visible = false; attachWeapon(); report('VR connected. Stick to walk; trigger to strike.'); });
-  listen(renderer.xr, 'sessionend', () => { clearInput(); adventurePanel.endSession(); onXRChange(false); camera.position.set(0, 1.65, 0); attachWeapon(); resize(); report('VR session ended.'); });
+  listen(renderer.xr, 'sessionend', () => { perf.pause(); clearInput(); adventurePanel.endSession(); onXRChange(false); camera.position.set(0, 1.65, 0); attachWeapon(); resize(); report('VR session ended.'); });
 
   function movement() {
     const x = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
@@ -2191,13 +2192,13 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     }
     const frameCpu=performance.now()-frameStarted;
     frameMetrics.record('frameCpu',frameCpu);
-    const playing=active&&!document.hidden&&!renderer.xr.isPresenting;
-    renderBudget.sample(now,intervalMs,frameCpu,playing);
+    const playing=active&&!document.hidden;
+    renderBudget.sample(now,intervalMs,frameCpu,playing&&!renderer.xr.isPresenting);
     if (playing) {
       // Exclude the render-only weapon kick and negligible orientation jitter.
-      const turning=Math.abs(camera.quaternion.dot(lastView)) < .9999999;
-      perf.sample(intervalMs,turning,frameCpu,submitMs,renderer.info.render);
-      lastView.copy(camera.quaternion);
+      const turning=Math.abs(drawCamera.quaternion.dot(lastView)) < .9999999;
+      perf.sample(intervalMs,turning,frameCpu,submitMs,renderer.info.render,renderer.xr.isPresenting);
+      lastView.copy(drawCamera.quaternion);
     }
   }
   function disposeResources(root) {
@@ -2361,7 +2362,8 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     inspectState(){return {mode:inspect.mode(),active:inspect.active()};},
     handleEvent,
     setDamageNumbers(enabled){combat.setDamageNumbers(!!enabled);},
-    performanceReport: perf.report,
+    resetPerformance() { perf.pause(); perf = makePerformanceLog(); },
+    performanceReport: () => perf.report(),
     setGraphicsMode(value){const ok=renderBudget.mode(value);if(ok)try{localStorage.setItem('branns-forge.graphics',value);}catch{}return ok;},
     diagnostics(){return {lights:lightBudget?.stats()||null,compileGate:compileGate?.stats()||null,emptyDraws:emptyDrawSkip?.stats()||null,remoteBatches:[...remoteBatches].map(([name,b])=>({name,savedDraws:b.savedDraws})),graphics:{...renderBudget.stats(),bufferWidth:canvas.width,bufferHeight:canvas.height},assetQueue:assetQueue.stats(),readiness:readinessCache.stats(),programs:renderer.info.programs.length,startup:{...startup},stormreel:{...stormView.stats(),...stormWeapon.stats(),lightning:lightning.stats(),spires:inventionVisual.spires.stats()},dragon:dragonRide.stats(),inspect:{mode:inspect.mode(),active:inspect.active(),blocked:inspectBlocked},wyrmspout:wyrmStream.stats(),staff:{...staffFx.stats(),holding:staffFx.holding()},pickRiches:pickFx.stats(),cpuTimings:frameMetrics.stats(),rewards:rewards.stats(),presentationTick:renderTick,creatures:combat.creatureStats(),bottle:bottleFx.stats(),emberdew:{guide:flaskGuide.object.visible,contact:flaskGuide.object.children[1].visible,landings:cinderMarkers.object.visible?cinderMarkers.object.count:0,cinderAim,aiming,forecast:{...flaskForecast},hand:emberdewHand.state(),fx:emberdewFx.stats()},trajectory:trajectoryGuide.object.visible,guideTiming:{...guideTiming},rangedEffects:combat.rangedEffectStats(),terrainGeometry:terrainGeometry.stats(),terrainRay:terrainRay.stats(),terrainSampler:terrainSampler.stats(),mountains:mountainArena.stats(),cornerGround:cornerGround.stats(),backTown:inventionVisual.backTownStats(),townLife:inventionVisual.townLifeStats(),mapExtras:inventionVisual.mapExtrasStats(),alpineForest:alpineForest.stats(),collection:pickupHighlight.stats(),landmarks:startingWorld.stats(),enemyShadows:enemyShadows.stats(),meteorCreatures:meteorCreatures.records.size,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,world:content.stats(),detail:content.detailStats(),heroes:heroView.stats(),forge:forge.stats(),inventions:inventionVisual.stats(),fire:fireVisual.stats(),effects:spellVisual.stats(),impacts:impacts.stats(),strike:{kind:strikeClock.kind,trail:swingTrail.stats(),punch:[...viewPunch.value],predicted:impactLedger.size},expedition:expedition.stats(),expeditionPanel:(({shown,redraws})=>({shown,redraws}))(adventurePanel.state()),orchard:orchard.stats(),underways:underways.stats(),mounts:mountView.stats(),wilds:wildsView.active()?{...wildsView.stats(),places:wildsPlaces.stats(),far:camera.far,fog:[scene.fog.near,scene.fog.far]}:null,sky:skyCycle.stats(),ents:entView.stats(),stumplings:stumplingView.stats(),meadow:meadow.stats(),oreGlint:oreGlint.stats(),skyline:skyline.stats(),larimarCove:larimarCove.stats(),audio:{foley:foleyStats(audioContext),goldenArrow:siegebirdAudio?.stats.gold??null,contextState:audioContext?.state??null,sampleRate:audioContext?.sampleRate??null,wood:woodAudio?.stats()??null,material:materialAudio?.stats()??null,mix:audioMix?.stats()??null,kit:soundKit?.stats()??null,ambience:ambience?.stats()??null}};},
     clearControls: clearInput,
