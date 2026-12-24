@@ -1,8 +1,9 @@
+import {createGoldenArrow} from './siegebird-gold.js';
 import {accent} from './foley.js';
 // Siegebird reload audio, layered on the game's shared AudioContext.
 // Local player only: string release, ratchet while winding, the latch, a songbird call as the bird
 // arrives (one voice per plumage), wingbeats while it hovers, the bolt seating, and the golden bird's chime.
-// Panned to the side the bird comes from. Bounded: every voice stops itself within ~0.9 s.
+// Panned to the side the bird comes from. Golden phrases have their own bounded voices.
 
 // Short call phrases per plumage: [startHz, endHz, seconds, gap] notes.
 const CALLS = Object.freeze({
@@ -12,7 +13,7 @@ const CALLS = Object.freeze({
   cardinal: [[3200, 1600, .13, .04], [3000, 1700, .11, 0]],                                    // down-slurred "birdie"
   chickadee: [[3700, 3600, .06, .03], [3300, 3200, .05, .03], [2400, 2300, .12, 0]],          // "chick-a-dee"
   greenfinch: [[3000, 3300, .035, .015], [3100, 3400, .035, .015], [3000, 3300, .035, .015], [3200, 3500, .035, 0]], // trill
-  golden: [[1568, 1568, .1, .02], [1976, 1976, .1, .02], [2349, 2349, .1, .02], [3136, 3136, .22, 0]], // bright arpeggio
+  golden: [[2920, 3610, .135, .305], [3490, 3000, .106, 0]], // two peeps even while the recording loads
 });
 
 export function createSiegebirdAudio({context, volume = 1} = {}) {
@@ -26,7 +27,9 @@ export function createSiegebirdAudio({context, volume = 1} = {}) {
     for (let i = 0; i < d.length; i++) { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; d[i] = (seed / 2147483648) - 1; }
     return noise;
   };
-  const stats = {voices: 0};
+  const gold = createGoldenArrow(context, out);
+  const stats = {voices: 0, gold: gold.stats};
+  let softenUntil = 0;
   function bus(pan = 0) {
     const g = context.createGain(); g.gain.value = 0;
     if (context.createStereoPanner) { const p = context.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p).connect(out); }
@@ -55,24 +58,30 @@ export function createSiegebirdAudio({context, volume = 1} = {}) {
       tone({type: 'triangle', from: 196, to: 92, length: .26, gain: .16});
       tone({type: 'sawtooth', from: 294, to: 140, length: .12, gain: .035});
       hiss({length: .07, gain: .2, freq: 900, q: .8});
-      if (golden) for (const [f, a] of [[1047, .05], [1568, .04], [2093, .035], [3136, .02]]) tone({from: f, length: .9, gain: a, at: .01, attack: .01});
+      if (golden) softenUntil = context.currentTime + .72;
+      if (golden && !gold.fire()) for (const [f, a] of [[1047, .05], [1568, .04], [2093, .035], [3136, .02]]) tone({from: f, length: .9, gain: a, at: .01, attack: .01});
     },
     // One ratchet tooth on the crank.
     click(index = 0) {
-      accent(context, out, 'click', .083);
-      hiss({length: .014, gain: .055, freq: 4200 + (index % 3) * 300, q: 3});
-      tone({type: 'square', from: 2600, to: 1900, length: .011, gain: .009});
+      const level = context.currentTime < softenUntil ? .22 : 1;
+      accent(context, out, 'click', .083 * level);
+      hiss({length: .014, gain: .055 * level, freq: 4200 + (index % 3) * 300, q: 3});
+      tone({type: 'square', from: 2600, to: 1900, length: .011, gain: .009 * level});
     },
     // Cone clutch biting back onto the pinion shaft before the wind: a dull bronze clunk.
     engage() { tone({type: 'triangle', from: 210, to: 120, length: .07, gain: .05}); hiss({length: .04, gain: .05, freq: 900, q: 1.2}); },
     latch() { tone({type: 'square', from: 1300, to: 640, length: .035, gain: .03}); hiss({length: .03, gain: .09, freq: 2500, q: 2}); },
     // The bird's call as it swoops in from its side.
     call(plumage = 'kingfisher', side = 1, golden = false, delay = 0) {
-      let at = delay;
-      for (const [a, b, len, gap] of CALLS[golden ? 'golden' : plumage] || CALLS.kingfisher) {
-        tone({from: a, to: b, at, length: len, gain: golden ? .05 : .045, pan: side * .7, attack: .008}); at += len + gap;
+      if (golden) {
+        softenUntil = context.currentTime + .62;
+        if (gold.enter(side)) return;
       }
-      if (golden) hiss({at: delay, length: .5, gain: .03, freq: 7000, q: .7, pan: side * .6});
+      const level = !golden && context.currentTime < softenUntil ? .25 : 1;
+      let at = golden ? .04 : delay;
+      for (const [a, b, len, gap] of CALLS[golden ? 'golden' : plumage] || CALLS.kingfisher) {
+        tone({from: a, to: b, at, length: len, gain: golden ? .095 : .045 * level, pan: side * .7, attack: .008}); at += len + gap;
+      }
     },
     // Wingbeats while hovering: noise gated at the flap rate.
     flutter(side = 1, length = .26, rate = 15, delay = 0) {
@@ -84,7 +93,7 @@ export function createSiegebirdAudio({context, volume = 1} = {}) {
     seat(golden = false) {
       accent(context, out, 'lock', .14);
       tone({from: 620, to: 330, length: .06, gain: .07}); hiss({length: .025, gain: .06, freq: 1800, q: 1.5});
-      if (golden) { tone({from: 2637, length: .6, gain: .03, at: .02}); tone({from: 3951, length: .5, gain: .018, at: .05}); }
+      if (golden && !gold.seat()) { tone({from: 2637, length: .6, gain: .03, at: .02}); tone({from: 3951, length: .5, gain: .018, at: .05}); }
     },
     ready() { tone({from: 2350, length: .07, gain: .012}); },
     // Perfect wind: the pawl rings true. A bright resonant fifth over a soft shimmer (blue resonance in sound).
@@ -94,7 +103,7 @@ export function createSiegebirdAudio({context, volume = 1} = {}) {
     },
     // A mistimed press: the trigger knocks against the held pawl.
     fumble() { tone({type: 'triangle', from: 300, to: 190, length: .05, gain: .035}); hiss({length: .02, gain: .04, freq: 1400, q: 2}); },
-    stats,
-    dispose() { try { out.disconnect(); } catch { /* already gone */ } },
+    stats, readyBank: gold.ready, stow: gold.stow, landed: gold.landed,
+    dispose() { gold.dispose(); try { out.disconnect(); } catch { /* already gone */ } },
   };
 }

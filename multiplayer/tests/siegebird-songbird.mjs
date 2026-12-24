@@ -139,6 +139,36 @@ step(R.gone + .01); assert.equal(birdRoot().visible, false, 'flown off');
   assert.ok(clips.reduce((n, [, v]) => n + v, 0) <= 6, `bird flight clips the crossbow ${JSON.stringify(clips)}`);
 }
 
+// The first slot can be empty after just one reload. A delayed golden roll
+// corrects that bolt, calls once, and cannot keep a bird alive on respawn.
+flock.rest(visual);
+flock.shot(visual, {n: 1, playerId: 'p1', time: 15});
+flock.update(visual, 15.81);
+flock.inform(visual, {n: 1, golden: true});
+assert.equal(flock.update(visual, 15.89).cues.filter(c => c.cue === 'golden' && c.seated).length, 1);
+assert.ok(flock.loadedGolden(visual));
+flock.inform(visual, {n: 1, golden: true});
+assert.deepEqual(flock.update(visual, 15.94).cues, []);
+flock.rest(visual);
+
+// Compare identical poses at the two peeps. Only the bird should lean.
+function poses(golden) {
+  flock.shot(visual, {n: 1, playerId: 'p1', time: 17, golden});
+  flock.update(visual, 17.27);
+  const result = [.37,.80].map(t => {
+    flock.update(visual, 17+t, {reloadTime:Math.min(t, R.arrive)});
+    visual.updateWorldMatrix(true,true);
+    return {body:birdRoot().quaternion.clone(), shaft:carried().matrixWorld.clone()};
+  });
+  flock.rest(visual);
+  return result;
+}
+const normal = poses(false), royal = poses(true);
+for (const [i, pose] of royal.entries()) {
+  assert.ok(pose.body.angleTo(normal[i].body) > .25, 'the bird tilts at each peep');
+  assert.ok(pose.shaft.elements.every((n,j) => Math.abs(n-normal[i].shaft.elements[j]) < 1e-6), 'the bolt stays steady');
+}
+
 // 6. Golden: carried, seated and loaded state; plain again on rest. Bird clones share the template geometry.
 flock.shot(visual, {n: 2, playerId: 'p1', time: 20}); flock.inform(visual, {n: 2, golden: true});
 flock.update(visual, 20 + R.enter + .05, {});

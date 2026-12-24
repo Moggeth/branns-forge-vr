@@ -289,6 +289,15 @@ export function createSiegebirdFlock({birdTemplate, crossbowTemplate, maxDistanc
     rig.birds.forEach((b, slot) => { if (b && !rig.reloads.some(r => r.n % 2 === slot)) b.root.visible = false; });
     rig.reloads.forEach((r, i) => {
       const t = r.t;
+      // The roll may reach a peer after entry or even after the bolt seated.
+      // Start the double take once, on real time, including during a VR hold.
+      if (r.golden && t >= R.enter && r.peepAt === undefined) {
+        r.peepAt = time; goldenFx(rig);
+        if (r.last >= R.enter) {
+          cues.push({cue:'golden', side:r.side, seated:r.seated});
+          if (r.seated && i === rig.reloads.length - 1) setLoadedBolt(rig, true, r.plumage);
+        }
+      }
       // Bird slot follows reload parity so a fresh shot never steals the bird still flying off.
       const bird = rig.birds[r.n % 2] ||= makeBird(rig);
       // Once clear of the sight picture the bird leaves the crossbow for the world: a tree perch or the mountains.
@@ -298,7 +307,16 @@ export function createSiegebirdFlock({birdTemplate, crossbowTemplate, maxDistanc
       else {
         dress(bird, r.plumage, r.golden === true);
         bird.root.visible = true; placeBird(bird, pose, r.wing); active = bird;
-        if (r.golden === true && bird.halo) bird.halo.material.opacity = .75 + .25 * Math.sin(r.wing * 19);
+        if (r.golden === true) {
+          // Cock the body around the talons in time with the two recorded peeps.
+          // Undo that exact roll on the carry pivot so the shaft stays level.
+          const age = time - r.peepAt;
+          const lean = Math.exp(-(((age - .1) / .063) ** 2)) - Math.exp(-(((age - .53) / .072) ** 2));
+          const roll = r.side * .32 * lean;
+          bird.root.rotateZ(roll);
+          if (bird.carry?.visible) bird.carry.quaternion.premultiply(tmp.qr.setFromAxisAngle(tmp.axis.set(0, 0, 1), -roll));
+          if (bird.halo) bird.halo.material.opacity = .55 + .44 * Math.abs(lean);
+        }
       }
       if (t >= R.enter && r.last < R.enter) cues.push({cue: 'enter', n: r.n, side: r.side, plumage: r.plumage, golden: r.golden === true});
       if (t >= R.seat && !r.seated) {
@@ -534,7 +552,7 @@ export function createSiegebirdFlock({birdTemplate, crossbowTemplate, maxDistanc
   // Plumage index of the bird that fletched the seated bolt (-1: the plain factory fletching).
   function loadedFletch(visual) { return visual.userData.siegebirdFlock?.fletch ?? -1; }
   // Equip / respawn with a bolt already on the rail (no bird).
-  function rest(visual, golden = false) { const rig = rigFor(visual); rig.reloads = []; for (const b of rig.birds) b.root.visible = false; setLoadedBolt(rig, golden); }
+  function rest(visual, golden = false) { const rig = rigFor(visual); rig.reloads = []; rig.birds.forEach(b => { b.root.visible = false; }); setLoadedBolt(rig, golden); }
 
   function dispose() {
     if (world) { world.group.removeFromParent(); roost.length = 0; world = null; }
