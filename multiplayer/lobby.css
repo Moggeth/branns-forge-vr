@@ -393,7 +393,7 @@ body[data-role="hero"] .god-tools, body[data-role="god"] .hero-help, body[data-r
 .tech-list { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 6px 0 0; font-size: .8rem; color: var(--muted); }
 .performance { margin: 6px 0 12px; }
 .performance-choice:not([hidden]) { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 6px; font-size: .85rem; line-height: 1.35; cursor: pointer; text-align: left; }
-.performance-choice input { width: 20px; height: 20px; accent-color: var(--brass); flex: none; }
+#sharePerformance, #sharePerformanceMenu { width: 20px; height: 20px; min-height: 20px; margin: 0; padding: 0; accent-color: var(--brass); flex: none; cursor: pointer; }
 .performance-choice small { color: var(--muted); font-size: .8rem; }
 .performance h3 { color: var(--brass); }
 #performanceSummary { white-space: pre-line; font-size: .9rem; font-variant-numeric: tabular-nums; margin: 4px 0; }
