@@ -1,3 +1,4 @@
+import {accent} from './foley.js';
 // Reward moments: every win the simulation reports answers with light, sound and touch.
 // Presentation only. It reads broadcast events, never writes shared state, and is safe
 // for late joiners (a missed event simply plays nothing). Quest budget: no lights, no
@@ -172,8 +173,10 @@ export function createRewardMoments({scene, camera, height = () => 0, audio = ()
       q.copy(at).sub(eye).normalize(); origin.set(1, 0, 0).applyQuaternion(camera.quaternion); pan = Math.max(-.85, Math.min(.85, q.dot(origin))); }
     try {
       const t0 = ctx.currentTime + .005, out = ctx.createGain(); out.gain.value = (name === 'victory' ? .085 : .06) * gainScale;
+      const highlight = name === 'victory' ? 'fanfare' : name === 'warning' ? 'bell' : 'gold';
       let tail = out; if (typeof ctx.createStereoPanner === 'function') { const p = ctx.createStereoPanner(); p.pan.value = pan; out.connect(p); tail = p; }
       tail.connect(ctx.destination);
+      accent(ctx, out, highlight, 1.5, t0);
       let end = t0;
       for (const [freq, at0, decayScale = 1] of NOTES[name]) {
         const decay = (name === 'victory' ? 1.8 : name === 'warning' ? 1.2 : .55) * decayScale;

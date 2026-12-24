@@ -1,3 +1,4 @@
+import {accent} from './foley.js';
 // Sunthread, the Radiant staff: presentation for the held staff (assets-source/radiant-staff, public/assets/staff.glb).
 // Everything here is local and per frame on the presentation clock; nothing touches the simulation yet.
 //
@@ -203,6 +204,7 @@ function createAudio(getContext) {
   const ctx = () => { const c = getContext?.(); return c && c.state !== 'closed' ? c : null; };
   function bell(freqs, gain = .06, decay = 1.2, at = 0) {
     const c = ctx(); if (!c) return; const t = c.currentTime + at, out = c.createGain(); out.gain.value = gain; out.connect(c.destination);
+    accent(c, out, 'magic', 1, t);
     freqs.forEach((f, i) => { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f;
       g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(1 / (i + 1), t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + decay * (1 - i * .15));
       o.connect(g).connect(out); o.start(t); o.stop(t + decay + .05); });

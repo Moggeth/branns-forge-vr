@@ -1,4 +1,5 @@
-// Dragon streak sounds, procedural Web Audio (no downloads): a goofy-big roar, fireball whooshes, booms, a breath hiss
+import {accent} from './foley.js';
+// Dragon streak sounds, recordings layered with Web Audio: a goofy-big roar, fireball whooshes, booms, a breath hiss
 // loop, streak chimes and a little fanfare when the dragon is earned. Spatialised by distance and left/right pan from the
 // listener pose; at most MAX_VOICES one-shots at once and every gain ramps, so nothing clicks or piles up.
 const MAX_VOICES = 12;
@@ -46,6 +47,7 @@ export function createDragonAudio(getContext) {
     /** A big, slightly silly roar: a growling saw through a vowel filter that wobbles, over a breathy rush. */
     roar(position, listener, {level = .9, pitch = 1} = {}) {
       if (!ready() || !claim()) return; const t = ctx.currentTime, dest = place(position, listener, level);
+      accent(ctx, dest, 'roar', .64, t, pitch);
       const o = ctx.createOscillator(), wob = ctx.createOscillator(), wg = ctx.createGain(), f = ctx.createBiquadFilter(), g = ctx.createGain();
       o.type = 'sawtooth'; o.frequency.setValueAtTime(150 * pitch, t); o.frequency.exponentialRampToValueAtTime(210 * pitch, t + .25); o.frequency.exponentialRampToValueAtTime(70 * pitch, t + 1.3);
       wob.frequency.value = 23; wg.gain.value = 18 * pitch; wob.connect(wg).connect(o.frequency);
@@ -54,10 +56,11 @@ export function createDragonAudio(getContext) {
       hiss(dest, t, {from: 1400, to: 500, q: .7, peak: .35, attack: .06, hold: .3, decay: .9});
     },
     /** One fireball leaving the mouth. */
-    whoosh(position, listener) { if (!ready() || !claim()) return; const t = ctx.currentTime, d = place(position, listener, .55); done(hiss(d, t, {from: 300, to: 2400, q: 1.6, peak: .6, attack: .05, decay: .4})); tone(d, t, {type: 'triangle', from: 220, to: 90, peak: .18, attack: .01, decay: .35}); },
+    whoosh(position, listener) { if (!ready() || !claim()) return; const t = ctx.currentTime, d = place(position, listener, .55); accent(ctx, d, 'flame', .39, t); done(hiss(d, t, {from: 300, to: 2400, q: 1.6, peak: .6, attack: .05, decay: .4})); tone(d, t, {type: 'triangle', from: 220, to: 90, peak: .18, attack: .01, decay: .35}); },
     /** An impact; `big` for the dive. */
     boom(position, listener, big = false) {
       if (!ready() || !claim()) return; const t = ctx.currentTime, d = place(position, listener, big ? 1 : .75);
+      accent(ctx, d, 'blast', big ? .55 : .36, t);
       done(hiss(d, t, {from: big ? 900 : 1600, to: 120, type: 'lowpass', q: .9, peak: big ? .95 : .7, attack: .004, decay: big ? 1.6 : .7}));
       tone(d, t, {from: big ? 95 : 130, to: 32, peak: big ? .9 : .6, attack: .004, decay: big ? 1.1 : .45});
       hiss(d, t + .02, {from: 4000, to: 1500, type: 'highpass', q: .6, peak: .25, attack: .003, decay: .25, rate: 1.4});
@@ -69,6 +72,7 @@ export function createDragonAudio(getContext) {
         const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), low = ctx.createBiquadFilter(), lg = ctx.createGain();
         src.buffer = noiseBuffer(); src.loop = true; f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = .8; low.type = 'lowpass'; low.frequency.value = 220; g.gain.value = .0001; lg.gain.value = .0001;
         const dest = place(position, listener, 1); src.connect(f).connect(g).connect(dest); src.connect(low).connect(lg).connect(dest); src.start(t);
+        accent(ctx, dest, 'flame', amount * .42, t, .77);
         breath = {src, g, lg, f, dest};
       }
       if (!breath) return;
@@ -77,9 +81,9 @@ export function createDragonAudio(getContext) {
       if (amount <= .01) { const b = breath; breath = null; b.g.gain.setTargetAtTime(.0001, t, .08); b.lg.gain.setTargetAtTime(.0001, t, .08); b.src.stop(t + .5); }
     },
     /** Streak progress: a brighter note for each kill. */
-    chime(count) { if (!ready() || !claim()) return; const t = ctx.currentTime, d = place(null, null, .35), f = 523.25 * 2 ** ([0, 2, 4, 7, 9][Math.max(0, Math.min(4, count - 1))] / 12); done(tone(d, t, {type: 'triangle', from: f, peak: .4, attack: .005, decay: .5})); tone(d, t, {from: f * 2, peak: .12, attack: .005, decay: .3}); },
+    chime(count) { if (!ready() || !claim()) return; const t = ctx.currentTime, d = place(null, null, .35), f = 523.25 * 2 ** ([0, 2, 4, 7, 9][Math.max(0, Math.min(4, count - 1))] / 12); accent(ctx, d, 'bell', .31, t, f / 641.5, .58); done(tone(d, t, {type: 'triangle', from: f, peak: .4, attack: .005, decay: .5})); tone(d, t, {from: f * 2, peak: .12, attack: .005, decay: .3}); },
     /** Dragon earned: a rising three-note horn call, then a distant roar. */
-    fanfare() { if (!ready() || !claim()) return; const t = ctx.currentTime, d = place(null, null, .5); let last = null; [392, 523.25, 783.99].forEach((f, i) => { last = tone(d, t + i * .13, {type: 'sawtooth', from: f, peak: .16, attack: .02, hold: i === 2 ? .25 : .05, decay: .3}); }); done(last); },
+    fanfare() { if (!ready() || !claim()) return; const t = ctx.currentTime, d = place(null, null, .5); accent(ctx, d, 'magic', .4, t); let last = null; [392, 523.25, 783.99].forEach((f, i) => { last = tone(d, t + i * .13, {type: 'sawtooth', from: f, peak: .16, attack: .02, hold: i === 2 ? .25 : .05, decay: .3}); }); done(last); },
     stop() { if (breath) { try { breath.src.stop(); } catch {} breath = null; } },
     stats() { return {voices, breath: !!breath}; },
   };

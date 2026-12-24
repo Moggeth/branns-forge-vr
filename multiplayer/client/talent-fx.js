@@ -1,3 +1,4 @@
+import {accent} from './foley.js';
 import * as THREE from 'three';
 
 // Hero progression and weapon-talent presentation. Presentation only: every effect starts from a host event
@@ -181,6 +182,7 @@ export function playTalentSound(context, event, gain = 1) {
   if (!context || gain <= .01 || context.state === 'closed') return false;
   const now = context.currentTime, out = context.createGain();
   out.gain.value = gain; out.connect(context.destination);
+  accent(context, out, 'magic', .18, now);
   const tone = (hz, at, dur, level, type = 'triangle') => {
     const o = context.createOscillator(), g = context.createGain();
     o.type = type; o.frequency.setValueAtTime(hz, now + at);

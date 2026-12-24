@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
 <title>Sound Lab</title>
 <style>
   :root { color-scheme: dark; }
@@ -9,23 +10,27 @@
   h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 18px 0 6px; color: #9cf; }
   p { margin: 0 0 10px; color: #aab; }
   .row { display: flex; flex-wrap: wrap; gap: 6px; }
-  button { background: #262b38; color: #eef; border: 1px solid #3a4256; border-radius: 8px; padding: 8px 10px; font: inherit; cursor: pointer; }
+  button { background: #262b38; color: #eef; border: 1px solid #3a4256; border-radius: 8px; padding: 8px 10px; min-height: 44px; font: inherit; cursor: pointer; }
   button:active { background: #33405c; }
 </style>
 </head>
 <body>
 <h1>Sound Lab</h1>
-<p>Every procedural cue from the sound pass, through the same mixing desk the game uses. Tap to listen.</p>
+<p>Recordings and procedural layers through the game's mixer. Tap to listen.</p>
 <div id="groups"></div>
+<output id="status" aria-live="polite"></output>
 <script type="module">
+import {prepareFoley, foleyStats} from "../client/foley.js";
 import {createAudioMix} from '../client/audio-mix.js';
 import {createSoundKit} from '../client/sound-kit.js';
 import {createSpellAudio} from '../client/spell-audio.js';
 import {createAmbienceAudio} from '../client/ambience-audio.js';
 
-const SPELLS = ['raise', 'lower', 'wall', 'sunder', 'crystal', 'grove', 'ring', 'heal', 'lightning', 'frost', 'wave', 'spring', 'blessing', 'rainfall', 'quake', 'skeleton', 'squad', 'golem', 'awaken', 'wildwake'];
+const SPELLS = ['raise', 'lower', 'wall', 'sunder', 'crystal', 'grove', 'ring', 'heal', 'lightning', 'frost', 'wave', 'spring', 'blessing', 'rainfall', 'quake', 'skeleton', 'squad', 'golem', 'awaken', 'wildwake', 'sapper', 'muster', 'rabble', 'starfall'];
 const GROUPS = {
   'Combat': [['swing', {tool: 'axe'}, 'swing (axe)'], ['swing', {tool: 'pick'}, 'swing (pick)'], ['swing', {tool: 'hammer'}, 'swing (hammer)'], 'death_bone', 'death_stone', 'death_soft', 'detach', 'hurt', 'hero_down', 'respawn', 'shoot', 'radiant', 'shockwave', 'saw', 'splat', 'ignite', ['throw', {hard: true}, 'throw'], 'flame_puff', 'unfurl', 'bloop'],
+  'Bone and tool impacts': ['skull_thunk', 'bone_shatter', 'bone_clack', 'strike_ring', 'strike_wrench', 'strike_earth'],
+  'Water': ['turtle_breath', 'water_splash', 'turtle_bubble'],
   'Hero': [['step', {surface: 'grass'}, 'step grass'], ['step', {surface: 'stone'}, 'step stone'], ['step', {surface: 'snow'}, 'step snow'], ['step', {surface: 'wet'}, 'step wet'], 'jump', 'land', ['swap', {metal: true}, 'swap metal'], ['swap', {metal: false}, 'swap wood']],
   'Keeps and battles': ['turret_fire', 'shield_block', 'shield_up', 'shield_down', 'part_broken', 'battle_start', 'battle_wave', 'battle_victory', 'battle_stop', 'telegraph', 'star_impact', 'stage', 'support'],
   'Building and gathering': [['pickup', {material: 'iron'}, 'pickup ore'], ['pickup', {material: 'gold'}, 'pickup gold'], ['pickup', {material: 'gems'}, 'pickup gems'], ['pickup', {material: 'stone'}, 'pickup stone'], 'build', 'place', 'forge_success', 'forge_fail', 'smelt', 'worker_summon', 'deliver', 'reward', 'resource_use'],
@@ -44,6 +49,9 @@ const items = [];
 for (const [group, list] of Object.entries(GROUPS)) for (const entry of list) { const [name, opts, label] = Array.isArray(entry) ? entry : [entry, {}, entry]; items.push({group, label, play: r => r.kit.play(name, null, null, {...opts, gap: 0})}); }
 for (const spell of SPELLS) items.push({group: 'God spells', label: spell, play: r => r.spells.play({spell, position: [0, 0, 0]}, {x: 0, z: 0}, true)});
 items.push({group: 'God spells', label: 'starfall impact', play: r => r.spells.play({spell: 'starfall', phase: 'impact', position: [0, 0, 0]}, {x: 0, z: 0}, true)});
+for (const gift of ['charge', 'swift', 'blessing', 'bloom_level', 'charged_strike', 'material']) {
+  items.push({group:'Gifts', label:gift, play:r => r.spells.gift({gift, position:[0,0,0]}, {x:0,z:0}, true)});
+}
 const AMBIENCE = {
   'day birds': {night: 0, weights: {clear: 1}}, 'night crickets + owl': {night: 1, weights: {clear: 1}},
   'tavern + fountain': {night: .2, weights: {clear: 1}, town: true}, 'high god view': {night: 0, weights: {clear: 1}, altitude: 40},
@@ -64,8 +72,12 @@ for (const group of [...new Set(items.map(i => i.group))]) {
   const row = document.createElement('div'); row.className = 'row'; groups.append(row);
   for (const item of items.filter(i => i.group === group)) {
     const b = document.createElement('button'); b.textContent = item.label; row.append(b);
-    b.onclick = () => {
+    b.onclick = async () => {
       live ??= rig(new AudioContext()); live.view.resume?.();
+      const status = document.querySelector('#status');
+      status.textContent = 'Loading recordings…';
+      const ok = await prepareFoley(live.view);
+      status.textContent = ok ? item.label : 'Using synthesized sounds. Reload to retry the download.';
       if (item.ambience) { let left = 8; ambienceRun(live, item.ambience, 8, (step, amb) => { const id = setInterval(() => { step(.1); if ((left -= .1) <= 0) { clearInterval(id); amb.dispose(); } }, 100); }); }
       else item.play(live);
     };
@@ -86,6 +98,7 @@ window.renderAll = async ({withWav = false} = {}) => {
   const results = [];
   for (const item of items) {
     const seconds = item.ambience ? 8 : 3.2, ctx = new OfflineAudioContext(2, Math.ceil(44100 * seconds), 44100), r = rig(ctx);
+    if (!await prepareFoley(r.view)) throw Error(foleyStats(r.view).error);
     if (item.ambience) {
       ambienceRun(r, item.ambience, seconds, step => { for (let t = .1; t < seconds; t += .1) ctx.suspend(t).then(() => { step(.1); ctx.resume(); }); step(.1); });
     } else item.play(r);
@@ -94,7 +107,7 @@ window.renderAll = async ({withWav = false} = {}) => {
     for (let c = 0; c < 2; c++) { const d = buffer.getChannelData(c); for (let i = 0; i < n; i++) { const v = Math.abs(d[i]); if (v > peak) peak = v; sum += v * v; } }
     // "loudness": RMS over the loudest 300 ms window, so short and long cues compare fairly.
     const w = 13230, d0 = buffer.getChannelData(0); let best = 0, acc = 0; for (let i = 0; i < n; i++) { acc += d0[i] * d0[i]; if (i >= w) acc -= d0[i - w] * d0[i - w]; if (i >= w - 1) best = Math.max(best, acc); }
-    results.push({group: item.group, label: item.label, peak: +peak.toFixed(3), loud: +Math.sqrt(best / w).toFixed(4), ...(withWav ? {wav: wav(buffer)} : {})});
+    results.push({layers: foleyStats(r.view).played, loops: foleyStats(r.view).loops, group: item.group, label: item.label, peak: +peak.toFixed(3), loud: +Math.sqrt(best / w).toFixed(4), ...(withWav ? {wav: wav(buffer)} : {})});
   }
   return results;
 };

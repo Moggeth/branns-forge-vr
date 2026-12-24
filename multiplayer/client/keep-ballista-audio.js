@@ -1,4 +1,5 @@
-// Keep ballista sound, synthesised on the game's shared AudioContext (no files). Each moment reads by ear alone:
+import {accent} from './foley.js';
+// Keep ballista sound, layered on the game's shared AudioContext. Each moment reads by ear alone:
 //   Sunlance  draw     a wooden creak and a rising glassy shimmer that climbs with the draw; a bright bell "ting" on
 //                      the golden beat (release now for a Dawnbreak)
 //             loose    a deep bow thrum, a brassy snap and an airy whoosh; a Dawnbreak adds a rising choir-like chord
@@ -61,6 +62,7 @@ export function createKeepBallistaAudio({audio = () => null, listener = () => nu
   // --- Sunlance ---------------------------------------------------------------------------------------------------
   function loose({perfect = false, charge = .5, at = null, local = false} = {}) {
     if (!ready()) return; const o = out(place(at, local), local ? 1 : .85), k = .55 + .45 * charge;
+    accent(ctx, o, 'bow', .26);
     tone(o, {type: 'triangle', from: 110, to: 62, length: .28, gain: .55 * k});     // deep bow thrum
     tone(o, {type: 'sawtooth', from: 340, to: 180, length: .08, gain: .16});          // brassy snap
     hiss(o, {type: 'highpass', from: 1800, length: .05, gain: .55});
@@ -69,6 +71,7 @@ export function createKeepBallistaAudio({audio = () => null, listener = () => nu
   }
   function land({material = 'earth', perfect = false, at = null} = {}) {
     if (!ready()) return; const o = out(place(at), .9);
+    accent(ctx, o, 'guard', .26);
     tone(o, {from: material === 'flesh' ? 180 : material === 'wood' ? 260 : 120, to: 70, length: .12, gain: .55});
     hiss(o, {from: material === 'wood' ? 1400 : 900, q: 1.4, length: .1, gain: .35});
     tone(o, {from: 1568, at: .02, length: .4, gain: .09}); tone(o, {from: 2093, at: .05, length: .35, gain: .06}); // crystal chime
@@ -76,22 +79,26 @@ export function createKeepBallistaAudio({audio = () => null, listener = () => nu
   }
   function burst(at = null) {
     if (!ready()) return; const o = out(place(at), 1);
+    accent(ctx, o, 'blast', .26);
     for (const [f, g] of [[392, .2], [587, .14], [784, .12], [1175, .08]]) tone(o, {from: f, length: 1.6, gain: g, attack: .004}); // struck bell
     tone(o, {from: 90, to: 40, length: .5, gain: .7}); hiss(o, {type: 'lowpass', from: 1400, to: 200, length: .6, gain: .4});
   }
   function drawStart({at = null, local = false} = {}) {
     if (!ready()) return; const o = out(place(at, local), local ? .8 : .5);
+    accent(ctx, o, 'creak', .26);
     clicks(o, {n: 5, every: .09, from: 900, gain: .22, accel: 1.15}); // wooden creak
     tone(o, {type: 'triangle', from: 330, to: 660, length: 1.1, gain: .05, attack: .3}); // shimmer
   }
   function perfectBeat() {
     if (!ready()) return; const o = out({gain: 1, pan: 0}, 1);
+    accent(ctx, o, 'bell', .12);
     tone(o, {from: 1760, length: .5, gain: .18, attack: .002}); tone(o, {from: 2637, at: .03, length: .4, gain: .1, attack: .002});
   }
 
   // --- Gnashjaw ---------------------------------------------------------------------------------------------------
   function spit({at = null, local = false} = {}) {
     if (!ready()) return; const o = out(place(at, local), local ? 1 : .85);
+    accent(ctx, o, 'swing', .26);
     hiss(o, {from: 1600, q: 2.5, length: .05, gain: .7});                      // jaw clack
     tone(o, {type: 'square', from: 210, to: 140, length: .05, gain: .18});
     tone(o, {from: 95, to: 45, length: .22, gain: .7});                         // heavy thunk
@@ -99,15 +106,18 @@ export function createKeepBallistaAudio({audio = () => null, listener = () => nu
   }
   function hook(at = null) {
     if (!ready()) return; const o = out(place(at), 1);
+    accent(ctx, o, 'steel', .26);
     tone(o, {type: 'square', from: 180, to: 90, length: .09, gain: .25}); hiss(o, {from: 700, q: 1.2, length: .12, gain: .5}); // meaty clank
     tone(o, {type: 'triangle', from: 260, to: 520, at: .05, length: .25, gain: .1}); // chain goes taut
   }
   function yank(at = null) {
     if (!ready()) return; const o = out(place(at), 1);
+    accent(ctx, o, 'sweep', .26);
     tone(o, {from: 120, to: 55, length: .16, gain: .6}); chain(o, 0, 6, .02);
   }
   function chomp(at = null) {
     if (!ready()) return; const o = out(place(at), 1.1);
+    accent(ctx, o, 'crack', .26);
     hiss(o, {type: 'lowpass', from: 2400, to: 300, length: .22, gain: .9, rate: .8}); // crunch
     clicks(o, {n: 4, every: .03, from: 1800, gain: .4});
     tone(o, {type: 'sine', from: 180, to: 110, at: .14, length: .25, gain: .35, attack: .02}); // "nom"
@@ -115,6 +125,7 @@ export function createKeepBallistaAudio({audio = () => null, listener = () => nu
   }
   function snap(at = null) {
     if (!ready()) return; const o = out(place(at), .9);
+    accent(ctx, o, 'snap', .26);
     hiss(o, {from: 5200, to: 900, q: 1.2, length: .12, gain: .6}); chain(o, .04, 8, .03);
   }
   /** Winding or reeling: call per tick of the crank (rate 0..1 picks the ratchet speed). */
@@ -123,6 +134,7 @@ export function createKeepBallistaAudio({audio = () => null, listener = () => nu
     if (!ready()) return; const now = ctx.currentTime, every = reel ? .07 - rate * .03 : .14 - rate * .06;
     if (now - lastRatchet < every) return; lastRatchet = now;
     const o = out(place(at, local), local ? .45 : .3);
+    accent(ctx, o, 'lock', .12);
     hiss(o, {from: reel ? 3000 : 2200, q: 5, length: .02, gain: .5});
   }
 

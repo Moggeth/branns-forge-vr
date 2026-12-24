@@ -1,5 +1,6 @@
-// Procedural WebAudio cues for the God spells and the Hero gifts they leave.
-// Presentation only: no assets, no authority state. Every cue is short, layered from a
+import {accent, spells} from './foley.js';
+// Recorded and procedural cues for the God spells and the Hero gifts they leave.
+// Presentation only. No authority state. Every cue is short, layered from a
 // shared noise buffer, oscillators and filters, and fades with distance from the listener.
 const RANGE = 48;
 
@@ -79,8 +80,17 @@ export function createSpellAudio(context) {
   }
   return {
     // `ear` is the listener position {x,z}; the caster always hears their own spell.
-    play(event, ear, mine = false) { const cue = CUES[event.spell]; const out = cue && at(event.position, ear, mine ? .45 : 0); if (out) cue(out, context.currentTime + .01, event); },
-    gift(event, ear, mine = false) { const cue = GIFTS[event.gift] || GIFTS[event.kind] || resonance; const out = at(event.position, ear, mine ? .5 : 0); if (out) cue(out, context.currentTime + .01); },
+    play(event, ear, mine = false) { const cue = CUES[event.spell]; const out = cue && at(event.position, ear, mine ? .45 : 0); if (out) {
+      const start = context.currentTime + .01;
+      const key = event.spell === 'starfall' && event.phase === 'impact' ? 'blast' : spells[event.spell];
+      accent(context, out, key, key === 'blast' ? .34 : .15, start);
+      cue(out, start, event);
+    } },
+    gift(event, ear, mine = false) { const cue = GIFTS[event.gift] || GIFTS[event.kind] || resonance; const out = at(event.position, ear, mine ? .5 : 0); if (out) {
+      const start = context.currentTime + .01;
+      accent(context, out, spells[event.gift] || spells[event.kind] || 'chime', .12, start);
+      cue(out, start);
+    } },
     dispose() { master.disconnect(); },
   };
 }

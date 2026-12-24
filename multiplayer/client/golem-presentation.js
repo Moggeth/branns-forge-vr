@@ -1,3 +1,4 @@
+import {accent} from './foley.js';
 import * as THREE from 'three';
 import {enemyMotionState} from './enemy-motion.js';
 
@@ -95,11 +96,13 @@ export function createGolemPresentation({scene, height = () => 0, audio = () => 
   }
   function soundStep(pos, strength) {
     const v = voice(pos); if (!v) return;
+    accent(v.context, v.dest, 'earth', .5 * strength, v.t);
     thump(v, 70 + rnd() * 10, 34, .55 * strength, .32); grit(v, 380, .22 * strength, .22, .7, rnd());
     v.done(v.t + .4);
   }
   function soundTelegraph(pos) {
     const v = voice(pos); if (!v) return;
+    accent(v.context, v.dest, 'creak', .23, v.t);
     const {context, dest, t} = v, o = context.createOscillator(), o2 = context.createOscillator(), g = context.createGain();
     o.type = 'triangle'; o2.type = 'sine';
     o.frequency.setValueAtTime(196, t); o.frequency.exponentialRampToValueAtTime(392, t + .3);
@@ -111,11 +114,13 @@ export function createGolemPresentation({scene, height = () => 0, audio = () => 
   }
   function soundSlam(pos) {
     const v = voice(pos); if (!v) return;
+    accent(v.context, v.dest, 'blast', .65, v.t, .87, 1.32);
     thump(v, 95, 28, 1.0, .75); grit(v, 900, .55, .45, 1.2, rnd()); grit(v, 180, .5, .9, .45, rnd()); bell(v, 523.25, .12, 1.3);
     v.done(v.t + 1.4);
   }
   function soundBreak(pos, big) {
     const v = voice(pos); if (!v) return;
+    accent(v.context, v.dest, 'debris', big ? .63 : .35, v.t, 1, big ? 1.62 : .92);
     grit(v, 2400, .35, .18, 1.5, rnd()); bell(v, big ? 659.25 : 880, big ? .14 : .1, big ? 1.6 : .9);
     thump(v, big ? 80 : 110, 36, big ? .8 : .45, big ? .6 : .3); grit(v, 260, big ? .5 : .3, big ? 1.1 : .5, .6, rnd());
     v.done(v.t + (big ? 1.7 : 1));
@@ -123,6 +128,7 @@ export function createGolemPresentation({scene, height = () => 0, audio = () => 
   // A fist on its own stone: a hollow knock (chest beats are deep and boomy, head knocks short and woody).
   function soundKnock(pos, chest) {
     const v = voice(pos); if (!v) return;
+    accent(v.context, v.dest, chest ? 'guard' : 'chip', .35, v.t);
     thump(v, chest ? 120 : 260, chest ? 55 : 150, chest ? .7 : .35, chest ? .28 : .12); grit(v, chest ? 700 : 1600, chest ? .3 : .18, chest ? .16 : .07, 1.1, rnd());
     if (chest) bell(v, 392, .05, .6);
     v.done(v.t + (chest ? .7 : .3));

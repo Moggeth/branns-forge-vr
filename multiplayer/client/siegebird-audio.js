@@ -1,4 +1,5 @@
-// Siegebird reload audio, synthesized on the game's shared AudioContext (no assets, nothing loaded).
+import {accent} from './foley.js';
+// Siegebird reload audio, layered on the game's shared AudioContext.
 // Local player only: string release, ratchet while winding, the latch, a songbird call as the bird
 // arrives (one voice per plumage), wingbeats while it hovers, the bolt seating, and the golden bird's chime.
 // Panned to the side the bird comes from. Bounded: every voice stops itself within ~0.9 s.
@@ -50,6 +51,7 @@ export function createSiegebirdAudio({context, volume = 1} = {}) {
   return {
     // Prod release: deep twang with a pitch drop, a wooden thump, and for a golden bolt a ringing chime.
     fire(golden = false) {
+      accent(context, out, 'bow', .31);
       tone({type: 'triangle', from: 196, to: 92, length: .26, gain: .16});
       tone({type: 'sawtooth', from: 294, to: 140, length: .12, gain: .035});
       hiss({length: .07, gain: .2, freq: 900, q: .8});
@@ -57,6 +59,7 @@ export function createSiegebirdAudio({context, volume = 1} = {}) {
     },
     // One ratchet tooth on the crank.
     click(index = 0) {
+      accent(context, out, 'click', .083);
       hiss({length: .014, gain: .055, freq: 4200 + (index % 3) * 300, q: 3});
       tone({type: 'square', from: 2600, to: 1900, length: .011, gain: .009});
     },
@@ -73,11 +76,13 @@ export function createSiegebirdAudio({context, volume = 1} = {}) {
     },
     // Wingbeats while hovering: noise gated at the flap rate.
     flutter(side = 1, length = .26, rate = 15, delay = 0) {
+      accent(context, out, 'brush', .094, context.currentTime + delay, 1, length);
       const beats = Math.max(1, Math.round(length * rate));
       for (let i = 0; i < beats; i++) hiss({at: delay + i / rate, length: .045, gain: .05, freq: 520, q: .9, pan: side * (.35 - .3 * i / beats), rate: .7});
     },
     // Bolt dropped into the channel: a soft wooden tock (and a chime when golden).
     seat(golden = false) {
+      accent(context, out, 'lock', .14);
       tone({from: 620, to: 330, length: .06, gain: .07}); hiss({length: .025, gain: .06, freq: 1800, q: 1.5});
       if (golden) { tone({from: 2637, length: .6, gain: .03, at: .02}); tone({from: 3951, length: .5, gain: .018, at: .05}); }
     },
