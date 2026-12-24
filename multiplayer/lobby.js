@@ -7,6 +7,7 @@ import {equipmentHelp} from './client/equipment-help.js';
 import {bindHoldOverlays} from './client/hold-overlays.js';
 import './client/field-overlays.css';
 import {createMenuTabs} from './mobile-compact.js';
+import {performanceSummary} from './client/performance-log.js';
 import {RESOURCE_RECIPES} from './shared/resources.js';
 import {settlementView} from './shared/resources.js';
 import {spellbookReadiness} from './client/ability-readiness.js';
@@ -832,6 +833,7 @@ function openMenu() {
   body.classList.add('menu-open');
   syncActive();
   renderTech();
+  renderPerformance();
   $('resumePlay').focus();
 }
 function closeMenu(focusCanvas = true) {
@@ -899,6 +901,51 @@ $('resetNo').addEventListener('click', () => { $('resetConfirm').hidden = true; 
 $('resetYes').addEventListener('click', () => {
   try { session?.resetWorld(); $('resetConfirm').hidden = true; closeMenu(); toast('The world has been reset. A recovery copy was saved.'); }
   catch (error) { recordProblem(error); refreshHostControls(); toast(friendlyError({message: error?.message})); }
+});
+
+// Refresh once on pause, independently of the live connection status.
+function renderPerformance() {
+  const data = game?.performanceReport();
+  const run = data?.current ?? data?.previous;
+  setText($('performanceSummary'), (!data?.current && run ? 'Previous session\n' : '') + performanceSummary(run));
+  $('copyPerformance').disabled = $('savePerformance').disabled = !run;
+  $('performanceFallback').hidden = true;
+  setText($('performanceStatus'), data?.storageAvailable === false ? 'Storage unavailable. Save before leaving.'
+    : data?.previous && data.current ? 'Log includes this and the previous session. Stored on this device.'
+    : 'Stored on this device. Only you can share it.');
+}
+function selectPerformanceText(text) {
+  const field = $('performanceFallback');
+  field.hidden = false;
+  field.value = text;
+  field.focus();
+  field.select();
+  setText($('performanceStatus'), 'Select and copy the text below.');
+}
+$('copyPerformance').addEventListener('click', async () => {
+  const data = game.performanceReport();
+  const run = data.current ?? data.previous;
+  if (!run) return;
+  const text = ['Brann’s Forge · ' + run.build, performanceSummary(run),
+    'Session ' + JSON.stringify(run.all), 'Turning ' + JSON.stringify(run.turning),
+    'Steady ' + JSON.stringify(run.steady), 'Latest ' + JSON.stringify(run.windows.at(-1)),
+    'Worst ' + JSON.stringify(run.worstFrames?.slice(0,3))].join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    setText($('performanceStatus'), 'Stats copied. Paste them into chat.');
+  } catch { selectPerformanceText(text); }
+});
+$('savePerformance').addEventListener('click', () => {
+  const text = JSON.stringify(game.performanceReport(), null, 2);
+  try {
+    const url = URL.createObjectURL(new Blob([text], {type:'application/json'}));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'branns-forge-performance-' + Date.now() + '.json';
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    setText($('performanceStatus'), 'Download requested. Check your downloads for the JSON file.');
+  } catch { selectPerformanceText(text); }
 });
 
 function renderTech() {

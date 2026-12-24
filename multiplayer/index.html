@@ -607,6 +607,16 @@
     </section>
     <details id="techDetails" class="menu-section tech">
       <summary>Technical details</summary>
+      <section class="performance" aria-label="Performance log">
+        <h3>Performance</h3>
+        <p id="performanceSummary"></p>
+        <div class="performance-actions">
+          <button id="copyPerformance" type="button" class="btn btn-quiet" disabled>Copy stats</button>
+          <button id="savePerformance" type="button" class="btn btn-quiet" disabled>Save log</button>
+        </div>
+        <p class="hint" id="performanceStatus" role="status"></p>
+        <textarea hidden readonly id="performanceFallback" rows="5" aria-label="Copy performance data"></textarea>
+      </section>
       <dl class="tech-list">
         <dt>Connection</dt><dd id="techConnection">–</dd>
         <dt>Renderer</dt><dd id="techRenderer">–</dd>

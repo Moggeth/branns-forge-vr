@@ -391,6 +391,12 @@ body[data-role="hero"] .god-tools, body[data-role="god"] .hero-help, body[data-r
 .confirm { margin-top: 12px; padding: 14px; border-radius: 12px; border: 1px solid rgba(224, 86, 63, .5); background: rgba(60, 18, 10, .35); }
 .confirm p { margin: 0; font-size: .92rem; }
 .tech-list { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 6px 0 0; font-size: .8rem; color: var(--muted); }
+.performance { margin: 6px 0 12px; }
+.performance h3 { color: var(--brass); }
+#performanceSummary { white-space: pre-line; font-size: .9rem; font-variant-numeric: tabular-nums; margin: 4px 0; }
+.performance-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.performance-actions .btn { min-height: 44px; flex: 1 1 100px; padding: 6px; }
+#performanceFallback { width: 100%; box-sizing: border-box; font-size: 16px; }
 .tech-list dt { color: var(--brass); }
 .tech-list dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .tech summary { font-size: .85rem; color: var(--muted); }
