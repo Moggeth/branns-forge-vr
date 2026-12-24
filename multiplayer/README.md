@@ -296,11 +296,33 @@ Keyboard/quick-cast acceptance: from the repository root run `node multiplayer/t
 
 Play for a few seconds facing one direction, then use the right stick to look around. In **Menu → World → Performance**, choose **Copy stats** for a chat message or **Save log** for the full JSON. On a wide screen expand **Technical details** in the menu. If clipboard access is blocked, select and copy the text shown. A fresh install has no data until you play.
 
-The recorder runs automatically during active foreground play outside XR. Loading, menus and tab changes break the sampling sequence. It pairs each draw with the following frame interval and splits session averages by actual camera rotation. The report includes up to 60 recent windows (about two seconds each), 16 worst intervals over 50 ms and 24 browser or WebGL events. Compare frame gaps with CPU time, renderer submission, snapshot work, draw calls, triangles, visible detail counts and drawing-buffer size. Render submission measures CPU elapsed time and can include driver stalls. GPU execution time is unavailable. Scene and graphics fields describe the end of each window.
+The recorder runs automatically during active foreground play, including XR. Loading, menus and tab changes break the sampling sequence. It pairs each draw with the following frame interval and splits session averages by actual camera rotation. The report includes up to 60 recent windows (about two seconds each), 16 worst intervals over 50 ms and 24 browser or WebGL events. Compare frame gaps with CPU time, renderer submission, snapshot work, draw calls, triangles, visible detail counts and drawing-buffer size. Render submission measures CPU elapsed time and can include driver stalls. GPU execution time is unavailable. Scene and graphics fields describe the end of each window.
 
-The latest session is saved locally under `branns-forge.performance.v1` on pause, hide or exit and during idle time where supported. A new page keeps the previous session for export. With storage disabled, save before closing the page. The recorder sends nothing and omits coordinates, room codes, names, voice, raw errors and URLs. To clear history, close the game and remove just that key from the site's local storage. Clearing all site data also removes local worlds.
+The latest session is saved locally under `branns-forge.performance.v1` on pause, hide or exit and during idle time where supported. A new page keeps the previous session for export. With storage disabled, save before closing the page. The full local export stays on the device unless shared. Protected playtests can send the smaller report described below. To clear history, close the game and remove just that key from the site's local storage. Clearing all site data also removes local worlds.
 
 From `multiplayer`, run `node tests/performance-log.mjs`, `node tests/detail-filter.mjs` and `node tests/mobile-render-budget.mjs`. Use `npm run dev` and `?solo` for local play, then stop with Ctrl+C. Coarse-pointer devices filter the courtyard's instanced ground cover by camera visibility. Full transforms remain available for terrain edits and stereo views. Desktop rendering and simulation rules are unchanged.
+
+### Automatic playtest reports
+
+The protected preview built from `6929c5d` sends private performance summaries when **Share performance with the developer** is checked. The switch is on by default for this test build. Turn it off before Play or in **Menu → World → Performance**. This stops uploads and clears pending reports in that browser. Already received reports expire automatically. Turning sharing back on during play starts it on the next visit. Each deployment origin keeps its own preference and retry queue. Old builds cannot backfill earlier sessions.
+
+Each new world visit gets a fresh random identifier, including re-entry from the same tab. Reconnection retains the same identifier. The first scheduled checkpoint is eight seconds after welcome, then every two minutes. Menu, background, context loss and leave can also trigger checkpoints. The owner reader selects the highest frame count per visit. Reports include build, solo or multiplayer mode, touch and XR indicators, render resolution, aggregate frame timings, counts of errors and graphics work, worst frames and up to 60 recent windows. No name, peer ID, room code, location, voice, save, raw message or input history is submitted.
+
+The private Sydney Vercel Blob store `branns-forge-performance` is connected to the personal project's Preview environment only. Uploads use a 30-day TTL with daily expiry. The current public build and ordinary development builds have no remote sender. Reports are best effort. Two active frames are needed for a timing sample. Abrupt closure before upload, storage restrictions, service quotas or staying offline can lose reports. Pending checkpoints cover up to 12 visits and retry for at most one day on that same preview. Local **Save log** remains available.
+
+**Read the reports** from `multiplayer` in PowerShell with the linked personal project and verified `moggeth` account. Keep the separator quoted. The read command prints a table and replaces the ignored `multiplayer/logs/play-reports/latest.json` snapshot on each successful run. Its timestamps are receipt times. Keep this local file private. The store's expiry applies to hosted copies. The optional last argument accepts a visit count or `all` and defaults to 12.
+
+```powershell
+vercel env run --scope moggeths-projects --environment preview '--' node scripts/read-play-reports.mjs all
+```
+
+To prepare a fresh protected preview from the normal game on Windows, use the command below. It pairs the browser with the private receiver, checks assets and prints a temporary stage path. It does not deploy. Follow the protected preview checks in [verification notes](../docs/VERIFICATION.md) before publishing an authorized preview. The receiver assumes Vercel sign-in. Keep these stages off production.
+
+```powershell
+./scripts/deploy-peer-preview.ps1 -PeerUrl 'wss://branns-forge-rooms.fauxgrady.workers.dev/peer/cloud' -SessionReports -StageOnly
+node tests/session-sender.mjs
+node tests/play-reports.mjs
+```
 
 ## Multiplayer sound (24 December 2026)
 
