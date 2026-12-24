@@ -34,8 +34,7 @@ async function main() {
       over50:r.all.over50, worstMs:r.all.maxMs, checkpoint:r.reason});
   }
   console.log(new Date().toISOString(), sessions.size, 'visits retained, showing', rows.length);
-  if (!rows.length) return;
-  console.table(rows);
+  if (rows.length) console.table(rows);
   await mkdir('logs/play-reports', {recursive:true});
   await writeFile('logs/play-reports/latest.json', JSON.stringify({windowFields:WINDOW_FIELDS, reports}, null, 2));
 }
