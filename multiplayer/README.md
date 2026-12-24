@@ -300,6 +300,12 @@ From multiplayer, run `npm ci` for a new checkout, then `npm run dev`. Open /tes
 
 Run `node tests/sound-pass.mjs`, `node tests/material-audio.mjs`, `node tests/wood-audio.mjs` and the two test_*_audio_assets.py scripts in assets-source with NumPy. The old generators write comparison files under ignored legacy directories. Keep the reviewed WAVs and matching metrics together. See [verification and recovery](../docs/VERIFICATION.md#multiplayer-sound).
 
+### Siegebird’s Golden Arrow
+
+Equip Siegebird with **4** or the touch weapon tray. When the golden courier arrives, listen for two peeps, let the brass swell if you like, then shoot. The first pierce, embed or apple skewer gets a reply. These local cues use the normal effects volume. Players looking at another Hero can see the bird tilt. Reload timing, luck and damage use the existing simulation.
+
+The trailer edits live in `public/assets/siegebird-gold.wav` (24 kHz stereo, four clips in seconds in `client/siegebird-gold.js`). The game requests the bank on audio unlock. Check `canvas.brannDiagnostics().audio.goldenArrow` for readiness, errors and counts. If unavailable, the bird uses two synthesized notes until you reload and tap again. Run `node tests/siegebird-gold.mjs`, `node tests/siegebird-songbird.mjs`, `node tests/siegebird-flock.mjs` and `node tests/siegebird-wind.mjs`. See [verification notes](../docs/VERIFICATION.md#golden-arrow).
+
 ## Expedition world presentation (2026-10-03)
 
 client/expedition-presentation.js consumes snapshot.adventure and the same terrain height as gameplay. Delivered supplies visibly accumulate beside the forge; rune progress, star-site beacon and encounter countdown rings follow authoritative state. Optional Expedition actions are unchanged. Idle costs zero visible draws; hard limits are10renderables,64sparks,8warnings. All nodes ignore contact/raycast. Materials are precompiled with startup spell shaders; disposal is owned by the module. Regression: node tests/expedition-presentation.test.mjs. Desktop actual tree-to-forge delivery captured in the sprint record; physical headset comfort remains to be assessed.
