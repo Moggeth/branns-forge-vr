@@ -302,6 +302,16 @@ For a repeatable comparison, run `npm run build` and `node node_modules/vite/bin
 
 For real phone acceptance, keep the phone's display settings unchanged across comparisons. Play through a wave, sweep the right stick past the gate several times, aim and shoot. Compare the first minute with a later warm-device interval. Check **Menu > World > Performance** for turning and steady frame times. A 60 FPS frame budget is 16.7 ms. The private summaries identify the build and touch input. They do not identify a particular handset.
 
+### High-refresh phones
+
+On mobile, Automatic graphics uses the fastest detected browser cadence up to 120 Hz. Twelve short browser frames identify 90 or 120 Hz operation. If the browser never delivers frames this quickly, the game retains the 60 Hz budget. Loading samples can establish the display cadence. Only sustained gameplay pressure changes the drawing buffer. Sharper image and Lower rendering cost keep their manual resolution settings.
+
+On compatible phones, Automatic and Lower rendering cost group rigid meshes that share materials using WebGL multi-draw. Original objects still handle animation and contacts. Stereo, shadow passes, Sharper image and browsers without the extension use individual draws. Compare with `&singleDraw` added to a test URL to isolate this feature. The diagnostic field `multiDraw` shows batch and source counts when supported. The meadow separately omits faded and off-camera plants on phones.
+
+The performance log records `within9` for all, turning and steady frames. This counts intervals up to 9 ms, allowing for a little timestamp jitter around an 8.33 ms refresh. The private session reader shows `turnWithin9Pct` when a session has both the counter and some turning frames. Older reports leave that column empty. Check mean FPS, missed frames and the worst intervals together. The percentage measures browser animation intervals. It cannot confirm physical display presentation.
+
+For a 120 Hz desktop comparison, set `$env:TURN_CPU='1'` for the benchmark above. Repeat with `$env:TURN_CPU='2'` for the CPU stress case. Keep both runs separate and retain their output before starting the next. For handset verification, select Automatic and turn past the gate with Siegebird through the first enemy wave, then repeat after several minutes. With sharing enabled the protected preview submits compact summaries on its usual schedule.
+
 ## Phone frame times and logs (24 December 2026)
 
 Play for a few seconds facing one direction, then use the right stick to look around. In **Menu → World → Performance**, choose **Copy stats** for a chat message or **Save log** for the full JSON. On a wide screen expand **Technical details** in the menu. If clipboard access is blocked, select and copy the text shown. A fresh install has no data until you play.
@@ -314,7 +324,7 @@ From `multiplayer`, run `node tests/performance-log.mjs`, `node tests/detail-fil
 
 ### Automatic playtest reports
 
-The protected playtest builds, including `dc22758`, send private performance summaries when **Share performance with the developer** is checked. The switch is on by default for this test build. Turn it off before Play or in **Menu → World → Performance**. This stops uploads and clears pending reports in that browser. Already received reports expire automatically. Turning sharing back on during play starts it on the next visit. Each deployment origin keeps its own preference and retry queue. Old builds cannot backfill earlier sessions.
+The protected playtest builds, including `4641d28`, send private performance summaries when **Share performance with the developer** is checked. The switch is on by default for this test build. Turn it off before Play or in **Menu → World → Performance**. This stops uploads and clears pending reports in that browser. Already received reports expire automatically. Turning sharing back on during play starts it on the next visit. Each deployment origin keeps its own preference and retry queue. Old builds cannot backfill earlier sessions.
 
 Each new world visit gets a fresh random identifier, including re-entry from the same tab. Reconnection retains the same identifier. The first scheduled checkpoint is eight seconds after welcome, then every two minutes. Menu, background, context loss and leave can also trigger checkpoints. The owner reader selects the highest frame count per visit. Reports include build, solo or multiplayer mode, touch and XR indicators, render resolution, aggregate frame timings, counts of errors and graphics work, worst frames and up to 60 recent windows. No name, peer ID, room code, location, voice, save, raw message or input history is submitted.
 
