@@ -26,7 +26,11 @@ const load=name=>new Promise((ok,fail)=>new GLTFLoader().parse(untextured(name),
 
 const [skeletonTemplate,crossbowTemplate]=await Promise.all([load('skeleton'),load('crossbow')]);
 const {visual}=prepareAsset(skeletonTemplate,'skeleton',1.7);dressSkeleton(visual,0); // one variant: one shield, as in game
-const scene=new THREE.Scene(), root=new THREE.Group();root.add(visual);scene.add(root);root.updateWorldMatrix(true,true);
+const scene=new THREE.Scene(), root=new THREE.Group();
+// The resting kite shield hangs at the left side. Aim from that quarter so a
+// shot crosses both shield and body, with the same skin transforms as a draw.
+root.rotation.y=-Math.PI/4;
+root.add(visual);scene.add(root);root.updateMatrixWorld(true);
 let shotLine;
 for(let y=.4;y<1.6&&!shotLine;y+=.08)for(let x=-.9;x<=.9&&!shotLine;x+=.04){
  const from=[x,y,2],to=[x,y,-2],front=segmentSurfaceContacts(visual,from,to,'target');
@@ -71,14 +75,14 @@ const s=stateFor();assert.equal(projectileContact(s,{...shotLine.front,projectil
 const view=createCombatView({scene,camera,templates:new Map([['crossbow',crossbowTemplate],['skeleton',skeletonTemplate]]),actors});
 view.sync(s);const embed=view.embeds.get('q'),arm=partAnchor(visual,'leftArm');
 assert.equal(embed.parent.name,'LeftHand');assert.ok(arm.getObjectById(embed.parent.id),'shield hand rides the arm');const tip=embed.getWorldPosition(new THREE.Vector3()),rest=arm.quaternion.clone();
-arm.rotateZ(.35);root.updateWorldMatrix(true,true);const moved=embed.getWorldPosition(new THREE.Vector3());
+arm.rotateZ(.35);root.updateMatrixWorld(true);const moved=embed.getWorldPosition(new THREE.Vector3());
 assert.ok(moved.distanceTo(tip)>.05,'shield arrow follows articulated arm movement');
 const poses=capturePartPoses(visual),events=[];
 hitEnemyPart(s,s.enemies[0],'leftArm',60,{point:shotLine.front.point,partPoses:poses,ownerId:'hero'},ctx,events);
 const loose=s.detachedParts.find(d=>d.part==='leftArm');assert.ok(loose);assert.equal(s.embeds[0].targetId,loose.id);
 view.sync(s);assert.equal(embed.parent.name,'LeftHand');assert.ok(embed.getWorldPosition(new THREE.Vector3()).distanceTo(moved)<.02,'detachment retains shield embed pose');
 const frozen=view.detached.get(loose.id);let shieldMeshes=0;frozen.traverse(n=>{if(n.isMesh&&n.userData.contactSurface==='shield')shieldMeshes++;});assert.ok(shieldMeshes,'baked shield retains physical shield surface classification');
-arm.quaternion.copy(rest);root.updateWorldMatrix(true,true);view.dispose();
+arm.quaternion.copy(rest);root.updateMatrixWorld(true);view.dispose();
 // Save/migration allowlists retain shield protection and exact local transforms.
 const sim=createSimulation();sim.addPlayer({id:'hero'});const saved=sim.checkpoint();saved.tick=s.tick;
 saved.enemies=s.enemies;saved.detachedParts=s.detachedParts;saved.embeds=s.embeds;

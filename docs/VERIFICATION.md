@@ -1,5 +1,11 @@
 # Verification and recovery evidence — 2026-09-12
 
+## Living Siege release checks (26 December 2026)
+
+- Use the existing main deployment workflow for the public Valley. The signed-in solo preview uses separate session reporting. Keep that flag off production.
+- Test the gate countdown from a guest snapshot as well as the host. The wire clock rounds to whole seconds. Run `node tests/beryl.mjs` and `node tests/living-siege.mjs` from `multiplayer`.
+- In `tests/shield-interception.mjs` the straight-on scan found no shield-first shot with a valid body hit behind it, even at 2 cm spacing. With corrected skin transforms the resting kite hangs at the side. Face that flank toward the shooter and use `updateMatrixWorld(true)` after posing so the skin inverse matches the renderer. Verify both directions, the detached arm, saves, shield break and golden pierce. For a superseded Actions run inspect its completed log for earlier failures before retrying.
+
 ## Living Siege (25 December 2026)
 
 - [Protected solo preview](https://branns-forge-multiplayer-7w8bj5ky1-moggeths-projects.vercel.app/?living-siege) on the existing personal project, gameplay revision `b99fdff`. Requires sign-in. No practice override. The project connector returned 404, so the scoped Vercel CLI verified moggeth, the linked team and project, SSO and the unchanged production URL. Use the [stage-only procedure](../multiplayer/README.md) with both `-SessionReports` and `-StageOnly`. The deploy script's default path targets production. Deploy only the verified stage to the preview tier with feedback off. Anonymous access redirected, six signed-in responses matched local hashes, neither HTML route included the feedback script, GET reports returned 405. All 45 staged WAVs match the previous preview. Keep automated reports intercepted locally.
