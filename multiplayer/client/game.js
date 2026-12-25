@@ -118,7 +118,7 @@ import {createDragonRide} from './dragon-ride.js';
 import {createWorldContent,createResourceArt,HELD_SCALE} from './world-content-view.js';
 import {updateEnemyMotion, noteEnemyHit} from './enemy-motion.js';
 import {noteEnemySnapshot, presentEnemyRoot} from './enemy-interp.js';
-import {dressSkeleton} from './skeleton-look.js';
+import {dressSkeleton, prepareSkeletonTemplate} from './skeleton-look.js';
 import {createForgeView} from './forge-view.js';
 import {createFirePresentation,createEmberdewModel} from './fire-presentation.js';
 import {forgeFloor,resolveForge} from '../shared/forge-collision.js';
@@ -1044,7 +1044,10 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
   for (const name of WORLD_TEMPLATE_ASSETS) loader.load(`/assets/${name}.glb`, async gltf => {
     if (disposed) { disposeResources(gltf.scene); return; }
     if (name === 'forgeling') prepareForgelingTemplate(gltf.scene);
-    if (name === 'skeleton' || name === 'forgeling') mergeCreatureSkins(gltf);
+    if (name === 'skeleton' || name === 'forgeling') {
+      mergeCreatureSkins(gltf);
+      prepareSkeletonTemplate(gltf.scene);
+    }
     if (name === 'skeleton' || name === 'golem' || name === 'forgeling') orchard.enableShadowCasting(gltf.scene); // bounded casters: actors + forge only, never ground props
     if (name === 'golem') gltf.scene.traverse(n => { for (const m of [n.material].flat()) if (m && /^crystal/i.test(m.name)) m.emissive.setRGB(.3, .62, 1); }); // resonance blue; also the assembly binding colour
     if (name === 'pick') enhancePickTemplate(gltf.scene); // shared gem/metal look before any clone renders

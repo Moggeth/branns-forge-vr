@@ -62,12 +62,31 @@ export function dressSkeleton(visual, id = 0, index) {
 const _box = new THREE.Box3(), _sphere = new THREE.Sphere(), _toVisual = new THREE.Matrix4(), _toMesh = new THREE.Matrix4();
 export function steadyBounds(visual) {
   const meshes = []; visual.traverse(n => { if (n.isSkinnedMesh) meshes.push(n); }); if (!meshes.length) return;
-  visual.updateWorldMatrix(true, true); const inv = _toVisual.copy(visual.matrixWorld).invert(); _box.makeEmpty();
-  for (const m of meshes) { m.computeBoundingSphere(); _sphere.copy(m.boundingSphere).applyMatrix4(_toMesh.multiplyMatrices(inv, m.matrixWorld)); _box.expandByPoint(_sphere.center.clone().addScalar(_sphere.radius)).expandByPoint(_sphere.center.clone().addScalar(-_sphere.radius)); }
+  // updateMatrixWorld refreshes SkinnedMesh.bindMatrixInverse after the
+  // outfit's scale and foot offset change. This keeps measurements local.
+  visual.parent?.updateWorldMatrix(true, false);
+  visual.updateMatrixWorld(true);
+  const inv = _toVisual.copy(visual.matrixWorld).invert();
+  _box.makeEmpty();
+  for (const m of meshes) {
+    if (!m.boundingSphere) m.computeBoundingSphere();
+    _sphere.copy(m.boundingSphere).applyMatrix4(_toMesh.multiplyMatrices(inv, m.matrixWorld));
+    _box.expandByPoint(_sphere.center.clone().addScalar(_sphere.radius)).expandByPoint(_sphere.center.clone().addScalar(-_sphere.radius));
+  }
   _box.getBoundingSphere(_sphere); _sphere.radius *= 1.25; // reach, lean and a stagger stay inside
   for (const m of meshes) m.boundingSphere.copy(_sphere).applyMatrix4(_toMesh.multiplyMatrices(inv, m.matrixWorld).invert());
 }
-export function prepareSkeletonTemplate() {}
+// Measure the assembled standing pose once. Three clones these two bounds
+// by value, so each actor can expand its sphere for its own equipment and
+// update its contact box without skinning the template again at spawn.
+export function prepareSkeletonTemplate(scene) {
+  scene.updateWorldMatrix(true, true);
+  scene.traverse(mesh => {
+    if (!mesh.isSkinnedMesh) return;
+    mesh.computeBoundingBox();
+    mesh.computeBoundingSphere();
+  });
+}
 
 // A splintered shield is gone for good (shared/combat.js shieldBroken). Hidden meshes drop out of contacts and of
 // the detached-arm snapshot, so arrows pass and a severed arm carries no ghost shield.
