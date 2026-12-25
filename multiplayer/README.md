@@ -292,9 +292,84 @@ Limitations: coarse character boxes, no new crafting, no hearth particle simulat
 2026-10-03 browser milestone: tree cut-height falls and collectible physical logs, optional Forge Expedition, eight equipment slots including Wyrmspout/Emberdew, fourteen God spells, authored ground/fire/wood audio, touch layout fixes and Hero VR wrist objectives. See IMPORT-TREES-EXPEDITION.md, IMPORT-PRESENTATION-20261003.md and IMPORT-VR-EXPEDITION-20261003.md for verification and limits. Deployment script -StageOnly builds and verifies nested asset hashes without publishing.
 
 Keyboard/quick-cast acceptance: from the repository root run `node multiplayer/tests/browser-keyboard.mjs` with `ACCEPT_BASE` pointing to a local QA server (default http://127.0.0.1:5188) or the hosted preview. `PW_CORE` and `PW_CHROME` optionally select installed playwright-core and Chromium. This creates its own test room and uses real input plus the read-only acceptance probe. It checks quick point casting, repeats after the server cooldown, UI-hover suppression, toggle-off selection, menu Tab containment, controls-guide focus restoration and Escape. Results are saved to ignored `logs/browser-keyboard.json`; nonzero exit means failure. Same-machine Chromium evidence does not establish physical phone, headset or cross-network acceptance.
-## Material impact audio (2026-10-03)
+## The Living Siege in Brann's Valley
 
-Stone, bone, metal, armour fracture and ore rewards use 13 deterministic spatial WAV variants via client/material-audio.js (651452 bytes). Wood retains its existing bank. Voices are bounded to 12 material + 16 wood; diagnostics expose loaded buffers, active/peak voices and culling under canvas.brannDiagnostics().audio. Enemy embeds no longer add a duplicate generic beep over the bone hit. Audio unlock remains gesture-driven. Authored synthesis/test sources and metrics live in assets-source/material-audio; generator output is a local assets/ folder, copy approved WAVs to public/assets/material-audio after review. Test: node tests/material-audio.mjs; python assets-source/material-audio/test_material_audio_assets.py (numpy). Objective tests do not replace headphone/phone listening or physical iOS acceptance.
+On a protected playtest build with session reports enabled, open `/?living-siege` and choose **Play solo · Living Siege**. This starts an ordinary local Valley. Normal Golden Arrow odds apply. The default link still opens the regular lobby. To try it locally run `npm run dev`, open `http://127.0.0.1:5178/?solo` and play. Stop Vite with Ctrl+C. The experimental runs, generated worlds and old host-started skirmishes keep their own rules.
+
+Big Beryl rolls out with the first squad after 20 seconds. The arrows point relative to your view. In a solo game the other keep attacks. With both sides represented the engine changes starting side each round.
+
+* **Steal her.** Within four metres, outnumber the marshal and opposing Heroes and Forgelings for two uninterrupted seconds. Heroes and commanded Forgelings can board. Kill the plumed marshal to gain eight seconds, or turn Beryl instantly with a Golden Arrow. Escorting her speeds up the return. Her first change of command adds one toll, up to six.
+* **Scrap her.** Before anyone steals the bell, take a defending Hero or Forgeling to the star. Your side banks two Star Ore, the raid ends and the next launch waits 55 seconds. Watch where the next star lands.
+* **Stall her.** Three arrow or bolt hits on the wheels buy 15 seconds, the barracks bell buys 12, and a standing wall across the road stops her until the way is clear. Mend a pylon with your hammer to restore the shield.
+* **Win the siege.** Each seven-second toll breaks one live pylon or takes 200 HP from the unshielded heart. Beryl starts with two tolls, then four, then six. A spent bell returns after 32 seconds. A fallen keep pays the existing siege reward, rebuilds after three minutes and resets the assault cycle.
+
+`shared/living-siege.js` owns the route, timing and branching outcomes. Only the host resolves projectiles against the carriage. Checkpoints carry `battle.siege`, and older Valley saves start with a muster. Run `node tests/living-siege.mjs`, `node tests/beryl.mjs` and `node tests/battle-renderer-contact.mjs` for fast checks. Run `node tests/living-siege-outcomes.mjs` to compare idle, gate and star strategies over five minutes each. It prints one JSON line per route including timing, pylon minima, changes of command and winners. See [verification](../docs/VERIFICATION.md#living-siege-25-december-2026) for integrated results and recovery notes.
+
+## Phone rendering and repeatable turns (25 December 2026)
+
+**Auto** is the starting point for a Galaxy S24 Ultra playtest. In Auto and Battery, distant idle gate ballistas and the Armoury display use grouped meshes. Zoom, approach, aim and reload bring back the live rigs. Small decorative ground clumps in the hero view taper from 22 to 34 metres. Zoom moves that range out. Off-camera props and townsfolk skip drawing while their movement continues. Clarity retains full distant detail. Stereo views restore all instances.
+
+Auto can resize the phone drawing buffer in a single step after two slow windows. With sustained severe load it can go from 1.25 to 1 first. CPU pressure limits further reductions. Shared skeleton and forgeling templates measure their standing bounds once during loading. The resulting boxes and spheres are copied for each actor. This also applies to desktop.
+
+For a repeatable comparison, run `npm run build` and `node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 5193 --strictPort` from `multiplayer`. With the browser harness variables in [the cold-start guide](../docs/COLD-START-20261015.md), set `ACCEPT_BASE=http://127.0.0.1:5193` and run `node tests/browser-mobile-turn.mjs` in another shell. Stop the server with Ctrl+C. It isolates solo play, equips Siegebird and captures two turns and two fixed views. The default `TURN_CPU=2` is a desktop stress test. Run once per browser process with no other builds or tests active. The JSON and town screenshot are under `BROWSER_QA_DIR` or `logs/browser-acceptance` at the repository root.
+
+For real phone acceptance, keep the phone's display settings unchanged across comparisons. Play through a wave, sweep the right stick past the gate several times, aim and shoot. Compare the first minute with a later warm-device interval. Check **Menu > World > Performance** for turning and steady frame times. A 60 FPS frame budget is 16.7 ms. The private summaries identify the build and touch input. They do not identify a particular handset.
+
+### High-refresh phones
+
+On mobile, Automatic graphics uses the fastest detected browser cadence up to 120 Hz. Twelve short browser frames identify 90 or 120 Hz operation. If the browser never delivers frames this quickly, the game retains the 60 Hz budget. Loading samples can establish the display cadence. Only sustained gameplay pressure changes the drawing buffer. Sharper image and Lower rendering cost keep their manual resolution settings.
+
+On compatible phones, Automatic and Lower rendering cost group rigid meshes that share materials using WebGL multi-draw. Original objects still handle animation and contacts. Stereo, shadow passes, Sharper image and browsers without the extension use individual draws. Compare with `&singleDraw` added to a test URL to isolate this feature. The diagnostic field `multiDraw` shows batch and source counts when supported. The meadow separately omits faded and off-camera plants on phones.
+
+The performance log records `within9` for all, turning and steady frames. This counts intervals up to 9 ms, allowing for a little timestamp jitter around an 8.33 ms refresh. The private session reader shows `turnWithin9Pct` when a session has both the counter and some turning frames. Older reports leave that column empty. Check mean FPS, missed frames and the worst intervals together. The percentage measures browser animation intervals. It cannot confirm physical display presentation.
+
+For a 120 Hz desktop comparison, set `$env:TURN_CPU='1'` for the benchmark above. Repeat with `$env:TURN_CPU='2'` for the CPU stress case. Keep both runs separate and retain their output before starting the next. For handset verification, select Automatic and turn past the gate with Siegebird through the first enemy wave, then repeat after several minutes. With sharing enabled the protected preview submits compact summaries on its usual schedule.
+
+## Phone frame times and logs (24 December 2026)
+
+Play for a few seconds facing one direction, then use the right stick to look around. In **Menu → World → Performance**, choose **Copy stats** for a chat message or **Save log** for the full JSON. On a wide screen expand **Technical details** in the menu. If clipboard access is blocked, select and copy the text shown. A fresh install has no data until you play.
+
+The recorder runs automatically during active foreground play, including XR. Loading, menus and tab changes break the sampling sequence. It pairs each draw with the following frame interval and splits session averages by actual camera rotation. The report includes up to 60 recent windows (about two seconds each), 16 worst intervals over 50 ms and 24 browser or WebGL events. Compare frame gaps with CPU time, renderer submission, snapshot work, draw calls, triangles, visible detail counts and drawing-buffer size. Render submission measures CPU elapsed time and can include driver stalls. GPU execution time is unavailable. Scene and graphics fields describe the end of each window.
+
+The latest session is saved locally under `branns-forge.performance.v1` on pause, hide or exit and during idle time where supported. A new page keeps the previous session for export. With storage disabled, save before closing the page. The full local export stays on the device unless shared. Protected playtests can send the smaller report described below. To clear history, close the game and remove just that key from the site's local storage. Clearing all site data also removes local worlds.
+
+From `multiplayer`, run `node tests/performance-log.mjs`, `node tests/detail-filter.mjs` and `node tests/mobile-render-budget.mjs`. Use `npm run dev` and `?solo` for local play, then stop with Ctrl+C. Coarse-pointer devices filter the courtyard's instanced ground cover by camera visibility. Full transforms remain available for terrain edits and stereo views. Desktop rendering and simulation rules are unchanged.
+
+### Automatic playtest reports
+
+The protected playtest builds, including `4641d28`, send private performance summaries when **Share performance with the developer** is checked. The switch is on by default for this test build. Turn it off before Play or in **Menu → World → Performance**. This stops uploads and clears pending reports in that browser. Already received reports expire automatically. Turning sharing back on during play starts it on the next visit. Each deployment origin keeps its own preference and retry queue. Old builds cannot backfill earlier sessions.
+
+Each new world visit gets a fresh random identifier, including re-entry from the same tab. Reconnection retains the same identifier. The first scheduled checkpoint is eight seconds after welcome, then every two minutes. Menu, background, context loss and leave can also trigger checkpoints. The owner reader selects the highest frame count per visit. Reports include build, solo or multiplayer mode, touch and XR indicators, render resolution, aggregate frame timings, counts of errors and graphics work, worst frames and up to 60 recent windows. No name, peer ID, room code, location, voice, save, raw message or input history is submitted.
+
+The private Sydney Vercel Blob store `branns-forge-performance` is connected to the personal project's Preview environment only. Uploads use a 30-day TTL with daily expiry. The current public build and ordinary development builds have no remote sender. Reports are best effort. Two active frames are needed for a timing sample. Abrupt closure before upload, storage restrictions, service quotas or staying offline can lose reports. Pending checkpoints cover up to 12 visits and retry for at most one day on that same preview. Local **Save log** remains available.
+
+**Read the reports** from `multiplayer` in PowerShell with the linked personal project and verified `moggeth` account. Keep the separator quoted. The read command prints a table and replaces the ignored `multiplayer/logs/play-reports/latest.json` snapshot on each successful run. Its timestamps are receipt times. Keep this local file private. The store's expiry applies to hosted copies. The optional last argument accepts a visit count or `all` and defaults to 12.
+
+```powershell
+vercel env run --scope moggeths-projects --environment preview '--' node scripts/read-play-reports.mjs all
+```
+
+To prepare a fresh protected preview from the normal game on Windows, use the command below. It pairs the browser with the private receiver, checks assets and prints a temporary stage path. It does not deploy. Follow the protected preview checks in [verification notes](../docs/VERIFICATION.md) before publishing an authorized preview. The receiver assumes Vercel sign-in. Keep these stages off production.
+
+```powershell
+./scripts/deploy-peer-preview.ps1 -PeerUrl 'wss://branns-forge-rooms.fauxgrady.workers.dev/peer/cloud' -SessionReports -StageOnly
+node tests/session-sender.mjs
+node tests/play-reports.mjs
+```
+
+## Multiplayer sound (24 December 2026)
+
+After a gesture, the game loads the edited Sound masters in public/assets. There are 28 material and contact sounds, 14 wood sounds, the Wyrmspout loop and forge-foley.wav. This last file holds 41 recordings shared by effects, UI and ambience. Keep it paired with client/foley-index.js. Each pair is a start frame and frame count at 22,050 Hz. Use seconds for playback even on devices decoding at 48 kHz. The existing pitches and layers still give gameplay feedback during loading. Voice chat has a separate path.
+
+From multiplayer, run `npm ci` for a new checkout, then `npm run dev`. Open /tests/sound-lab.html on that server, tap any cue, and use Ctrl+C to stop Vite. Check `canvas.brannDiagnostics().audio.foley` on the running game canvas for readiness, error, loop, play and drop counts. On a failed bank request, check the HTTP response and asset path, then reload and tap again. The first phone or touch context allows ten extra one-shots, desktop eighteen. Material and wood retain their separate pools.
+
+Run `node tests/sound-pass.mjs`, `node tests/material-audio.mjs`, `node tests/wood-audio.mjs` and the two test_*_audio_assets.py scripts in assets-source with NumPy. The old generators write comparison files under ignored legacy directories. Keep the reviewed WAVs and matching metrics together. See [verification and recovery](../docs/VERIFICATION.md#multiplayer-sound).
+
+### Siegebird’s Golden Arrow
+
+Equip Siegebird with **4** or the touch weapon tray. When the golden courier arrives, listen for two peeps, let the brass swell if you like, then shoot. The first pierce, embed or apple skewer gets a reply. These local cues use the normal effects volume. Players looking at another Hero can see the bird tilt. Reload timing, luck and damage use the existing simulation.
+
+The trailer edits live in `public/assets/siegebird-gold.wav` (24 kHz stereo, four clips in seconds in `client/siegebird-gold.js`). The game requests the bank on audio unlock. Check `canvas.brannDiagnostics().audio.goldenArrow` for readiness, errors and counts. If unavailable, the bird uses two synthesized notes until you reload and tap again. Run `node tests/siegebird-gold.mjs`, `node tests/siegebird-songbird.mjs`, `node tests/siegebird-flock.mjs` and `node tests/siegebird-wind.mjs`. See [verification notes](../docs/VERIFICATION.md#golden-arrow).
 
 ## Expedition world presentation (2026-10-03)
 

@@ -1,5 +1,8 @@
 // Sound pass routing: every cue an event can ask for exists in the kit, the old fallback blip is gone for the moments
 // that now have real cues, and the mix/kit build on a mock context without throwing. Run: node tests/sound-pass.mjs
+import {readFileSync} from 'node:fs';
+import {clips} from '../client/foley-index.js';
+import {accent, actions, foleyStats, prepareFoley, spells, texture} from '../client/foley.js';
 import assert from 'node:assert/strict';
 import {cueFor, pickupCue} from '../client/event-sounds.js';
 import {createSoundKit} from '../client/sound-kit.js';
@@ -62,4 +65,71 @@ assert.ok(played <= 32, `voice budget caps a flood (${played})`);
 const amb = createAmbienceAudio({context: mix.contextFor('ambience'), level: mix.level});
 for (const night of [0, 1]) for (let i = 0; i < 40; i++) amb.update({dt: .1, ear: () => ({position: [-27, 2, -38], forward: [0, 0, -1], up: [0, 1, 0]}), sky: () => ({night, weights: {clear: 1}}), state: () => ({battle: {v: 2}}), altitude: () => 2});
 amb.dispose();
-console.log('sound-pass: ok');
+
+// The recording bank must agree with the frame table even on devices that
+// decode at a different rate. Check boundaries and quiet guards in the master.
+const pcm = readFileSync(new URL('../public/assets/forge-foley.wav', import.meta.url));
+assert.equal(pcm.toString('ascii', 8, 16), 'WAVEfmt ');
+assert.equal(pcm.readUInt16LE(20), 1);
+assert.equal(pcm.readUInt16LE(22), 1);
+assert.equal(pcm.readUInt32LE(24), 22050);
+assert.equal(pcm.readUInt16LE(34), 16);
+assert.equal(pcm.toString('ascii', 36, 40), 'data');
+assert.equal(pcm.readUInt32LE(40), pcm.length - 44);
+let next = 0;
+for (const [label, [offset, frames]] of Object.entries(clips)) {
+  assert.equal(offset, next, label);
+  const end = offset + frames;
+  let peak = 0;
+  for (let i = offset; i < end; i++) peak = Math.max(peak, Math.abs(pcm.readInt16LE(44 + i * 2)));
+  assert.ok(peak > 1000 && peak < 32767, label);
+  next = end + 128;
+  assert.ok(pcm.subarray(44 + end * 2, 44 + next * 2).every(x => !x), label);
+}
+assert.equal(next * 2 + 44, pcm.length);
+assert.deepEqual(new Set(Object.keys(actions)), names);
+for (const name of [...Object.values(actions), ...Object.values(spells)]) assert.ok(clips[name], name);
+
+const originalFetch = globalThis.fetch;
+try {
+  let requests = 0;
+  const sources = [];
+  globalThis.fetch = async url => {
+    assert.equal(url, '/assets/forge-foley.wav');
+    requests++;
+    return {ok:true, arrayBuffer:async () => pcm};
+  };
+  context.decodeAudioData = async () => ({duration:next / 22050, numberOfChannels:1, sampleRate:48000});
+  context.createBufferSource = () => {
+    const node = source({start(t, offset) { this.offset = offset; }, stop(t) { this.stopTime = t; }});
+    sources.push(node);
+    return node;
+  };
+  const pending = prepareFoley(sfx, true);
+  assert.equal(pending, prepareFoley(mix.contextFor('ui')));
+  assert.equal(accent(sfx, sfx.destination, 'steel', .1), false, 'pending layers never replay');
+  const cancel = texture(sfx, sfx.destination, 'rain', .1, context.createGain());
+  cancel();
+  assert.equal(await pending, true);
+  assert.equal(requests, 1);
+  assert.equal(sources.length, 0);
+  const stop = texture(sfx, sfx.destination, 'rain', .1, context.createGain());
+  await pending;
+  assert.equal(foleyStats(context).loops, 1);
+  assert.equal(sources[0].loopStart, clips.rain[0] / 22050);
+  assert.equal(sources[0].loopEnd, (clips.rain[0] + clips.rain[1]) / 22050);
+  stop(); stop();
+  assert.equal(foleyStats(context).loops, 0);
+  for (let i = 0; i < 11; i++) assert.equal(accent(sfx, sfx.destination, 'lock', .1, 2, 1.5), i < 10);
+  assert.equal(foleyStats(context).dropped, 1);
+  for (const node of sources.slice(1)) {
+    assert.equal(node.offset, clips.lock[0] / 22050);
+    assert.equal(node.stopTime, 2 + clips.lock[1] / 22050 / 1.5);
+    node.onended();
+    assert.equal(node.out.length, 0);
+  }
+  assert.equal(foleyStats(context).active, 0);
+} finally {
+  globalThis.fetch = originalFetch;
+}
+console.log('sound-pass: ok', names.size, 'actions,', Object.keys(clips).length, 'recordings');

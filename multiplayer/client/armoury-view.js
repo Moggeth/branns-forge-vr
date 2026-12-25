@@ -3,6 +3,7 @@
 // cradle so the stand reads from the doorway. A code-built shell stands in until the kit loads. Only while the home
 // bases run, like the taverns. Taking a crossbow down throws a little puff of teal and ivory feathers.
 import * as THREE from 'three';
+import {createIdleBatch} from './idle-batch.js';
 import {armouryPiece, homeBattle} from '../shared/home-bases.js';
 import {ARMOURY_RULES} from '../shared/armoury.js';
 import {terrainHeight} from '../shared/terrain.js';
@@ -14,9 +15,10 @@ const FEATHERS = [0x1d8f9c, 0x30bac2, 0xf8f2e6];
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({color, roughness: .8, metalness: 0, flatShading: true, ...extra});
 
-export function createArmouryView({scene}) {
+export function createArmouryView({scene, mobileDetail = null}) {
   const root = new THREE.Group(); root.name = 'armoury'; root.visible = false; scene.add(root);
   let snapshot = null, enabled = false, hall = null, kit = null, crossbow = null, clock = 0;
+  let idleBatch = null;
   const stand = new THREE.Vector3(...STAND), glowMats = [], feathers = [];
   const featherGeo = new THREE.PlaneGeometry(.07, .16), featherMats = FEATHERS.map(c => new THREE.MeshBasicMaterial({color: c, side: THREE.DoubleSide, transparent: true, depthWrite: false}));
   // A soft pool of light on the cradle: an additive disc that breathes, cheap on phones (no real light).
@@ -66,7 +68,13 @@ export function createArmouryView({scene}) {
     return true;
   }
   /** A canonical Flockwright copy (game.js instantiate) to rest on the stand; it idles with its crew. */
-  function setCrossbow(model) { crossbow?.removeFromParent(); crossbow = model; if (crossbow && hall) placeCrossbow(); }
+  function setCrossbow(model) {
+    idleBatch?.dispose();
+    crossbow?.removeFromParent();
+    crossbow = model;
+    if (crossbow && hall) placeCrossbow();
+    idleBatch = mobileDetail && model ? createIdleBatch(model, 9, 'Armoury-rest') : null;
+  }
 
   function sync(s) {
     snapshot = s; const on = homeBattle(s);
@@ -82,8 +90,9 @@ export function createArmouryView({scene}) {
       feathers.push({m, v: new THREE.Vector3(Math.cos(a) * (.6 + Math.random() * .6), 1.4 + Math.random(), Math.sin(a) * (.6 + Math.random() * .6)), spin: new THREE.Vector3(Math.random() * 6, Math.random() * 6, Math.random() * 6), t: 0, life: 1.6 + Math.random() * .6});
     }
   }
-  function update(dt) {
+  function update(dt, camera) {
     if (!enabled) return;
+    idleBatch?.update(camera, mobileDetail());
     clock += dt;
     halo.material.opacity = .16 + .08 * Math.sin(clock * 1.7);
     for (const g of glowMats) g.m.emissiveIntensity = g.base * (.9 + .08 * Math.sin(clock * 7.3 + g.seed) + .05 * Math.sin(clock * 13.1 + g.seed * 2));
@@ -99,5 +108,5 @@ export function createArmouryView({scene}) {
   }
   /** World position of the stand (for the use prompt and the reach the host checks). */
   const standWorld = () => { const a = armouryPiece(), c = Math.cos(a.yaw), s = Math.sin(a.yaw), [px, pz] = ARMOURY_RULES.stand; return [a.x + px * c + pz * s, a.z - px * s + pz * c]; };
-  return {installKit, setCrossbow, sync, event, update, standWorld, root, stats: () => ({enabled, kit: !!kit, crossbow: !!crossbow?.parent, feathers: feathers.length})};
+  return {dispose:() => idleBatch?.dispose(), installKit, setCrossbow, sync, event, update, standWorld, root, stats: () => ({enabled, kit: !!kit, crossbow: !!crossbow?.parent, feathers: feathers.length})};
 }

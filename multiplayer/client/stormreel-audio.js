@@ -1,4 +1,5 @@
-// Stormreel sound: everything is synthesised on the game's shared AudioContext (no files). Layered per moment, the way
+import {accent} from './foley.js';
+// Stormreel sound: recordings and synthesis on the game's shared AudioContext. Layered per moment, the way
 // the weapon should read by ear alone:
 //   charge   a capacitor whine climbing with the hold, crackle clicks that speed up, a ready ping at full charge
 //   fire     string twang + sharp crack + sub thump + a falling zap, then a polarity chime: bright and rising for the red
@@ -72,6 +73,7 @@ export function createStormreelAudio({audio = () => null, listener = () => null,
   /** A bolt leaves the crossbow. `live`: lightning rode it; otherwise just the string and a fizzle. */
   function fire({pole = 'red', charge = 1, live = true, at = null, local = false} = {}) {
     if (!ready()) return; const o = out(place(at, local), local ? 1 : .8); cleanup(o, 1600);
+    accent(ctx, o, 'bow', .26);
     tone(o, {type: 'triangle', from: 260, to: 150, length: .14, gain: .28});   // string
     hiss(o, {type: 'highpass', from: 1500, length: .05, gain: .5});
     if (!live) { hiss(o, {from: 2400, to: 400, length: .35, gain: .16, q: .8}); return; }
@@ -85,6 +87,7 @@ export function createStormreelAudio({audio = () => null, listener = () => null,
   /** The bolt biting into something: thud, sizzle, then the polarity chime. */
   function plant({pole = 'red', charge = 1, at = null, ground = false} = {}) {
     if (!ready()) return; const o = out(place(at), .85); cleanup(o, 1800); const k = .5 + .5 * charge;
+    accent(ctx, o, 'guard', .26);
     tone(o, {from: ground ? 130 : 240, to: 80, length: .1, gain: .55 * k});
     hiss(o, {from: 2600, q: 1.6, length: .1, gain: .5 * k});
     hiss(o, {type: 'highpass', from: 5200, length: .45, gain: .2 * k, am: 55});          // sizzle
@@ -93,6 +96,7 @@ export function createStormreelAudio({audio = () => null, listener = () => null,
   /** The second pole lands: a thunder crack; the held buzz is `arcLoop`. */
   function circuitClose(at = null) {
     if (!ready()) return; const o = out(place(at), 1); cleanup(o, 2600);
+    accent(ctx, o, 'magic', .26);
     hiss(o, {type: 'highpass', from: 3000, length: .09, gain: .9});
     hiss(o, {type: 'lowpass', from: 900, to: 90, length: 1.5, gain: 1, rate: .7});
     tone(o, {from: 80, to: 26, length: .8, gain: 1, attack: .004});
@@ -101,6 +105,7 @@ export function createStormreelAudio({audio = () => null, listener = () => null,
   }
   function circuitEnd(why, at = null) {
     if (!ready()) return; const o = out(place(at), .9); cleanup(o, 1400);
+    accent(ctx, o, 'hiss', .26);
     if (why === 'reeled') return;   // the reel carries its own sound
     if (why === 'severed' || why === 'snapped') { hiss(o, {from: 5200, to: 900, q: 1.2, length: .12, gain: .8}); tone(o, {from: 900, to: 260, length: .1, gain: .4}); }
     else hiss(o, {from: 2400, to: 300, q: .8, length: .6, gain: .3});
@@ -166,6 +171,7 @@ export function createStormreelAudio({audio = () => null, listener = () => null,
   /** Winding the bolt back in: ratchet clicks that quicken, a rising winch whine, an air zip, then the clack of the seat. */
   function reel({pole = 'red', seconds = .45, at = null, local = false} = {}) {
     if (!ready()) return; const o = out(place(at, local), local ? 1 : .8); cleanup(o, (seconds + 1.2) * 1000);
+    accent(ctx, o, 'lock', .12);
     let t = 0, gap = .075; while (t < seconds - .03) { hiss(o, {at: t, from: 2300 + Math.random() * 500, q: 3, length: .012, gain: .55}); tone(o, {type: 'square', from: 420, to: 300, at: t, length: .012, gain: .06}); t += gap; gap = Math.max(.016, gap * .9); }
     tone(o, {type: 'sawtooth', from: 180, to: 820, length: seconds, gain: .1, curve: 'exp'});
     hiss(o, {from: 700, to: 4200, q: 1.1, length: seconds, gain: .22});
@@ -176,15 +182,18 @@ export function createStormreelAudio({audio = () => null, listener = () => null,
   }
   function snap(at = null) {
     if (!ready()) return; const o = out(place(at), 1); cleanup(o, 800);
+    accent(ctx, o, 'snap', .26);
     hiss(o, {from: 6500, to: 1400, q: 1.3, length: .1, gain: .8}); tone(o, {from: 900, to: 280, length: .09, gain: .35}); tone(o, {type: 'sawtooth', from: 2200, to: 300, at: .02, length: .2, gain: .1});
   }
   /** Taut cable groans as the wearer nears the end of the drum. k 0..1. Throttled by the caller. */
   function creak(k, at = null) {
     if (!ready()) return; const o = out(place(at, !at), .5 * k); cleanup(o, 700);
+    accent(ctx, o, 'creak', .26);
     tone(o, {type: 'sawtooth', from: 190 + 110 * k, to: 150 + 100 * k, length: .3, gain: .12}); hiss(o, {from: 700, q: 6, length: .3, gain: .05 + .05 * k});
   }
   function pack(kind, pole = 'red', at = null, local = false) {
     if (!ready()) return; const o = out(place(at, local), .9), up = kind === 'take'; cleanup(o, 1500);
+    accent(ctx, o, 'click', .12);
     tone(o, {from: 190, to: 70, length: .1, gain: .55}); hiss(o, {from: 1300, q: 2, length: .06, gain: .5}); hiss(o, {from: 3200, q: 2, at: .09, length: .04, gain: .35});   // buckle
     tone(o, {type: 'sine', from: up ? 180 : 1400, to: up ? 1400 : 180, at: .1, length: .5, gain: .12, curve: 'exp'});                                                    // capacitors spin up or down
     chime(o, pole, up ? .35 : .3, .35);
@@ -192,6 +201,7 @@ export function createStormreelAudio({audio = () => null, listener = () => null,
   /** Crystal into the hopper (glass chime and a low bloop), or a God's lightning filling the tower (thunder). */
   function towerCharge({at = null, sky = false, crystal = true} = {}) {
     if (!ready()) return; const o = out(place(at), 1); cleanup(o, 3000);
+    accent(ctx, o, 'magic', .26);
     if (sky) { hiss(o, {type: 'highpass', from: 2800, length: .08, gain: .9}); hiss(o, {type: 'lowpass', from: 800, to: 80, length: 1.6, gain: 1, rate: .65}); tone(o, {from: 70, to: 24, length: .9, gain: 1}); }
     if (crystal) [1568, 2093, 2637, 3136].forEach((f, i) => tone(o, {from: f, at: i * .055, length: .55, gain: .13 - i * .02}));
     tone(o, {from: 120, to: 55, length: .35, gain: .4}); tone(o, {type: 'sawtooth', from: 260, to: 1900, at: .05, length: .5, gain: .06});
@@ -199,6 +209,7 @@ export function createStormreelAudio({audio = () => null, listener = () => null,
   /** A small zap where current catches a foe: called a few times a second per victim by the view. */
   function shock(at = null) {
     if (!ready()) return; const o = out(place(at), .55); cleanup(o, 400);
+    accent(ctx, o, 'crack', .26);
     hiss(o, {from: 1500 + Math.random() * 900, q: 2, length: .11, gain: .7, am: 85}); tone(o, {type: 'square', from: 220, to: 90, length: .09, gain: .09});
   }
 
@@ -207,6 +218,7 @@ export function createStormreelAudio({audio = () => null, listener = () => null,
    *  open, the transformer whining down and the slap of the bang coming back off the walls. Heard map-wide. */
   function surge(at = null, wet = false) {
     if (!ready()) return; const p = placeFar(at), o = out(p, 1.9), d = p.delay; cleanup(o, 3600);
+    accent(ctx, o, 'blast', .26, ctx.currentTime + d);
     // The flash: a hard crack and a short, punchy blast (an arc flash is an explosion).
     hiss(o, {type: 'highpass', from: 2400, at: d, length: .08, gain: 1.7}); hiss(o, {type: 'bandpass', from: 1100, q: .5, at: d, length: .22, gain: 1.4});
     tone(o, {from: 110, to: 34, at: d, length: .55, gain: 1.6, attack: .002});
@@ -229,12 +241,14 @@ export function createStormreelAudio({audio = () => null, listener = () => null,
   /** A foe cooked by the circuit: a last fat crackle, a pop and a hiss of smoke. */
   function cooked(at = null) {
     if (!ready()) return; const o = out(place(at), .9); cleanup(o, 2600);
+    accent(ctx, o, 'hiss', .26);
     hiss(o, {from: 2600, q: 1.5, length: .22, gain: .8, am: 95}); tone(o, {from: 300, to: 60, at: .12, length: .18, gain: .45});
     hiss(o, {type: 'highpass', from: 3800, to: 1800, at: .2, length: 1.8, gain: .22});
   }
   /** Hitting the end of the cable: the drum's brake bites (clunk), the cable thrums taut, a spark spits at the fairlead. */
   function tug(k = 1, at = null) {
     if (!ready()) return; const o = out(place(at, !at), .9 * k); cleanup(o, 1200);
+    accent(ctx, o, 'swing', .26);
     tone(o, {from: 170, to: 70, length: .09, gain: .55}); hiss(o, {from: 1100, q: 2.5, length: .05, gain: .5});                  // brake clunk
     tone(o, {type: 'triangle', from: 92, to: 84, at: .02, length: .55, gain: .3}); tone(o, {type: 'triangle', from: 184, to: 168, at: .02, length: .35, gain: .12});   // thrum
     hiss(o, {type: 'highpass', from: 4500, at: .03, length: .07, gain: .35});                                                        // spark spit
@@ -242,6 +256,7 @@ export function createStormreelAudio({audio = () => null, listener = () => null,
   /** Planting the crossbow: a grunt of effort is the player's; this is the butt biting into the earth and the rail ringing. */
   function spike(pole = 'red', at = null, local = false) {
     if (!ready()) return; const o = out(place(at, local), .95); cleanup(o, 1600);
+    accent(ctx, o, 'steel', .26);
     tone(o, {from: 120, to: 45, length: .16, gain: .8}); hiss(o, {type: 'lowpass', from: 900, to: 200, length: .25, gain: .6});     // thunk into soil
     tone(o, {type: 'triangle', from: 1180, at: .02, length: .5, gain: .07}); tone(o, {type: 'triangle', from: 1770, at: .02, length: .35, gain: .04});   // rail ring
     chime(o, pole, .12, .3);
@@ -249,6 +264,7 @@ export function createStormreelAudio({audio = () => null, listener = () => null,
   /** A bolt dropping out of a felled foe and clattering on the ground. */
   function clatter(at = null) {
     if (!ready()) return; const o = out(place(at), .7); cleanup(o, 700);
+    accent(ctx, o, 'lock', .12);
     for (const [t, f] of [[0, 2200], [.09, 2700], [.15, 1900]]) { tone(o, {type: 'triangle', from: f, at: t, length: .06, gain: .12}); hiss(o, {from: f * 1.5, q: 4, at: t, length: .03, gain: .3}); }
   }
 

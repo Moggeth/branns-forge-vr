@@ -1,4 +1,5 @@
-// Rabble critter voices (client only, synthesized, no samples): the Kettlebelly's chuffs, whistle, vent and burst;
+import {accent} from './foley.js';
+// Rabble critter voices (client only, recorded and synthesized): the Kettlebelly's chuffs, whistle, vent and burst;
 // the Bramblehog's snorts, rev, crash and squeal; the Kegtoter's squeaks, fuse fizz, boom and cheer.
 // play(event, ear) takes a client/critter-view.js onSound event and the listener position; levels fall off with distance.
 const DIST = 34;
@@ -41,7 +42,14 @@ export function createCritterAudio(context) {
     const ctx = typeof context === 'function' ? context() : context, cue = CUES[event?.kind]; if (!ctx || !cue || !Array.isArray(event.position) || !ear) return;
     const d = Math.hypot(event.position[0] - ear[0], event.position[2] - ear[2]), big = event.kind === 'keg_boom' || event.kind === 'kettle_burst', k = Math.max(0, 1 - d / (big ? DIST * 1.8 : DIST)); if (k < .02) return;
     const key = `${event.kind}:${event.id ?? ''}`, now = ctx.currentTime; if (now - (last.get(key) ?? -9) < (event.kind === 'kettle_chuff' ? .12 : .05)) return; last.set(key, now); if (last.size > 128) last.delete(last.keys().next().value);
-    const out = ctx.createGain(); out.gain.value = k * k; out.connect(ctx.destination); cue(ctx, out, now + .005, event); setTimeout(() => out.disconnect(), 3500);
+    const out = ctx.createGain(); out.gain.value = k * k; out.connect(ctx.destination);
+    const texture = {
+      kettle_chuff:'hiss', kettle_clang:'steel', kettle_whistle:'hiss', kettle_vent:'hiss', kettle_leak:'water', kettle_burst:'blast',
+      hog_squeal:'brush', hog_nip:'crunch', hog_rev:'creak', hog_bowl:'earth', hog_crash:'guard', hog_stop:'grass', hog_dizzy:'click',
+      mole_squeak:'earth', mole_cheer:'brush', keg_plant:'log', keg_boom:'blast',
+    }[event.kind];
+    accent(ctx, out, texture, big ? .36 : .1, now + .005);
+    cue(ctx, out, now + .005, event); setTimeout(() => out.disconnect(), 3500);
   }
   return {play};
 }

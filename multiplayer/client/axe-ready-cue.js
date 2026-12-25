@@ -1,3 +1,4 @@
+import {accent} from './foley.js';
 // Orchard's Edge ready cue (2026-10-03): when the held axe's cleave finishes recharging and the light reaches
 // the horns of the edge, a quiet whetstone "shing" and a resonant ring, plus one light haptic tick. Local player only;
 // edge-triggered on the shared readiness fraction (never on a timer of its own), so it fires once per recharge.
@@ -22,6 +23,7 @@ export function createAxeReadyCue({audio = () => null, haptic = () => {}} = {}) 
 // Oscillators and one short noise buffer: no assets, ~0.8 s, peak gain well under the impact sounds (.055).
 export function playShing(context) {
   const now = context.currentTime, out = context.createGain();
+  accent(context, out, 'steel', .18, now);
   out.gain.value = 1; out.connect(context.destination);
   // The hone: a bright noise swipe rising through a band-pass.
   const length = Math.round(context.sampleRate * .16), buffer = context.createBuffer(1, length, context.sampleRate), data = buffer.getChannelData(0);

@@ -263,7 +263,7 @@ test('runtime wiring: panel guard runs first and lobby mirrors expeditionAction'
   assert.match(game, /if \(adventurePanel\.handleSelectStart\(i\)\) \{ presses\.begin\(i, 'panel'\); return; \}\n\s+if \(!active\) return;/);
   assert.match(game, /'selectend',\(\)=>\{const press=presses\.end\(i\);if\(press\?\.owner==='panel'\)adventurePanel\.handleSelectEnd\(i\);/);
   assert.match(game, /adventurePanel\.tick\(renderer\.xr\.getCamera\(\), \{suppressed: !active\}\)/);
-  assert.match(game, /'sessionend', \(\) => \{ clearInput\(\); adventurePanel\.endSession\(\);/);
+  assert.match(game, /'sessionend', \(\) => \{ perf\.pause\(\); clearInput\(\); adventurePanel\.endSession\(\);/);
   const panelSource = read('../client/vr-adventure-panel.js');
   assert.doesNotMatch(panelSource, /buttons\[|addEventListener|querySelector|getElementById/, 'panel reads no gamepad buttons and no DOM');
   assert.match(lobby, /onExpeditionAction: expeditionAction/);

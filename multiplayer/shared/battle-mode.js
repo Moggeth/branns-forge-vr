@@ -1,4 +1,5 @@
 // Optional host-controlled lane battle. All clocks and IDs belong to the simulation.
+import {newSiege,restoreSiege,stepSiege} from './living-siege.js';
 import {expeditionRunning} from './adventure.js';
 import {stepHomeBallista,stepKeepShots} from './home-ballista.js';
 import {itemBonus} from './hero-items.js';
@@ -16,7 +17,7 @@ const fail = code => ({ok:false,code,events:[]});
 export const createBattle = () => ({v:1,status:'off',run:0,wave:0,nextWaveTick:0,winner:null,bases:[]});
 // Every new world starts with the always-on home bases (shared/home-bases.js).
 export function createHomeBattle(state,height,run=1) {
-  return {v:2,status:'running',run,wave:0,nextWaveTick:state.tick+HOME.firstWaveTicks,winner:null,sieges:0,
+  return {v:2,status:'running',run,wave:0,nextWaveTick:state.tick+HOME.firstWaveTicks,winner:null,sieges:0,siege:newSiege(HOME.firstWaveTicks),
     bases:BATTLE_SIDES.map(side=>createHomeBase(side,(x,z)=>height(state,x,z)))};
 }
 /** The old host-started lane battle; it suppresses fires and other world hazards while it runs. */
@@ -95,7 +96,7 @@ export function attackBattleBase(state,player,id,ctx,{cooldown=true}={}) {
 // Called before enemy AI; bounded even after a long suspension or host handoff.
 export function stepBattle(state,ctx,events) {
   if(!battleActive(state))return;
-  if(state.battle.v===2)return stepHomeBattle(state,ctx,events);
+  if(state.battle.v===2){stepHomeBattle(state,ctx,events);stepSiege(state,ctx,events);return;}
   for(const base of state.battle.bases)base.position[1]=ctx.terrainHeight(state,base.position[0],base.position[2]);
   if(!state.players.length||state.tick<state.battle.nextWaveTick)return;
   const b=state.battle;b.wave++;b.nextWaveTick=state.tick+BATTLE.waveTicks;
@@ -182,5 +183,5 @@ function restoreHomeBattle(saved,bots) {
   for(const side of BATTLE_SIDES)if(bots.filter(e=>e.side===side).length>BATTLE.perSideCap)bad();
   for(const e of bots)if(e.battleRun!==b.run||!['skeleton','golem'].includes(e.kind)||!BATTLE_SIDES.includes(e.side)||!int(e.battleWaypoint,0,lane.length-1)||!new RegExp(`^battle${b.run}_([1-9][0-9]*|b[0-9]+)_${e.side}_[0-9]+$`).test(e.id)||Number(e.id.split('_')[1])>b.wave||Number(e.id.split('_')[1].slice(1))>saved.tick)bad(); // b<tick>: rung out early by a barracks bell
   for(const e of saved.enemies)if(!battleBot(e)&&!e.warband&&(e.side!==undefined||e.battleWaypoint!==undefined||/^battle\d+_/.test(e.id)))bad();
-  return {v:2,status:'running',run:b.run,wave:b.wave,nextWaveTick:b.nextWaveTick,winner:b.winner,sieges:b.sieges,bases:restoreHomeBases(b.bases,saved.tick)};
+  return {v:2,status:'running',run:b.run,wave:b.wave,nextWaveTick:b.nextWaveTick,winner:b.winner,sieges:b.sieges,siege:restoreSiege(saved),bases:restoreHomeBases(b.bases,saved.tick)};
 }

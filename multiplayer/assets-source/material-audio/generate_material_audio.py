@@ -22,7 +22,7 @@ import numpy as np
 
 SR = 32000
 HERE = Path(__file__).resolve().parent
-ASSETS = HERE / "assets"
+ASSETS = HERE / "legacy"
 
 
 # ---------------------------------------------------------------- building blocks
@@ -336,7 +336,7 @@ def main(argv: list[str]) -> int:
                         "count": len(sounds)}
     report["timing_s"] = {"synthesis": round(t_synth, 3), "synthesis_plus_wav": round(t_wav, 3),
                           "total_including_ogg": round(time.perf_counter() - t0, 3)}
-    (HERE / "metrics.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    (ASSETS / "metrics.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(json.dumps({"totals": report["totals"], "timing_s": report["timing_s"]}))
     return 0
 

@@ -1,4 +1,5 @@
-// The world's living sound bed, procedural Web Audio (no files). Rain, wind and thunder stay in day-night-weather.js;
+import {accent, texture} from './foley.js';
+// The world's living sound bed, recorded beds with procedural fallback. Rain, wind and thunder stay in day-night-weather.js;
 // this adds what makes the valley feel inhabited:
 //   day      songbirds trading little phrases from the trees around you (fewer in rain, none in snow or at night),
 //   night    a soft cricket chorus and the odd goofy owl ("hoo-HOO"), never anything spooky,
@@ -43,6 +44,17 @@ export function createAmbienceAudio({context, level = () => ({gain: 1, pan: 0}),
   const fountain = placed(), trickle = noiseLoop('bandpass', 2600, .9, fountain.g);
   const bubble = context.createOscillator(), bubbleDepth = context.createGain(); bubble.type = 'triangle'; bubble.frequency.value = 7.3; bubbleDepth.gain.value = 900; bubble.connect(bubbleDepth).connect(trickle.f.frequency); bubble.start();
 
+  function recordedBed(loop, key, gain) {
+    const fallback = context.createGain();
+    const dest = loop.p || out;
+    loop.g.disconnect();
+    loop.g.connect(fallback).connect(dest);
+    const bed = context.createGain(); bed.gain.value = 0; bed.connect(dest);
+    loop.bed = bed;
+    return texture(context, bed, key, gain, fallback);
+  }
+  const release = [recordedBed(breeze,'breeze',1.3), recordedBed(fountain,'fountain',1.85), recordedBed(crickets,'crickets',1.55)];
+
   // ---- one-shots ---------------------------------------------------------------------------------------------------
   function shot(position, ear, gain, seconds, range = 40) {
     if (!claim(seconds)) return null;
@@ -61,6 +73,7 @@ export function createAmbienceAudio({context, level = () => ({gain: 1, pan: 0}),
   // Songbird: each bird gets a voice (base pitch, a favourite trill) and sings a 2-6 note phrase.
   function bird(loud) {
     const g = shot(null, null, loud, 1.4); if (!g) return; stats.birds++;
+    if (accent(context,g,stats.birds % 2 ? 'bird' : 'trill',.19,context.currentTime,.93 + Math.random() * .16)) return;
     const t = context.currentTime + .02, base = 2200 + Math.random() * 1600, notes = 2 + (Math.random() * 5 | 0), style = Math.random();
     for (let i = 0; i < notes; i++) {
       const at = t + i * (.07 + Math.random() * .06), f = base * (1 + (Math.random() - .3) * .35);
@@ -80,6 +93,7 @@ export function createAmbienceAudio({context, level = () => ({gain: 1, pan: 0}),
   }
   function clink(position, ear) {
     const g = shot(position, ear, .5, .7, 26); if (!g) return; stats.clinks++;
+    accent(context,g,'gold',.1);
     const t = context.currentTime + .01, f = 1700 + Math.random() * 500;
     for (const [r, a] of [[1, .05], [2.4, .025], [3.9, .012]]) { const o = context.createOscillator(), v = context.createGain(); o.frequency.value = f * r; v.gain.setValueAtTime(a, t); v.gain.exponentialRampToValueAtTime(.0001, t + .35 / r); o.connect(v).connect(g); o.start(t); o.stop(t + .4); }
     if (Math.random() < .4) { const o = context.createOscillator(), v = context.createGain(); o.frequency.value = f * 1.07; v.gain.setValueAtTime(.03, t + .09); v.gain.exponentialRampToValueAtTime(.0001, t + .35); o.connect(v).connect(g); o.start(t + .09); o.stop(t + .4); }
@@ -99,6 +113,7 @@ export function createAmbienceAudio({context, level = () => ({gain: 1, pan: 0}),
   // Mill: a slow wooden creak (a resonant, pitch-wobbling squeak through a body filter).
   function creak(position, ear) {
     const g = shot(position, ear, .5, 1, 24); if (!g) return; stats.creaks++;
+    accent(context,g,'creak',.12);
     const t = context.currentTime + .01, src = context.createBufferSource(), bp = context.createBiquadFilter(), v = context.createGain();
     src.buffer = noise; src.playbackRate.value = .5; bp.type = 'bandpass'; bp.Q.value = 18; bp.frequency.setValueAtTime(260, t); bp.frequency.linearRampToValueAtTime(380, t + .35); bp.frequency.linearRampToValueAtTime(300, t + .7);
     v.gain.setValueAtTime(.0001, t); v.gain.exponentialRampToValueAtTime(.5, t + .08); v.gain.exponentialRampToValueAtTime(.0001, t + .8); src.connect(bp).connect(v).connect(g); src.start(t, Math.random()); src.stop(t + .85);
@@ -114,7 +129,7 @@ export function createAmbienceAudio({context, level = () => ({gain: 1, pan: 0}),
     return sites = {taverns: list.map(t => [t.placed.x, t.placed.z]), fountains, mills};
   }
   const nearest = (list, ear) => { let best = null, d = Infinity; for (const p of list || []) { const dd = Math.hypot(p[0] - ear.position[0], p[1] - ear.position[2]); if (dd < d) { d = dd; best = p; } } return best && {at: [best[0], 0, best[1]], d}; };
-  const setLoop = (loop, gain, pan = 0) => { const t = context.currentTime; loop.g.gain.setTargetAtTime(gain, t, .6); loop.p?.pan.setTargetAtTime(pan, t, .3); };
+  const setLoop = (loop, gain, pan = 0) => { const t = context.currentTime; loop.g.gain.setTargetAtTime(gain, t, .6); loop.bed?.gain.setTargetAtTime(gain, t, .6); loop.p?.pan.setTargetAtTime(pan, t, .3); };
 
   return {
     /** Once per frame (cheap; re-plans four times a second). ear: () => listener pose; sky: () => skyCycle.stats() (night
@@ -143,6 +158,7 @@ export function createAmbienceAudio({context, level = () => ({gain: 1, pan: 0}),
     },
     stats: () => ({...stats}),
     dispose() {
+      release.forEach(stop => stop());
       for (const node of [breezeNoise.src, swell, chatter.src, chatter2.src, babble, babble2, trickle.src, bubble, ...cricketVoices.flat()]) { try { node.stop(); } catch { /* stopped */ } }
       out.disconnect();
     },

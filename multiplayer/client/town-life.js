@@ -7,6 +7,7 @@
 // Presentation only (no collision, raycasts or shadows); placed from the shared keep layout, animated every frame on
 // the frame clock. Cheap: everything is instanced, about twenty draws for the lot.
 import * as THREE from 'three';
+import {createDetailFilter} from './detail-filter.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import * as HOME from '../shared/home-bases.js';
 const {homePiece, homePoint, pieceWorld} = HOME;
@@ -206,7 +207,9 @@ export function townLifeLayout() {
 }
 
 // ---------------------------------------------------------------- the view
-export function createTownLife({scene}) {
+export function createTownLife({scene, mobileDetail = null}) {
+  const filter = mobileDetail && createDetailFilter();
+  const scenery = [], animatedFolk = [];
   const root = new THREE.Group(); root.name = 'town-life'; root.visible = false; scene.add(root);
   const L = townLifeLayout();
   let snapshot = null, enabled = false, placed = false, night = 0;
@@ -216,6 +219,7 @@ export function createTownLife({scene}) {
   const disposables = [flat, skinMat, glassMat];
   const instanced = (geo, material, count, name, animated = false) => {
     const m = new THREE.InstancedMesh(geo, material, Math.max(1, count)); m.count = count; m.name = name; m.raycast = () => {}; m.castShadow = false; m.receiveShadow = false;
+    if (filter) (animated ? animatedFolk : scenery).push({mesh:m, count});
     m.frustumCulled = !animated; if (animated) m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); root.add(m); disposables.push(geo); return m;
   };
 
@@ -270,6 +274,7 @@ export function createTownLife({scene}) {
     haloGeo.attributes.position.needsUpdate = true; haloGeo.attributes.size.needsUpdate = true; haloGeo.computeBoundingSphere();
     for (const m of [...propBatches.map(b => b.mesh), posts, glass, pools]) { m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); }
     for (const f of folk) if (!f.route) f.groundY = ground(f.x, f.z);
+    for (const batch of scenery) filter.capture(batch);
     buildBunting();
     placed = true;
   }
@@ -337,6 +342,9 @@ export function createTownLife({scene}) {
     }
     for (const b of batches) { b.body.instanceMatrix.needsUpdate = true; b.arm.instanceMatrix.needsUpdate = true; }
     mugs.instanceMatrix.needsUpdate = true;
+    // Each pose rewrites every original slot, including offscreen walkers.
+    // Reset counts before the next view so no compacted indices carry over.
+    for (const batch of animatedFolk) batch.mesh.count = batch.count;
     // Lamps glow a little by day and properly at dusk and night, with a gentle flame flicker.
     const flick = 1 + Math.sin(t * 7.3) * .05 + Math.sin(t * 13.1) * .03;
     haloMat.uniforms.strength.value = (.18 + night * .62) * flick;
@@ -344,7 +352,19 @@ export function createTownLife({scene}) {
     glassMat.emissiveIntensity = (1.1 + night * 1.6) * flick;
   }
 
-  return {sync, update, setNight, object: root,
+  function filterView(camera) {
+    if (!filter || !enabled || !placed) return;
+    // Run after the final camera pose (including recoil). Render both eyes
+    // from the complete set. The simulation and walking clocks never pause.
+    const view = mobileDetail() ? camera : null;
+    filter.update(scenery, view);
+    if (view) {
+      for (const batch of animatedFolk) filter.capture(batch);
+      filter.update(animatedFolk, view);
+    }
+  }
+
+  return {sync, update, filterView, setNight, object: root,
     stats: () => ({enabled, placed, folk: folk.length, variants: batches.length, props: L.props.length, posts: L.posts.length, glows: L.glows.length, night: +night.toFixed(2), draws: root.children.length}),
     dispose() { root.removeFromParent(); for (const d of disposables) d.dispose?.(); }};
 }

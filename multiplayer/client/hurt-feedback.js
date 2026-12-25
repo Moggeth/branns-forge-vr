@@ -1,3 +1,4 @@
+import {accent} from './foley.js';
 import * as THREE from 'three';
 
 // Brann's Forge — how getting hurt feels (presentation only; the host's 'hit' event with `hero:true` is the evidence).
@@ -142,6 +143,7 @@ export function createHurtFeedback({camera, view = null, presenting = () => fals
     let dest = ctx.destination;
     if (ctx.createStereoPanner && pan) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); p.connect(dest); dest = p; }
     out.connect(dest);
+    if (noise > 0) accent(ctx, out, 'punch', gain * .87, at, .85, length);
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = 'sine'; o.frequency.setValueAtTime(freq, at); o.frequency.exponentialRampToValueAtTime(end, at + length);
     g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(gain, at + .008); g.gain.exponentialRampToValueAtTime(.0001, at + length);

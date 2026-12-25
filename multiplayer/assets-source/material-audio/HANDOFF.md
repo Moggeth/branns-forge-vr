@@ -1,3 +1,7 @@
+# Multiplayer material audio update (24 December 2026)
+
+The integrated runtime loads 28 edited WAVs from public/assets/material-audio through client/material-audio.js. The current metrics cover the new masters. Follow the [multiplayer sound instructions](../../README.md#multiplayer-sound-24-december-2026). The historical design notes below describe the original 13-clip prototype only. Its procedural renderers now output to legacy. Do not copy those renders over the shipping files.
+
 # Material impact audio kit — HANDOFF (Opus 5.5, 2026-10-03)
 
 Status: **complete for this checkpoint, not integrated.** This is the checkpoint after the current release and must not block it. Nothing outside this folder was edited. `reference/*.js` are read-only copies. I did not touch the captain's or root files, `../opus-wood-audio-20261003/`, git, the network, APIs or credentials.

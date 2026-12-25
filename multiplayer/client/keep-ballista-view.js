@@ -6,6 +6,7 @@
 // invention-view.js), standing on a Dawnhold dais.
 import {setLiveInstances} from './instance-upload.js';
 import {inView} from './view-cull.js';
+import {createIdleBatch} from './idle-batch.js';
 import * as THREE from 'three';
 import {HOME_MANNED, KEEP_BALLISTA, homeBallistaYaw, keepMuzzle, keepShotAt, keepSpeed, keepStyle, sunDraw} from '../shared/home-ballista.js';
 import {MANNED} from '../shared/inventions.js';
@@ -45,7 +46,7 @@ function buildDais() {
   return {group: g, inlay, dispose() { for (const m of [pad, rim, ring]) m.geometry.dispose(); stone.dispose(); brass.dispose(); inlay.dispose(); }};
 }
 
-export function createKeepBallistaView({root, height = () => 0, timberline = () => null}) {
+export function createKeepBallistaView({root, height = () => 0, timberline = () => null, mobileDetail = null}) {
   const group = new THREE.Group(); group.name = 'keep-ballistas'; root.add(group);
   let kit = null, snapshot = null, tick = 0;
   const parts = new Map(), flights = new Map(), stuck = [], fx = [], fxPool = [], localAim = new Map(), localDraw = new Map(), retracts = new Map();
@@ -89,17 +90,26 @@ export function createKeepBallistaView({root, height = () => 0, timberline = () 
     const gltf = timberline(); if (!gltf) return false;
     const machine = createTimberlineBallista(gltf, {castShadow: false}), dais = buildDais();
     addLadderPlates(machine.nodes);
+    let idleBatch = null;
+    if (mobileDetail) {
+      machine.forceLod(1);
+      machine.seekCycle(4);
+      idleBatch = createIdleBatch(machine.object, 10, 'Timberline-rest');
+      machine.forceLod(0);
+      machine.forceLod(null);
+    }
     for (const c of [...built.group.children]) built.group.remove(c);
     const holder = new THREE.Group(); holder.name = 'keep-timberline';
     holder.rotation.y = homeBallistaYaw(built.data.side) - built.group.rotation.y; // the machine's rest heading, world-aligned
     holder.add(dais.group, machine.object); built.group.add(holder);
+    if (idleBatch) holder.add(idleBatch.root);
     holder.traverse(n => { if (n.isMesh) n.userData.targetId = built.data.id; });
     built.head = null; built.bow = null; built.bolt = null;
-    built.keep = {style: 'timberline', machine, dais, holder, yaw: built.data.aimYaw || 0, pitch: built.data.aimPitch || 0};
+    built.keep = {style: 'timberline', machine, idleBatch, dais, holder, yaw: built.data.aimYaw || 0, pitch: built.data.aimPitch || 0};
     parts.set(built.data.id, built);
     return true;
   }
-  const release = built => { if (built?.keep) { if (built.keep.machine) { built.keep.machine.dispose(); built.keep.dais.dispose(); } parts.delete(built.data.id); built.keep = null; } };
+  const release = built => { if (built?.keep) { if (built.keep.machine) { built.keep.idleBatch?.dispose(); built.keep.machine.dispose(); built.keep.dais.dispose(); } parts.delete(built.data.id); built.keep = null; } };
 
   function sync(s) { snapshot = s; }
 
@@ -248,11 +258,15 @@ export function createKeepBallistaView({root, height = () => 0, timberline = () 
     // The operator's own predicted aim drives it at once; everyone else eases toward the replicated aim every frame.
     const mine = localAim.get(data.id), want = mine || {yaw: data.aimYaw || 0, pitch: data.aimPitch || 0}, ease = mine ? 1 : 1 - Math.exp(-dt * 7);
     k.yaw += wrap(want.yaw - k.yaw) * ease; k.pitch += (want.pitch - k.pitch) * ease;
-    k.machine.aimImmediate(k.yaw, k.pitch);
-    // seekCycle poses from the absolute cycle age, so an off-screen turret can skip it and still be exact when seen.
-    if (inView(camera, k.holder, {radius: 5, lift: 1.5})) k.machine.seekCycle(alive ? gateCycleAge(data, tick) : 99, camera, viewport, {ammo: alive});
-    // The inlay glows while a pair sits on the rails and dims through the wind.
     const ready = tick >= (data.readyTick ?? 0);
+    const resting = k.idleBatch?.update(camera, mobileDetail() && ready && alive && !mine && !data.operator &&
+      !want.yaw && !want.pitch && Math.abs(k.yaw) + Math.abs(k.pitch) < .001);
+    if (!resting) {
+      k.machine.aimImmediate(k.yaw, k.pitch);
+      // Seek by absolute age so the first live frame is correct even after a long idle.
+      if (inView(camera, k.holder, {radius: 5, lift: 1.5})) k.machine.seekCycle(alive ? gateCycleAge(data, tick) : 99, camera, viewport, {ammo: alive});
+    }
+    // The inlay glows while a pair sits on the rails and dims through the wind.
     k.dais.inlay.emissiveIntensity += ((alive ? (ready ? 1.1 : .35) : 0) - k.dais.inlay.emissiveIntensity) * (1 - Math.exp(-dt * 6));
     k.holder.visible = built.alive > .2 || alive;
     return k;

@@ -1,0 +1,40 @@
+.siege-guide {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 51px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  pointer-events: none;
+  text-align: center;
+  font: 600 13px/1.23 system-ui, sans-serif;
+  text-shadow: 0 1px 3px #000;
+  color: #fff2d0;
+  width: max-content;
+  max-width: min(340px, 48vw);
+  padding: 4px 13px 5px;
+  border: 1px solid #e8bc6966;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px #100c0844, inset 0 1px #ffebb517;
+  background: linear-gradient(175deg,#30261be8,#181618da);
+}
+.siege-guide[hidden], .siege-guide [hidden],
+.hud:has(.xhud[data-expanded=true]) .siege-guide {display:none!important}
+.hud:has(.siege-guide:not([hidden])) > .callouts {top:max(129px, 20vh)}
+@media (orientation:portrait) and (max-width:650px) {
+  .hud:has(.siege-guide:not([hidden])) > .callouts {top:calc(197px + env(safe-area-inset-top, 0px))}
+}
+.siege-guide div {display:flex;gap:16px;justify-content:center;align-items:center}
+.siege-guide span {display:inline-flex;align-items:center;gap:5px;white-space:nowrap;color:#ffad80}
+.siege-guide span + span {color:#ffda72}
+.siege-guide[data-friendly=true] span {color:#82e8ff}
+.siege-guide i {font:900 18px/1 system-ui;width:18px}
+.siege-guide strong {font-weight:600;display:block}
+.siege-guide em {display:block;height:3px;margin-top:3px;transform-origin:left;background:#ffc65a}
+.siege-guide small {display:block;margin:4px auto 0;font:italic 600 15px/1.15 Georgia,serif;color:#ffda92;max-width:275px}
+@media (max-width:650px) and (orientation:portrait) {
+  .siege-guide {top:calc(env(safe-area-inset-top, 0px) + 104px);max-width:94vw}
+}
+@media (max-height:500px) {
+  .siege-guide {top:calc(env(safe-area-inset-top, 0px) + 42px);font-size:12px;max-width:49vw}
+  .siege-guide small {font-size:13px}
+}

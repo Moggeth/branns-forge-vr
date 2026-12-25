@@ -19,6 +19,6 @@ for (const [mode, expectedExit, injections] of [['once', 0, 1], ['twice', 1, 2],
     assert.match(output, /^FAIL bounded instances, four draws, nearest-first budgeted fill that converges/m);
     assert.match(output, /second-slowest .*limit 7\.5 ms/);
     assert.match(output, /^1 failed$/m, 'only the intended performance assertion should fail');
-  } else assert.match(output, /^all 5 passed$/m, 'all structural and performance checks still run');
+  } else assert.match(output, /^all 6 passed$/m, 'all structural and performance checks still run');
   console.log(`meadow timing guard: ${mode}, ${injections} real 20 ms pauses, expected exit ${expectedExit}`);
 }

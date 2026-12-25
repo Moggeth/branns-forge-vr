@@ -7,6 +7,8 @@ import {equipmentHelp} from './client/equipment-help.js';
 import {bindHoldOverlays} from './client/hold-overlays.js';
 import './client/field-overlays.css';
 import {createMenuTabs} from './mobile-compact.js';
+import {performanceSummary} from './client/performance-log.js';
+import {createSessionSender} from './client/session-sender.js';
 import {RESOURCE_RECIPES} from './shared/resources.js';
 import {settlementView} from './shared/resources.js';
 import {spellbookReadiness} from './client/ability-readiness.js';
@@ -53,6 +55,7 @@ import {createPublicRoomBrowser} from './client/public-rooms.js';
 import {createBattlePanel} from './client/battle-panel.js';
 import './client/public-rooms.css';
 import './client/battle-panel.css';
+import './client/living-siege.css';
 import { createAdventureBanner, nextStep, actionModel } from './client/adventure-view.js';
 import { createInteractionCueController } from './client/interaction-cue-controller.js';
 import { rewardBanner } from './client/reward-moments.js';
@@ -219,10 +222,13 @@ $('lobbyForm').addEventListener('submit', event => {
 // The local map editor's Play button opens /?solo on the dev server: Play then starts a solo world on this
 // computer, no room service needed. Builds ignore it (import.meta.env.DEV is false there).
 const devSolo = import.meta.env?.DEV && new URLSearchParams(location.search).has('solo');
+// Protected playtests can enter a private local Valley with the normal rules.
+const siegeSolo = import.meta.env.VITE_SESSION_REPORTS === '1' && new URLSearchParams(location.search).has('living-siege');
+if(siegeSolo)$('create').textContent='Play solo · Living Siege';
 // A shared world link (?world=wilds&seed=mossy-heron-417&preset=continent) starts that generated world when you create one.
 const linkedWorld = (() => { const q = new URLSearchParams(location.search), kind = q.get('world'); if (!kind) return null;
   try { return worldDescriptor({kind, seed: q.get('seed') || friendlySeed(Date.now() % 100000), preset: q.get('preset') || 'continent'}); } catch { return null; } })();
-$('create').addEventListener('click', () => devSolo ? start({create: true, solo: true}) : linkedWorld ? start({create: true}) : quickPlay());
+$('create').addEventListener('click', () => (devSolo || siegeSolo) ? start({create: true, solo: true}) : linkedWorld ? start({create: true}) : quickPlay());
 
 // Quick play: join the fullest open world in your region, or start one if none has room.
 // A world that turns out full or gone is skipped; after three misses we just light a new one.
@@ -391,6 +397,39 @@ function syncActive() {
   updateLookHint();
 }
 
+// Only builds paired with the private receiver can send performance reports.
+const reporting = import.meta.env.VITE_SESSION_REPORTS === '1';
+let reports = null, visitOpen = false;
+if (reporting) {
+  const key = 'branns-forge.share-performance';
+  const choices = [$('sharePerformance'), $('sharePerformanceMenu')];
+  const enabled = store.get(key) !== 'off';
+  const status = message => setText($('deliveryStatus'), message + ' · 30 days');
+  reports = createSessionSender({read:() => game?.performanceReport()?.current, enabled, status});
+  function change(value) {
+    for (const choice of choices) choice.checked = value;
+    reports.setEnabled(value);
+  }
+  for (const choice of choices) {
+    choice.parentElement.hidden = false;
+    choice.checked = enabled;
+    choice.addEventListener('change', () => {
+      store.set(key, choice.checked ? 'on' : 'off');
+      change(choice.checked);
+    });
+  }
+  status(enabled ? 'On' : 'Off');
+  window.addEventListener('storage', e => { if (e.key === key) change(e.newValue === 'on'); });
+  window.addEventListener('online', reports.retry);
+  window.addEventListener('pageshow', reports.retry);
+  window.addEventListener('pagehide', () => reports.checkpoint('hidden'));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) reports.checkpoint('hidden');
+    else reports.retry();
+  });
+  $('world').addEventListener('webglcontextlost', () => reports.checkpoint('context-lost'));
+}
+
 // ---------------------------------------------------------------- connection
 function teardown() {
   startRevision++;
@@ -399,6 +438,8 @@ function teardown() {
   restoreFieldLock=false;holdOverlays?.close();
   clearTimeout(joinTimer);
   game?.setActive(false);
+  reports?.finish();
+  visitOpen = false;
   const old = session; session = null;
   try { old?.dispose(); } catch (error) { console.warn('Session cleanup failed', error); }
   connected = false; playerId = null; appliedRole = null; lastSnapshot = null;
@@ -493,6 +534,11 @@ async function start(attempt) {
 }
 
 function onWelcome(detail) {
+  if (!visitOpen) {
+    game?.resetPerformance();
+    reports?.begin(!!detail.local);
+    visitOpen = true;
+  }
   directoryPending=null;roomBrowser.close();
   playerId = detail.peerId;
   room = String(detail.room || '');
@@ -832,6 +878,8 @@ function openMenu() {
   body.classList.add('menu-open');
   syncActive();
   renderTech();
+  reports?.checkpoint('menu');
+  renderPerformance();
   $('resumePlay').focus();
 }
 function closeMenu(focusCanvas = true) {
@@ -899,6 +947,51 @@ $('resetNo').addEventListener('click', () => { $('resetConfirm').hidden = true; 
 $('resetYes').addEventListener('click', () => {
   try { session?.resetWorld(); $('resetConfirm').hidden = true; closeMenu(); toast('The world has been reset. A recovery copy was saved.'); }
   catch (error) { recordProblem(error); refreshHostControls(); toast(friendlyError({message: error?.message})); }
+});
+
+// Refresh once on pause, independently of the live connection status.
+function renderPerformance() {
+  const data = game?.performanceReport();
+  const run = data?.current ?? data?.previous;
+  setText($('performanceSummary'), (!data?.current && run ? 'Previous session\n' : '') + performanceSummary(run));
+  $('copyPerformance').disabled = $('savePerformance').disabled = !run;
+  $('performanceFallback').hidden = true;
+  setText($('performanceStatus'), data?.storageAvailable === false ? 'Storage unavailable. Save before leaving.'
+    : data?.previous && data.current ? 'Save log includes this and the previous visit.'
+    : 'Save log downloads a copy to this device.');
+}
+function selectPerformanceText(text) {
+  const field = $('performanceFallback');
+  field.hidden = false;
+  field.value = text;
+  field.focus();
+  field.select();
+  setText($('performanceStatus'), 'Select and copy the text below.');
+}
+$('copyPerformance').addEventListener('click', async () => {
+  const data = game.performanceReport();
+  const run = data.current ?? data.previous;
+  if (!run) return;
+  const text = ['Brann’s Forge · ' + run.build, performanceSummary(run),
+    'Session ' + JSON.stringify(run.all), 'Turning ' + JSON.stringify(run.turning),
+    'Steady ' + JSON.stringify(run.steady), 'Latest ' + JSON.stringify(run.windows.at(-1)),
+    'Worst ' + JSON.stringify(run.worstFrames?.slice(0,3))].join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    setText($('performanceStatus'), 'Stats copied. Paste them into chat.');
+  } catch { selectPerformanceText(text); }
+});
+$('savePerformance').addEventListener('click', () => {
+  const text = JSON.stringify(game.performanceReport(), null, 2);
+  try {
+    const url = URL.createObjectURL(new Blob([text], {type:'application/json'}));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'branns-forge-performance-' + Date.now() + '.json';
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    setText($('performanceStatus'), 'Download requested. Check your downloads for the JSON file.');
+  } catch { selectPerformanceText(text); }
 });
 
 function renderTech() {

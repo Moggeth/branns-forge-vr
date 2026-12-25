@@ -1,3 +1,4 @@
+import {accent} from './foley.js';
 import {setLiveInstances} from './instance-upload.js';
 import * as THREE from 'three';
 // Presentation for the skeleton warband's violent moments (no lights, no bloom: Quest-safe, 4 draws total):
@@ -188,6 +189,7 @@ export function createSkeletonFx({scene, height = () => 0, audio = () => null}) 
     const ctx = audio(); if (!ctx) return;
     try {
       const t = ctx.currentTime, out = ctx.createGain(); out.connect(ctx.destination);
+      accent(ctx, out, kind === 'pierce' ? 'crack' : material === 'iron' ? 'steel' : 'guard', .85, t);
       out.gain.setValueAtTime(kind === 'pierce' ? .16 : .2, t); out.gain.exponentialRampToValueAtTime(.001, t + (kind === 'pierce' ? .9 : .5));
       const len = Math.floor(ctx.sampleRate * .25), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0); let h = 1;
       for (let i = 0; i < len; i++) {h = Math.imul(h, 48271) % 2147483647; d[i] = ((h / 2147483647) * 2 - 1) * Math.pow(1 - i / len, kind === 'pierce' ? 6 : 3);}

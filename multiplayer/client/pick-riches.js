@@ -1,3 +1,4 @@
+import {accent} from './foley.js';
 // The Pick of Riches: presentation for the HELD pick (assets-source/pick-of-riches, public/assets/pick.glb).
 // Everything here is local and per frame on the presentation clock; the shared simulation owns every hit and charge.
 //
@@ -185,6 +186,7 @@ export function createPickRiches({scene, camera, realLight = true, reducedMotion
   function chime(freqs, gain = .05, decay = 1.4, at = 0) {
     const c = audio?.(); if (!c || c.state !== 'running') return;
     const t = c.currentTime + at, out = c.createGain(); out.gain.value = gain; out.connect(c.destination);
+    accent(c, out, 'gold', .82, t, 1, decay);
     freqs.forEach((f, i) => {
       for (const [mult, amp] of [[1, 1], [2.76, .28], [5.4, .08]]) {
         const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f * mult * (1 + (Math.random() - .5) * .004);

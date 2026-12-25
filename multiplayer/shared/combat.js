@@ -1,4 +1,5 @@
 import {posLimit} from './world-extent.js';
+import {RAM_ID,strikeBell} from './living-siege.js';
 import {friendlyEnemyHit,damageBattleBase} from './battle-mode.js';
 import {BOSS,bossScale,BOSS_HP} from './run-boss.js';
 import {findHomeTarget,homeBattle} from './home-bases.js';
@@ -317,6 +318,13 @@ export function projectileContact(state,m,ctx){
   const shot=state.projectiles.find(q=>q.id===m.projectileId);if(!shot||!validContact(m))return fail('invalid_contact');
   // Keep 250 ms of fixed-step sweeps so a 20 Hz snapshot can report actual triangles.
   const paths=shot.trail||[shot.previousPosition,shot.position];if(!paths.slice(1).some((b,i)=>segmentDistance(m.point,paths[i],b)<.22))return fail('invalid_contact');
+  if(m.targetId===RAM_ID){
+    const owner=state.players.find(p=>p.id===shot.ownerId),events=[];
+    if(!owner||tavernSafe(state,owner)||!strikeBell(state,shot,m.point,ctx.terrainHeight,events))return fail('invalid_contact');
+    state.projectiles.splice(state.projectiles.indexOf(shot),1);
+    events.push({kind:'embed',id:shot.id,ownerId:owner.id,position:[...m.point],normal:[...m.normal],targetId:RAM_ID,impact:true,material:'stone',...(shot.golden?{golden:true}:{})});
+    return ok(events);
+  }
   const rival=homeBattle(state)&&ctx.damageHero&&state.players.find(h=>h.id===m.targetId&&h.role==='hero');
   if(rival){
     const side=shot.side||state.players.find(p=>p.id===shot.ownerId)?.side||'party';

@@ -1,3 +1,4 @@
+import {accent, texture} from './foley.js';
 // Day/night cycle and weather presentation. Reads the shared world clock (shared/world-clock.js), so every client in
 // a room renders the same hour, front and lightning strike from the authoritative tick. Presentation only: no lights
 // are added (the existing sun becomes the moon at night); rain, snow and night motes are one draw each, animated
@@ -103,15 +104,20 @@ function createWeatherAudio(context) {
   const out = context.createGain(); out.gain.value = 1; out.connect(context.destination);
   const loop = (type, freq, q) => { const src = context.createBufferSource(); src.buffer = buffer; src.loop = true; const f = context.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = context.createGain(); g.gain.value = 0; src.connect(f).connect(g).connect(out); src.start(); return {src, g}; };
   const rain = loop('bandpass', 2400, .6), wind = loop('lowpass', 420, .8);
+  const rainBed = context.createGain(); rainBed.gain.value = 0; rainBed.connect(out);
+  const synthetic = context.createGain();
+  rain.g.disconnect(); rain.g.connect(synthetic).connect(out);
+  const stopBed = texture(context, rainBed, 'rain', 1.45, synthetic);
   return {
-    set(rainLevel, windLevel) { const t = context.currentTime; rain.g.gain.setTargetAtTime(rainLevel * .11, t, .8); wind.g.gain.setTargetAtTime(windLevel * .07, t, 1.2); },
+    set(rainLevel, windLevel) { const t = context.currentTime; rainBed.gain.setTargetAtTime(rainLevel * .11, t, .8); rain.g.gain.setTargetAtTime(rainLevel * .11, t, .8); wind.g.gain.setTargetAtTime(windLevel * .07, t, 1.2); },
     thunder(power = 1) {
       const t = context.currentTime + .4 + Math.random() * 1.4, src = context.createBufferSource(); src.buffer = buffer;
       const f = context.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(90, t + 2.4);
+      accent(context,out,'blast',.22*power,t,.66);
       const g = context.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.32 * power, t + .06); g.gain.exponentialRampToValueAtTime(.0001, t + 3.2);
       src.connect(f).connect(g).connect(out); src.start(t, Math.random()); src.stop(t + 3.3);
     },
-    dispose() { for (const l of [rain, wind]) { try { l.src.stop(); } catch { /* stopped */ } } out.disconnect(); },
+    dispose() { stopBed(); for (const l of [rain, wind]) { try { l.src.stop(); } catch { /* stopped */ } } out.disconnect(); },
   };
 }
 

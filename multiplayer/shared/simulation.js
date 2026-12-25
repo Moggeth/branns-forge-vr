@@ -1,4 +1,5 @@
 import {nextEntityId as nextId} from './entity-id.js';
+import {clearBell} from './living-siege.js';
 import {battleAction,createBattle,createHomeBattle,stepBattle,restoreBattle,battleActive,battleSkirmish,enemyHostileTo,attackBattleBase,damageBattleBase} from './battle-mode.js';
 import {homeBallistaAction,isHomeBallistaId} from './home-ballista.js';
 import {homeAction,isHomeAction} from './home-interact.js';
@@ -102,7 +103,8 @@ function pose(value) {
 
 
 function spawn(state, ignored = '') {
-  const team=state.players.find(p=>p.id===ignored)?.side||'party',base=battleActive(state)?state.battle.bases.find(b=>b.side===team):null,sign=team==='party'?1:-1,origin=homeBattle(state)?homePoint(team,[0,7]):base?[base.position[0]+sign*4,base.position[2]]:state.world?.kind==='underways'?wildsOrigin(state):[0,8];
+  // Keep the gate in view while leaving a straight run past the Heartstone.
+  const team=state.players.find(p=>p.id===ignored)?.side||'party',base=battleActive(state)?state.battle.bases.find(b=>b.side===team):null,sign=team==='party'?1:-1,origin=homeBattle(state)?homePoint(team,[state.run?0:-2,7]):base?[base.position[0]+sign*4,base.position[2]]:state.world?.kind==='underways'?wildsOrigin(state):[0,8];
   let best = [origin[0], 0, origin[1]], clearance = -1;
   const trees=createTreeIndex();trees.update(state);const cuts=treeCutMap(state),forgeY=terrainHeight(state,0,0,false);
   for (let i = 0; i < 128; i++) {
@@ -505,7 +507,7 @@ function instantiate(state) {
         }
         p.vy -= 15 / HZ; p.position[1] += p.vy / HZ;
         if(p.role==='hero'&&inUnderway(p.position[0],p.position[2]))resolveUnderway(state,p.position,.28);
-        else if(p.role==='hero'){resolveForge(p.position,forgeY);resolveInventions(state,p.position);if(state.landmarks)resolveStartingWorld(p.position,(x,z)=>terrainHeight(state,x,z));const rr=riderRadius(state,p);resolveTrees(p.position,treeIndex,treeCuts,(x,z)=>terrainHeight(state,x,z),rr);resolveDeposits(state,p.position,rr,(x,z)=>terrainHeight(state,x,z));resolveHomeDomes(state,p.position,p.side||'party');resolveHomeStructures(state,p.position);if(state.world)resolvePlaces(worldFor(state),p.position,rr);else{resolveBackTowns(state,p.position);resolveCoveLakes(p.position);resolveMapExtras(p.position);}resolveTerrainBoundary(p.position);}
+        else if(p.role==='hero'){clearBell(state,p.position,terrainHeight);resolveForge(p.position,forgeY);resolveInventions(state,p.position);if(state.landmarks)resolveStartingWorld(p.position,(x,z)=>terrainHeight(state,x,z));const rr=riderRadius(state,p);resolveTrees(p.position,treeIndex,treeCuts,(x,z)=>terrainHeight(state,x,z),rr);resolveDeposits(state,p.position,rr,(x,z)=>terrainHeight(state,x,z));resolveHomeDomes(state,p.position,p.side||'party');resolveHomeStructures(state,p.position);if(state.world)resolvePlaces(worldFor(state),p.position,rr);else{resolveBackTowns(state,p.position);resolveCoveLakes(p.position);resolveMapExtras(p.position);}resolveTerrainBoundary(p.position);}
         const floor = p.role==='hero'?inventionFloor(state,p.position[0],p.position[2],forgeFloor(p.position[0],p.position[2],forgeY,terrainHeight(state,p.position[0],p.position[2])),p.position[1]):terrainHeight(state,p.position[0],p.position[2]);
         if (p.position[1] <= floor) { p.position[1] = floor; p.vy = 0; }
         let vx=(p.position[0]-previousPosition[0])*HZ,vz=(p.position[2]-previousPosition[2])*HZ;

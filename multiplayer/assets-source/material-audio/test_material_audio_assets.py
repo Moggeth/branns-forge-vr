@@ -1,6 +1,8 @@
 """Objective property tests for the shipped material-audio WAVs. Plain asserts; run: python test_material_audio_assets.py
 These are proxies (levels, envelope, spectrum, determinism, size), not a substitute for listening."""
 import sys
+import json
+import hashlib
 import time
 import wave
 from pathlib import Path
@@ -36,7 +38,15 @@ def band_energy(x, lo, hi, t0=0.0, t1=None):
 
 def main():
     t0 = time.perf_counter()
+    # The recordings are now the masters. Check all 28 against the reviewed PCM files.
+    masters = json.loads((HERE / "metrics.json").read_text(encoding="utf8"))["sounds"]
+    assert len(masters) == 28 and set(masters) == {p.stem for p in A.glob("*.wav")}
+    for key, spec in masters.items():
+        assert hashlib.sha256((A / f"{key}.wav").read_bytes()).hexdigest() == spec["sha256"], key
+        pcm = load(key)
+        assert .01 < abs(pcm).max() < .9 and abs(pcm.mean()) < .002, key
     fresh = gen.all_sounds()
+    regenerated = gen.all_sounds()
     names = sorted(fresh)
     assert len(names) == 13, names
     x = {n: load(n) for n in names}
@@ -55,9 +65,9 @@ def main():
         assert mm["frac_above_6k"] < 0.06, ("squeal/hiss", n, mm["frac_above_6k"])
         assert mm["attack_ms"] < 20, ("soft attack", n, mm["attack_ms"])
         assert mm["max_rms50_dbfs"] < -9.0, ("loud", n, mm["max_rms50_dbfs"])             # chink and weight, not noise
-        # Determinism: on-disk PCM equals a fresh in-memory synthesis.
+        # Retain the legacy synthesis round-trip check independently.
         assert np.array_equal(gen.to_pcm16(fresh[n]), np.frombuffer(gen.wav_bytes(gen.to_pcm16(fresh[n]))[44:], "<i2"))
-        assert np.array_equal(gen.to_pcm16(fresh[n]).astype(np.float64) / 32767, x[n]), ("not deterministic", n)
+        assert np.array_equal(gen.to_pcm16(fresh[n]), gen.to_pcm16(regenerated[n])), n
         checks += 9
 
     # Variants: same family character, but not copies.

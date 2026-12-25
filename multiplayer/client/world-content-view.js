@@ -1,3 +1,4 @@
+import {createDetailFilter} from './detail-filter.js';
 import {DECORATION_ASSETS} from './asset-catalog.js';
 import {createSoftReveal} from './soft-reveal.js';
 import {createResourceArt} from './forest-resource-art.js';
@@ -26,7 +27,8 @@ function bayPlate(kind,amount){if(typeof document==='undefined')return null;cons
  const draw=n=>{g.clearRect(0,0,256,88);g.fillStyle='rgba(18,13,9,.82)';g.beginPath();g.roundRect(6,10,244,68,30);g.fill();g.strokeStyle='rgba(233,202,117,.75)';g.lineWidth=3;g.stroke();
   g.textAlign='center';g.textBaseline='middle';g.font='700 40px Georgia, serif';g.fillStyle=BAY_COLORS[kind]||'#ffe1a0';g.fillText(`${n} ${materialLabel(kind)}`,128,45);tex.needsUpdate=true;};
  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;const sprite=new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));sprite.scale.set(.66,.23,1);sprite.renderOrder=3;sprite.userData.ownMaterial=true;sprite.userData.draw=draw;sprite.userData.amount=amount;draw(amount);return sprite;}
-export function createWorldContent({scene,templates,instantiate,height,camera=null}) {
+export function createWorldContent({scene,templates,instantiate,height,camera=null,filterDetails=false}) {
+ const detailFilter=filterDetails?createDetailFilter():null;
  const objects=new Map(),batches=[],formations=[],decorationGroups=new Map(),readyDecorations=new Set(DECORATION_ASSETS.filter(name=>templates.has(name)));let generation=0,alive=true;let terrainKey=null,foundationKey=null,last=null,seed=null,treeAssets='',previousTerrainEdits=[],previousTerrainTick=Infinity;
  const resourceArt=createResourceArt();let miningWarmup=null;
  const resourceVariant=id=>{let h=2166136261;for(const ch of id)h=Math.imul(h^ch.charCodeAt(0),16777619);return (h>>>0)%3;};
@@ -82,7 +84,7 @@ export function createWorldContent({scene,templates,instantiate,height,camera=nu
  // presentation frame while earth is animating, so nothing on a rising wall or opening chasm steps at snapshot rate.
  function reground(touched,edits){
    for(const f of formations)if(touched(f))f.mesh.position.y=height(f.x,f.z,edits)-.1;
-   for(const b of batches){let changed=false;for(let i=0;i<b.points.length;i++){const p=b.points[i];if(!touched(p))continue;dummy.position.set(p.x,height(p.x,p.z,edits),p.z);dummy.rotation.y=p.angle;dummy.scale.setScalar(p.scale);dummy.updateMatrix();matrix.multiplyMatrices(dummy.matrix,b.local);b.mesh.setMatrixAt(i,matrix);changed=true;}if(changed){b.mesh.instanceMatrix.needsUpdate=true;b.mesh.computeBoundingSphere();}}
+   for(const b of batches){let changed=false;for(let i=0;i<b.points.length;i++){const p=b.points[i];if(!touched(p))continue;if(!changed)detailFilter?.restore(b);dummy.position.set(p.x,height(p.x,p.z,edits),p.z);dummy.rotation.y=p.angle;dummy.scale.setScalar(p.scale);dummy.updateMatrix();matrix.multiplyMatrices(dummy.matrix,b.local);b.mesh.setMatrixAt(i,matrix);changed=true;}if(changed){b.mesh.instanceMatrix.needsUpdate=true;b.mesh.computeBoundingSphere();detailFilter?.capture(b);}}
   for(const e of objects.values())if(e.data.type!=='bridge'&&touched(e.data))e.root.position.y=height(e.data.x,e.data.z,edits)+(e.data.type==='pickup'?pickupLift(e):0);
  }
  function terrainMoved(dirty){if(!last||!dirty?.length)return;reground(p=>dirty.some(e=>Math.hypot(p.x-e.x,p.z-e.z)<=e.radius+TERRAIN_GRID.step),last.edits);}
@@ -118,7 +120,7 @@ export function createWorldContent({scene,templates,instantiate,height,camera=nu
   for(const e of objects.values())if(e.light&&e.lightRank>=GEODE_LIGHT_BUDGET)e.light.update(dt,camera,false);
   for(let i=0;i<Math.min(GEODE_LIGHT_BUDGET,lightCandidates.length);i++)lightCandidates[i].light.update(dt,camera);
   for(const e of objects.values())if(e.data.type==='pickup'&&!e.bay){e.root.position.y=height(e.data.x,e.data.z,last.edits)+pickupLift(e)+.15*!e.root.userData.authoredPickup+Math.sin(now*.002+e.data.x)*.045;if(e.data.kind!=='wood')e.root.rotation.y=now*.0007;}}
- return {installDecoration,prepareMiningWarmup,prepareMiningWarmupAsync,sync,tick,terrainMoved,collectibleTargets:()=>treeView.collectibleTargets().concat([...objects.values()].filter(e=>e.data.type==='pickup').map(e=>e.root)),collectibleId:hit=>treeView.collectibleId(hit),targets:()=>treeView.targets().concat(crystalWall.targets(),[...objects.values()].filter(e=>e.data.type==='deposit').map(e=>e.root)),
+ return {filterDetails:(view,taper)=>detailFilter?.update(batches,view,taper),detailStats:()=>detailFilter?.stats(),installDecoration,prepareMiningWarmup,prepareMiningWarmupAsync,sync,tick,terrainMoved,collectibleTargets:()=>treeView.collectibleTargets().concat([...objects.values()].filter(e=>e.data.type==='pickup').map(e=>e.root)),collectibleId:hit=>treeView.collectibleId(hit),targets:()=>treeView.targets().concat(crystalWall.targets(),[...objects.values()].filter(e=>e.data.type==='deposit').map(e=>e.root)),
   // Raycast hit -> {id, point, normal (world), instanced}: instanced tree batches map instanceId to the tree id; deposits/entities use userData.targetId.
   resolveTarget(hit){const t=treeView.resolveTarget(hit)||crystalWall.resolveTarget(hit);if(t)return t;let n=hit?.object;while(n&&!n.userData.targetId)n=n.parent;if(!n)return null;
    return {id:n.userData.targetId,point:hit.point.toArray(),normal:hit.face?hit.face.normal.clone().transformDirection(hit.object.matrixWorld).toArray():null,instanced:false};},

@@ -1,3 +1,4 @@
+import {accent} from './foley.js';
 // Apple on a stick, presentation (Opus 5.5, 2026-10-04). Authority and rules: shared/fruit.js.
 //
 // World: hanging apples that were shot are hidden on their tree (tree-fruit-mask.js) and swell back before they regrow;
@@ -120,27 +121,32 @@ export function createAppleSnack({scene, camera, templates, height, audio = () =
  const sounds = {
   // a crisp fracture: a cluster of bright cracks over a juicy, wet body
   crunch(level = 1, soft = false) { const ctx = audio(); if (!ctx || level < .01) return; const t = ctx.currentTime;
+  if (accent(ctx, ctx.destination, 'crunch', level * (soft ? .12 : .26), t, soft ? .91 : 1)) return;
    const cracks = soft ? 2 : 5 + Math.floor(Math.random()*3);
    for (let i = 0; i < cracks; i++) burst(ctx, t, {freq: 2400 + Math.random()*3200, q: 1.4, gain: (soft ? .05 : .2)*level*(1 - i*.08), decay: .018 + Math.random()*.02, offset: i*(.008 + Math.random()*.012)});
    burst(ctx, t, {type: 'lowpass', freq: soft ? 900 : 1500, q: .7, gain: (soft ? .06 : .14)*level, attack: .006, decay: soft ? .09 : .16, rate: .7});
    if (!soft) burst(ctx, t, {freq: 700, q: 3, gain: .07*level, attack: .01, decay: .12, offset: .03, rate: .5}); // the wet squelch
   },
   pierce(position) { const ctx = audio(), k = gainAt(position); if (!ctx || k < .01) return; const t = ctx.currentTime;
+  accent(ctx, ctx.destination, 'crack', .12 * k, t);
    tone(ctx, t, {from: 210, to: 95, gain: .16*k, decay: .09}); burst(ctx, t, {freq: 1800, q: 2, gain: .18*k, decay: .03});
    burst(ctx, t, {type: 'highpass', freq: 3500, q: .5, gain: .05*k, attack: .03, decay: .35, offset: .02}); // the canopy rustles
   },
   land(position, planted) { const ctx = audio(), k = gainAt(position, .8); if (!ctx || k < .01) return; const t = ctx.currentTime;
+  accent(ctx, ctx.destination, 'grass', .11 * k, t);
    if (planted) { tone(ctx, t, {from: 120, to: 60, gain: .14*k, decay: .1}); burst(ctx, t, {type: 'lowpass', freq: 500, gain: .12*k, decay: .07});
     tone(ctx, t, {from: 330, to: 300, gain: .035*k, decay: .5, type: 'triangle', offset: .01}); } // the shaft twangs
    else { tone(ctx, t, {from: 140, to: 80, gain: .1*k, decay: .07}); burst(ctx, t, {type: 'lowpass', freq: 700, gain: .07*k, decay: .05}); }
   },
   // the wire: a bright metallic shing through wet flesh
   slice(position) { const ctx = audio(), k = gainAt(position); if (!ctx || k < .01) return; const t = ctx.currentTime;
+  accent(ctx, ctx.destination, 'swing', .14 * k, t);
    burst(ctx, t, {type: 'highpass', freq: 5200, q: .7, gain: .12*k, attack: .004, decay: .22}); tone(ctx, t, {from: 2400, to: 1900, gain: .03*k, decay: .25, type: 'triangle'});
    burst(ctx, t, {freq: 900, q: 2, gain: .1*k, attack: .006, decay: .09, offset: .015, rate: .6});
   },
   // a heavy bolt through an apple: a wet, juicy splat over a woody punch
   splat(position) { const ctx = audio(), k = gainAt(position, 1.1); if (!ctx || k < .01) return; const t = ctx.currentTime;
+  accent(ctx, ctx.destination, 'splash', .16 * k, t);
    tone(ctx, t, {from: 150, to: 50, gain: .2*k, decay: .14}); burst(ctx, t, {type: 'lowpass', freq: 1100, q: .8, gain: .26*k, attack: .003, decay: .2, rate: .55});
    for (let i = 0; i < 4; i++) burst(ctx, t, {freq: 2200 + Math.random()*2400, q: 1.3, gain: .12*k, decay: .03, offset: i*.012});
    burst(ctx, t, {type: 'highpass', freq: 3200, q: .5, gain: .06*k, attack: .04, decay: .5, offset: .05}); // spatter and leaves
@@ -149,6 +155,7 @@ export function createAppleSnack({scene, camera, templates, height, audio = () =
   flick() { const ctx = audio(); if (!ctx) return; burst(ctx, ctx.currentTime, {type: 'highpass', freq: 2600, gain: .05, attack: .03, decay: .14}); },
   // the core hits the grass: a soft, woody thud
   thud(position, speed = 1) { const ctx = audio(), k = gainAt(position, .7)*Math.min(1, .35 + speed*.25); if (!ctx || k < .01) return; const t = ctx.currentTime;
+  accent(ctx, ctx.destination, 'punch', .17 * k, t);
    tone(ctx, t, {from: 170, to: 90, gain: .09*k, decay: .06}); burst(ctx, t, {type: 'lowpass', freq: 650, gain: .06*k, decay: .05});
   },
   // a songbird: two or three quick rising whistles

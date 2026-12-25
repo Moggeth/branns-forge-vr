@@ -8,3 +8,6 @@ server/.godot/
 state/
 logs/
 .wrangler/
+
+assets-source/*-audio/legacy/
+assets-source/*-audio/__pycache__/

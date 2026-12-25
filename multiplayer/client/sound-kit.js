@@ -1,4 +1,5 @@
-// Sound pass cue kit (procedural Web Audio, no files). Fills the moments that used to fall through to a single sine
+import {accent, actionLayer} from './foley.js';
+// Sound pass cue kit (recordings with procedural fallbacks). Fills the moments that used to fall through to a single sine
 // "blip" or played nothing at all: enemy deaths, pickups, building, UI clicks, weapon swaps, footfalls, home-base
 // alarms and more. Each cue is a few layered voices (noise through a filter, a pitched body, a sparkle on top), short,
 // and placed with the mix's shared distance + pan curve so a crowded fight stays readable instead of noisy.
@@ -201,7 +202,22 @@ export function createSoundKit({context, level = () => ({gain: 1, pan: 0}), clai
     const g = context.createGain(); g.gain.value = clamp(gain * (cue.trim ?? 1), 0, 12);
     const dest = cue.ui ? uiOut : out;
     let pan = null; if (where.pan && context.createStereoPanner) { pan = context.createStereoPanner(); pan.pan.value = where.pan; g.connect(pan).connect(dest); } else g.connect(dest);
-    cue.play(g, now + .005, opts); stats.played++;
+    const start = now + .005, layer = actionLayer(name, opts);
+    const pitch = name === 'swing' ? ({hammer:.8, pick:1.26, limb:1.45}[opts.tool] || 1)
+      : cue.ui || layer === 'fanfare' || layer === 'chime' ? 1 : .95 + Math.random() * .1;
+    const amount = name === 'step' ? .105 * (opts.weight ?? 1) : cue.ui ? .09 : .3;
+    const delay = name === 'strike_wrench' ? (opts.delay ?? .08) : 0;
+    const recorded = accent(context, g, layer, amount / (cue.trim ?? 1), start + delay, pitch, cue.seconds);
+    // Keep the original movement and tonal detail behind the recording. No
+    // double fanfare, and at most one extra source on the same placed voice.
+    if (!recorded) cue.play(g, start, opts);
+    else if (layer !== 'fanfare' && layer !== 'chime') {
+      const detail = context.createGain();
+      detail.gain.value = cue.ui || name === 'step' ? .24 : .46;
+      detail.connect(g);
+      cue.play(detail, start, opts);
+    }
+    stats.played++;
     if (cue.duck && gain > .35) duck(cue.duck[0] * Math.min(1, gain), cue.duck[1]);
     setTimeout(() => { g.disconnect(); pan?.disconnect(); }, cue.seconds * 1000 + 300);
     return true;

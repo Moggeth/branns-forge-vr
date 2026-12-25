@@ -1,4 +1,5 @@
-// Stonewhisper crystal wall sound (procedural Web Audio, no assets). Driven by crystal-wall.js presentation events, so
+import {accent} from './foley.js';
+// Stonewhisper crystal wall sound (recorded glass and pitched Web Audio). Driven by crystal-wall.js presentation events, so
 // sound lands exactly when each segment visibly cracks open, for every peer, and late joiners hear nothing stale.
 //   rise    a low earth groan that rolls out along the wall while the front travels (one voice per cast),
 //   bloom   each segment rings a glassy, inharmonic bell on the next note of a rising pentatonic run -> the wave is a
@@ -23,18 +24,22 @@ export function createCrystalWallAudio({context,master=.55}={}){
  function release(node,at){node.onended=()=>{voices=Math.max(0,voices-1);};node.stop(at);}
  function env(gain,t,peak,attack,decay){gain.gain.setValueAtTime(0.0001,t);gain.gain.exponentialRampToValueAtTime(peak,t+attack);gain.gain.exponentialRampToValueAtTime(0.0001,t+attack+decay);}
  function bell(position,listener,freq,level,decay,delay=0){if(!claim())return;const t=context.currentTime+delay,dest=panner(position,listener),bus=context.createGain();bus.gain.value=level;bus.connect(dest);
+ accent(context, bus, 'bell', .68, t, freq/641.5, decay);
   // glass/bell partial ratios (slightly inharmonic) with faster decay on upper partials
   const partials=[[1,1],[2.01,.5],[2.76,.42],[5.4,.22],[8.93,.1]];let last=null;
   for(const [r,a] of partials){const o=context.createOscillator(),g=context.createGain();o.type='sine';o.frequency.value=freq*r;env(g,t,a,.004,decay/(1+r*.35));o.connect(g).connect(bus);o.start(t);last=o;o.stop(t+decay+.05);}
   last.onended=()=>{voices=Math.max(0,voices-1);};}
  function rumble(position,listener,seconds,level=.5){if(!claim())return;const t=context.currentTime,dest=panner(position,listener),src=context.createBufferSource(),lp=context.createBiquadFilter(),g=context.createGain(),sub=context.createOscillator(),sg=context.createGain();
+ accent(context, dest, 'debris', level*.45, t);
   src.buffer=noiseBuffer();src.loop=true;lp.type='lowpass';lp.Q.value=4;lp.frequency.setValueAtTime(70,t);lp.frequency.exponentialRampToValueAtTime(240,t+seconds*.7);lp.frequency.exponentialRampToValueAtTime(90,t+seconds+.4);
   env(g,t,level,.05,seconds+.35);sub.type='sine';sub.frequency.setValueAtTime(42,t);sub.frequency.exponentialRampToValueAtTime(68,t+seconds);env(sg,t,level*.8,.04,seconds+.3);
   src.connect(lp).connect(g).connect(dest);sub.connect(sg).connect(dest);src.start(t);sub.start(t);sub.stop(t+seconds+.5);release(src,t+seconds+.5);}
  function crack(position,listener,level){if(!claim())return;const t=context.currentTime,dest=panner(position,listener),src=context.createBufferSource(),hp=context.createBiquadFilter(),g=context.createGain();
+ accent(context, dest, 'glass', level*.65, t);
   src.buffer=noiseBuffer();src.playbackRate.value=1.4;hp.type='highpass';hp.frequency.value=2600;env(g,t,level,.002,.22);src.connect(hp).connect(g).connect(dest);src.start(t,Math.random());release(src,t+.3);
   const thump=context.createOscillator(),tg=context.createGain();thump.type='sine';thump.frequency.setValueAtTime(120,t);thump.frequency.exponentialRampToValueAtTime(45,t+.18);env(tg,t,level*.9,.003,.2);thump.connect(tg).connect(dest);thump.start(t);thump.stop(t+.25);}
  function shimmer(position,listener){if(!claim())return;const t=context.currentTime,dest=panner(position,listener),o=context.createOscillator(),g=context.createGain(),lfo=context.createOscillator(),lg=context.createGain();
+ accent(context, dest, 'magic', .11, t);
   o.type='triangle';o.frequency.value=1760;lfo.frequency.value=9;lg.gain.value=.05;lfo.connect(lg).connect(g.gain);env(g,t,.07,.3,2.4);o.connect(g).connect(dest);o.start(t);lfo.start(t);lfo.stop(t+2.8);release(o,t+2.8);}
  return {
   /** pick_burst authority event: one rolling groan per cast. */

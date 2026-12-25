@@ -1,3 +1,4 @@
+import {accent} from './foley.js';
 import * as THREE from 'three';
 
 // Orchard's Edge cleave presentation (2026-10-03). The resonance light stored in the axe's edge is released as one
@@ -110,6 +111,7 @@ export function playCleaveSound(context, gain = 1) {
   if (!context || !(gain > .01)) return;
   const now = context.currentTime, out = context.createGain();
   out.gain.value = Math.min(1, gain); out.connect(context.destination);
+  accent(context, out, 'sweep', .18, now);
   const length = Math.round(context.sampleRate * .32), buffer = context.createBuffer(1, length, context.sampleRate), data = buffer.getChannelData(0);
   for (let i = 0; i < length; i++) { const k = i / length; data[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * Math.min(1, k * 1.6)) * (1 - k); }
   const noise = context.createBufferSource(), band = context.createBiquadFilter(), whoosh = context.createGain();

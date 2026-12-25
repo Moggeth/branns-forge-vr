@@ -1,3 +1,4 @@
+import {prepareFoley, accent, foleyStats} from './foley.js';
 import {warmRender} from './warm-render.js';
 import {batchRigidWeapon} from './rigid-weapon-batch.js';
 import {createRenderBudget,renderSize} from './render-budget.js';
@@ -59,6 +60,7 @@ import {spellUnavailable} from './spell-availability.js';
 import {expeditionRunning} from '../shared/adventure.js';
 import {swiftFactor} from '../shared/god-boons.js';
 import {createFrameMetrics} from './frame-metrics.js';
+import {createPerformanceLog} from './performance-log.js';
 import {createLightBudget,LIGHT_BUDGET} from './light-budget.js';
 import {stateSortOpaque} from './render-hygiene.js';
 import {createTerrainSampler} from '../shared/terrain-sampler.js';
@@ -116,7 +118,7 @@ import {createDragonRide} from './dragon-ride.js';
 import {createWorldContent,createResourceArt,HELD_SCALE} from './world-content-view.js';
 import {updateEnemyMotion, noteEnemyHit} from './enemy-motion.js';
 import {noteEnemySnapshot, presentEnemyRoot} from './enemy-interp.js';
-import {dressSkeleton} from './skeleton-look.js';
+import {dressSkeleton, prepareSkeletonTemplate} from './skeleton-look.js';
 import {createForgeView} from './forge-view.js';
 import {createFirePresentation,createEmberdewModel} from './fire-presentation.js';
 import {forgeFloor,resolveForge} from '../shared/forge-collision.js';
@@ -182,6 +184,9 @@ import {createWildsPlacesView} from './wilds-places-view.js';
 import {worldFor} from '../shared/worldgen/registry.js';
 import {resolvePlaces} from '../shared/worldgen/places.js';
 import {setActiveWorld,godReach} from '../shared/world-extent.js';
+import {createSiegeView} from './living-siege-view.js';
+import {RAM_ID} from '../shared/living-siege.js';
+import {createMobileDraws} from './mobile-draws.js';
 import {installEmptyDrawSkip} from './empty-draw-skip.js';
 import {rootsNearRay} from './view-cull.js';
 import {createCompileGate} from './compile-gate.js';
@@ -246,7 +251,8 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
   const settlementVisual=createSettlementView({scene,heroView});
   // Pooled lightning (Stormspire arcs, Stormreel shots); additive ribbons and sparks, no extra lights.
   const lightning=createLightningFx({scene,quality:globalThis.matchMedia?.('(pointer: coarse)').matches?'low':'high'});
-  const inventionVisual=createInventionView({scene,lightning});
+  const inventionVisual=createInventionView({scene,lightning,
+    mobileDetail:mobileBudget ? () => !renderer.xr.isPresenting && graphicsMode !== 'clarity' : null});
   let inventionPlacement=null,placementPointer=null,placementTurn=0,placementPin=null,placementCursor=null,placementHand=null,placementCheck={key:'',result:null},placementRepeat=false;
   // Manned Timberline (desktop first person): yaw/pitch become the wanted aim; the machine follows with weight.
   let manned=null,crankAt=0,crankHeld=false;
@@ -310,6 +316,9 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
   // Shader programs first met mid-play compile in parallel instead of freezing the frame (see compile-gate.js).
   const compileGate=new URLSearchParams(globalThis.location?.search||'').get('gate')==='off'?null:createCompileGate({renderer,scene,compile:(root,eye,world)=>skyCycle.compileAsset(root,eye,world)});
   const emptyDrawSkip=new URLSearchParams(globalThis.location?.search||'').get('emptyskip')==='off'?null:installEmptyDrawSkip(renderer); // outermost wrapper: idle effect pools never reach the gate or three's draw setup
+  const mobileDraws=mobileBudget && renderer.extensions.has('WEBGL_multi_draw') &&
+    !new URLSearchParams(location.search).has('singleDraw') ? createMobileDraws(scene,()=>weaponModels.get('crossbow')) : null;
+  const drawWorld=()=>skyCycle.render(scene,camera);
   if(import.meta.env?.PROD)renderer.debug.checkShaderErrors=false;
   // Generated worlds (The Great Wilds and friends): land to the horizon, water and far forests. Arena views hide meanwhile.
   const wildsView = createWildsView({scene, renderer, templates, quality: globalThis.matchMedia?.('(pointer: coarse)').matches ? 'low' : 'high'});
@@ -382,6 +391,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
   yield;
   const startingWorld=createStartingWorld({THREE,scene,height:(x,z)=>heightAt(x,z,snapshot.edits)});startingWorld.group.visible=false;let startingEdits='';
   const homeSound=createLandmarkAudio({audio:()=>audioContext,listener:()=>listenerPose()});
+  const siegeView=createSiegeView({scene,height:heightAt,sound:homeSound,reduced:reducedWeaponMotion});
   const waygateView=createWaygateView({scene,startingWorld,height:(x,z)=>heightAt(x,z,snapshot.edits),audio:()=>audioContext,listener:()=>listenerPose(),report:message=>{if(!disposed)onNotice(message);}});
   const geodeView=createGeodeView({startingWorld,audio:()=>audioContext,listener:()=>listenerPose()});
   const beaconView=createBeaconView({scene,startingWorld,height:(x,z)=>heightAt(x,z,snapshot.edits),night:()=>skyCycle.night(),audio:()=>audioContext,listener:()=>listenerPose(),report:message=>{if(!disposed)onNotice(message);}});
@@ -455,7 +465,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
   listen(globalThis.document||{addEventListener(){},removeEventListener(){}},'click',e=>{const b=e.target?.closest?.('button,[role="button"],.hotbar-slot,summary');if(!b||b.disabled)return;unlockAudio();soundKit?.play(b.matches?.('[aria-expanded="true"],summary')?'open':'click',null,null,{gap:.04});},{capture:true});
   function report(message) { if (!disposed) onStatus(message); }
   yield;
-  const content = createWorldContent({scene,templates,instantiate,height:heightAt,camera});
+  const content = createWorldContent({scene,templates,instantiate,height:heightAt,camera,filterDetails:mobileBudget});
   // Stonewhisper wall: hold Special (Q / right mouse / touch Special / VR trigger) to see the exact footprint, release to raise it.
   const wallPreview=createWallPreview({THREE,scene,height:(x,z)=>heightAt(x,z)});let wallAim=null,wallAudio=null;
   const pickWallMotion=createPickWallMotion({reducedMotion:reducedWeaponMotion});
@@ -1041,7 +1051,10 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
   for (const name of WORLD_TEMPLATE_ASSETS) loader.load(`/assets/${name}.glb`, async gltf => {
     if (disposed) { disposeResources(gltf.scene); return; }
     if (name === 'forgeling') prepareForgelingTemplate(gltf.scene);
-    if (name === 'skeleton' || name === 'forgeling') mergeCreatureSkins(gltf);
+    if (name === 'skeleton' || name === 'forgeling') {
+      mergeCreatureSkins(gltf);
+      prepareSkeletonTemplate(gltf.scene);
+    }
     if (name === 'skeleton' || name === 'golem' || name === 'forgeling') orchard.enableShadowCasting(gltf.scene); // bounded casters: actors + forge only, never ground props
     if (name === 'golem') gltf.scene.traverse(n => { for (const m of [n.material].flat()) if (m && /^crystal/i.test(m.name)) m.emissive.setRGB(.3, .62, 1); }); // resonance blue; also the assembly binding colour
     if (name === 'pick') enhancePickTemplate(gltf.scene); // shared gem/metal look before any clone renders
@@ -1065,6 +1078,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
       (startup.weaponPreparation??={})[name]={readinessMs:performance.now()-readinessAt};
       if(startup.ready||startup.phase!=='assets'){updateWeaponPresentation(model,name,{draw:0,recoil:0,time:0,templates});await prepareStreamed(model);if(disposed)return;}
       weaponModels.set(name,model);
+      if(name==='crossbow')mobileDraws?.invalidate();
       if (name === tool) equipVisual(tool);
     } else if (DECORATION_ASSETS.includes(name)&&startup.ready) await content.installDecoration(name,prepareStreamed);
     else if (name !== 'siegebird_songbird'&&startup.ready) content.reload();
@@ -1209,6 +1223,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     else if(c.cue==='engage')a?.engage?.();
     else if(c.cue==='latch'){a?.latch();feedback.siegebird?.('latch',c);}
     else if(c.cue==='ready')a?.ready();
+    else if(c.cue==='golden'){a?.call(null,c.side,true);if(c.seated)a?.seat(true);}
     else if(c.cue==='enter'&&c.plumage!==undefined){a?.call(SIEGEBIRD_PLUMAGES[c.plumage]?.id,c.side,c.golden,.12);a?.flutter(c.side,.3,15,.3);}
     else if(c.cue==='seat'&&c.plumage!==undefined){a?.seat(c.golden);feedback.siegebird?.('seat',c);}
   }
@@ -1217,6 +1232,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
   // A bird already in view when you swapped is relieved by a differently coloured one (siegebirdReliefPlumage).
   function stowSiegebird(){
     const reload=siegebirdWind.time(),r=siegebirdLocal.relief;if(reload<SIEGEBIRD_RELOAD.seat)siegebirdLocal.stowed={t:Math.max(0,reload),n:siegebirdLocal.n,relief:(r.n===siegebirdLocal.n?r.k:0)+(reload>=SIEGEBIRD_RELOAD.enter?1:0)};
+    siegebirdAudio?.stow();
     siegebirdFlock?.stow(axeModel);
   }
   function resumeSiegebird(){
@@ -1253,7 +1269,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     if(renderer.xr.isPresenting)feedback.pattern?.(steps);
     else if(touchEnabled)try{const v=[];let last=0;for(const s of steps){v.push(Math.max(0,Math.round(s.at-last)),s.duration);last=s.at+s.duration;}v[0]=0;navigator.vibrate?.(v.slice(1));}catch{}
   }
-  function unlockAudio(){try{if(!audioContext){const phone=touchEnabled||!!globalThis.matchMedia?.('(pointer: coarse)').matches;audioMix=createAudioMix(new (window.AudioContext||window.webkitAudioContext)(),{phone});audioContext=audioMix.contextFor('sfx');ambience=createAmbienceAudio({context:audioMix.contextFor('ambience'),level:audioMix.level,claim:audioMix.claim,phone});soundKit=createSoundKit({context:audioContext,ui:audioMix.contextFor('ui'),level:audioMix.level,claim:audioMix.claim,duck:audioMix.duck});}if(audioContext.state==='suspended')void audioContext.resume();woodAudio??=createWoodAudio({context:audioContext,baseUrl:'/assets/wood-audio/'});woodAudio.unlock();materialAudio??=createMaterialAudio({context:audioContext});materialAudio.unlock();skyCycle.attachAudio(audioMix.contextFor('ambience'));wallAudio??=createCrystalWallAudio({context:audioContext});spellAudio??=createSpellAudio(audioContext);}catch{}}
+  function unlockAudio(){try{if(!audioContext){const phone=touchEnabled||!!globalThis.matchMedia?.('(pointer: coarse)').matches;audioMix=createAudioMix(new (window.AudioContext||window.webkitAudioContext)(),{phone});audioContext=audioMix.contextFor('sfx');void prepareFoley(audioContext,phone);siegebirdSound();ambience=createAmbienceAudio({context:audioMix.contextFor('ambience'),level:audioMix.level,claim:audioMix.claim,phone});soundKit=createSoundKit({context:audioContext,ui:audioMix.contextFor('ui'),level:audioMix.level,claim:audioMix.claim,duck:audioMix.duck});}if(audioContext.state==='suspended')void audioContext.resume();woodAudio??=createWoodAudio({context:audioContext,baseUrl:'/assets/wood-audio/'});woodAudio.unlock();materialAudio??=createMaterialAudio({context:audioContext});materialAudio.unlock();skyCycle.attachAudio(audioMix.contextFor('ambience'));wallAudio??=createCrystalWallAudio({context:audioContext});spellAudio??=createSpellAudio(audioContext);}catch{}}
   // Reuse the native authored flame loop. One quiet source per local weapon,
   // never one source per packet; gain ramps prevent clicks on trigger release.
   let flameBuffer=null,flameLoading=false,flameSource=null,flameGain=null;
@@ -1263,23 +1279,25 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     if(firing&&flameBuffer&&!flameSource){flameSource=audioContext.createBufferSource();flameSource.buffer=flameBuffer;flameSource.loop=true;flameGain=audioContext.createGain();flameGain.gain.value=0;flameSource.connect(flameGain).connect(audioContext.destination);flameSource.start();}
     if(flameGain)flameGain.gain.setTargetAtTime(firing?.16:0,audioContext.currentTime,.045);
   }
-  // A short sub-bass swell under ent wakes, slams and falls: the ground answering. Distance-attenuated, no samples.
+  // A short sub-bass swell under ent wakes, slams and falls: the ground answering. Distance-attenuated, with a wood creak.
   let lastRumble=0;
   function rootRumble(event){
     if(!audioContext||!Array.isArray(event.position))return;const now=audioContext.currentTime;if(now-lastRumble<.12)return;lastRumble=now;
     const ear=listenerPose().position,d=Math.hypot(event.position[0]-ear[0],event.position[2]-ear[2]),elder=event.size!=='sapling',level=(elder?.16:.08)*Math.max(0,1-d/40);if(level<.005)return;
     const long=event.kind==='ent_wake'||event.kind==='ent_root',dur=long?1.4:.55,osc=audioContext.createOscillator(),gain=audioContext.createGain();
+    accent(audioContext,audioContext.destination,long?'creak':'log',level*1.3,now,elder?.73:1);
     osc.type='sine';osc.frequency.setValueAtTime(elder?52:74,now);osc.frequency.exponentialRampToValueAtTime(elder?31:46,now+dur);
     gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(level,now+(long?.35:.04));gain.gain.exponentialRampToValueAtTime(.0001,now+dur);
     osc.connect(gain).connect(audioContext.destination);osc.start(now);osc.stop(now+dur+.05);osc.onended=()=>{osc.disconnect();gain.disconnect();};
   }
-  // A stumpling's voice: a short rising chirp when it wakes, a squeak when it is hit. Distance-attenuated, no samples.
+  // A stumpling's voice: a short rising chirp when it wakes, a squeak when it is hit. Distance-attenuated, with a brush of leaves.
   let lastChirp=0;
   function stumpChirp(event){
     if(!audioContext||!Array.isArray(event.position))return;const now=audioContext.currentTime;if(now-lastChirp<.08)return;lastChirp=now;
     const ear=listenerPose().position,d=Math.hypot(event.position[0]-ear[0],event.position[2]-ear[2]),level=.05*Math.max(0,1-d/30);if(level<.003)return;
     const wake=event.kind==='stump_chirp',h=[...String(event.id)].reduce((a,c)=>a*31+c.charCodeAt(0)|0,7)>>>0,base=(wake?620:820)*(1+(h%17)/60),dur=wake?.32:event.last?.34:.16;
     const osc=audioContext.createOscillator(),gain=audioContext.createGain();osc.type='triangle';
+    accent(audioContext,audioContext.destination,'brush',level*1.4,now,1.4,dur);
     if(wake){osc.frequency.setValueAtTime(base,now);osc.frequency.exponentialRampToValueAtTime(base*1.9,now+.12);osc.frequency.exponentialRampToValueAtTime(base*1.3,now+dur);}
     else{osc.frequency.setValueAtTime(base*1.5,now);osc.frequency.exponentialRampToValueAtTime(base*(event.last?.55:.9),now+dur);}
     gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(level,now+.02);gain.gain.exponentialRampToValueAtTime(.0001,now+dur);
@@ -1297,6 +1315,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
   }
   function stopFireAudio(){if(flameSource){flameSource.stop();flameSource.disconnect();flameGain.disconnect();flameSource=null;flameGain=null;}}
   function handleEvent(event){
+    siegeView.event(event);
     const predictedImpact=event?.by===playerId&&impactLedger.consume(event,performance.now()/1000); // this client already showed and heard it (strikeContact)
     if(event.kind==='hit'&&event.hero&&event.id===playerId&&role==='hero'){camera.getWorldPosition(hurtEye);camera.getWorldDirection(hurtLook);hurtFeel.hurt(event,{position:hurtEye,yaw:Math.atan2(-hurtLook.x,-hurtLook.z)});}
     if(event.kind==='respawn'&&event.id===playerId){clearInput();if(snapshot.battle?.v===2){yaw=Math.atan2(event.position[0],event.position[2]);pitch=0;}localPosition.fromArray(event.position);correction.set(0,0,0);verticalSpeed=0;grounded=true;initialized=true;}
@@ -1305,6 +1324,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     if(event.kind==='waygate_travel'&&event.id===playerId&&!manned){localPosition.fromArray(event.position);correction.set(0,0,0);verticalSpeed=0;grounded=true;yaw=event.yaw;pitch=0;heldSway.snap();}
     waygateView.handleEvent(event,playerId);geodeView.handleEvent(event);beaconView.handleEvent(event,playerId);dragonRide.event(event,playerId);
     feedback.handleEvent(event);
+    if(event.golden)siegebirdAudio?.landed(event,playerId);
     if(appleSnack.event(event,playerId))return;
     combat.handleEvent(event.hero&&event.id===playerId?{...event,damage:0}:event); // no number floating in your own face
     wyrmStream.handleEvent(event,{localId:playerId,resolveTarget:(id,part)=>{const a=actors.get(`e:${id}`);return a?.visual?partAnchor(a.visual,part):null;}});wyrmFeel.event(event,playerId,listenerPose());
@@ -1372,7 +1392,24 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     const isImpact=['hit','headshot','wood_hit','stone_hit'].includes(kind)||(kind==='embed'&&event.impact);
     if(isImpact&&!predictedImpact){let seed=event.tick??snapshot.tick??0;for(const char of String(event.id||''))seed=(Math.imul(seed,31)+char.charCodeAt(0))|0;impacts.emit({material,position:event.position,normal:event.normal||[0,1,0],energy:event.energy||1,seed});}
     if(kind==='pickup'&&soundKit&&!woodSound&&!rewardSound){const c=pickupCue(event);kitSound=soundKit.play(c.name,event.position,listenerPose(),c.opts);}
-    const now=performance.now();if(audioContext&&!kitSound&&!['death','detach','shoot','build','pickup','shockwave'].includes(kind)&&!woodSound&&!materialSound&&!rewardSound&&!(kind==='embed'&&!event.impact)&&!(kind==='shoot'&&event.weapon==='crossbow'&&event.by===playerId)&&now-lastSound>45){lastSound=now;const osc=audioContext.createOscillator(),gain=audioContext.createGain();osc.type=kind==='stone_hit'?'triangle':'sine';const metallic=material==='stone'||material==='metal';osc.frequency.setValueAtTime(metallic?1500:kind==='hammer_slam'?70:kind==='shoot'?280:kind==='pickup'?660:150,audioContext.currentTime);osc.frequency.exponentialRampToValueAtTime(metallic?650:80,audioContext.currentTime+.13);gain.gain.setValueAtTime(.055,audioContext.currentTime);gain.gain.exponentialRampToValueAtTime(.001,audioContext.currentTime+.18);osc.connect(gain).connect(audioContext.destination);osc.start();osc.stop(audioContext.currentTime+.19);}
+    const now = performance.now();
+    if (audioContext && !kitSound && !['death','detach','shoot','build','pickup','shockwave'].includes(kind)
+        && !woodSound && !materialSound && !rewardSound && !(kind === 'embed' && !event.impact) && now - lastSound > 45) {
+      lastSound = now;
+      const t = audioContext.currentTime;
+      const layer = material === 'stone' ? 'chip' : material === 'metal' ? 'steel' : kind === 'hammer_slam' ? 'guard' : 'punch';
+      if (!accent(audioContext, audioContext.destination, layer, .13, t, 1, .32)) {
+        const osc = audioContext.createOscillator(), gain = audioContext.createGain();
+        osc.type = kind === 'stone_hit' ? 'triangle' : 'sine';
+        const metallic = material === 'stone' || material === 'metal';
+        osc.frequency.setValueAtTime(metallic ? 1500 : kind === 'hammer_slam' ? 70 : 150, t);
+        osc.frequency.exponentialRampToValueAtTime(metallic ? 650 : 80, t + .13);
+        gain.gain.setValueAtTime(.055, t);
+        gain.gain.exponentialRampToValueAtTime(.001, t + .18);
+        osc.connect(gain).connect(audioContext.destination);
+        osc.start(); osc.stop(t + .19);
+      }
+    }
   }
   function equipVisual(next) {
     if(next!==tool&&initialized)soundKit?.play('swap',null,null,{metal:['axe','pick','hammer','crossbow','stormreel','flockwright'].includes(next),gap:.15});
@@ -1425,16 +1462,16 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
   function worldContact(from,to){
     const origin=new THREE.Vector3(...from),delta=new THREE.Vector3(...to).sub(origin),length=delta.length();if(length<1e-7)return null;
     const ray=new THREE.Raycaster(origin,delta.multiplyScalar(1/length),0,length);
-    if(worldMatricesAt!==contactFrame){worldTargets=[...content.targets(),...inventionVisual.targets(),shrine,startingWorld.group];for(const target of worldTargets)target.updateWorldMatrix(true,true);worldMatricesAt=contactFrame;}
+    if(worldMatricesAt!==contactFrame){worldTargets=[...content.targets(),...inventionVisual.targets(),...(siegeView.root.visible?[siegeView.root]:[]),shrine,startingWorld.group];for(const target of worldTargets)target.updateWorldMatrix(true,true);worldMatricesAt=contactFrame;}
     const prop=ray.intersectObjects(worldTargets,true).find(h=>surfaceVisible(h.object)),earth=terrainRay.segment(from,to);
     const useEarth=earth&&(!prop||earth.distance<=prop.distance);
     if(!prop&&!earth)return null;
     const point=useEarth?earth.point:prop.point.toArray(),normal=useEarth?earth.normal:hitNormal(prop).toArray();
     const resolved=useEarth?null:resolveHit(prop);
-    const base=snapshot.battle?.bases?.find(b=>b.hp>0&&b.id===resolved?.targetId)||snapshot.battle?.bases?.flatMap(b=>b.parts||[]).find(q=>q.hp>0&&q.id===resolved?.targetId),targetId=base?base.id:'world';
+    const base=snapshot.battle?.bases?.find(b=>b.hp>0&&b.id===resolved?.targetId)||snapshot.battle?.bases?.flatMap(b=>b.parts||[]).find(q=>q.hp>0&&q.id===resolved?.targetId),targetId=base?base.id:resolved?.targetId===RAM_ID?RAM_ID:'world';
     // Battle bases have a local contact envelope like creatures; world-space
     // coordinates at the ±40 m bases fail that envelope even for a direct hit.
-    const localPoint=base?point.map((v,i)=>v-base.position[i]):point;
+    const localPoint=base?point.map((v,i)=>v-base.position[i]):targetId===RAM_ID?siegeView.root.worldToLocal(prop.point.clone()).toArray():point;
     return {targetId,part:'torso',point,normal,localPoint,localQuaternion:new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,-1),delta).toArray(),distance:useEarth?earth.distance:prop.distance,...(useEarth?{earth:true}:{})};
   }
   let lastPhysicalTip=null,lastPhysicalHit=-Infinity;
@@ -1753,6 +1790,24 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     else if(event.code==='KeyR'&&active&&!event.ctrlKey&&!event.metaKey&&!event.altKey){event.preventDefault();event.stopImmediatePropagation();if(!event.repeat)turnPlacement((event.shiftKey?-1:1)*Math.PI/4);}},true);
   // Esc while the mouse is captured is swallowed by the browser to release it; treat that release as the cancel.
   listen(document,'pointerlockchange',()=>{if(document.pointerLockElement!==canvas&&inventionPlacement&&wasCaptured&&document.hasFocus()&&!document.hidden)cancelInventionPlacement();});
+  const lastView = new THREE.Quaternion();
+  const makePerformanceLog = () => createPerformanceLog({
+    build: typeof __BRANN_BUILD__ !== 'undefined' ? String(__BRANN_BUILD__) : 'dev',
+    context: () => ({
+      role, tool, players:snapshot.players.length, enemies:snapshot.enemies?.length ?? 0,
+      projectiles:snapshot.projectiles?.length ?? 0, edits:snapshot.edits?.length ?? 0,
+      graphics:renderBudget.stats(), width:canvas.width, height:canvas.height,
+      programs:renderer.info.programs.length, textures:renderer.info.memory.textures,
+      geometries:renderer.info.memory.geometries, detail:content.detailStats() ?? null
+    })
+  });
+  let perf = makePerformanceLog();
+  listen(document, 'visibilitychange', () => { if (document.hidden) perf.pause(); });
+  listen(window, 'pagehide', () => perf.pause());
+  listen(canvas, 'webglcontextlost', () => { perf.event('context-lost'); perf.pause(); });
+  listen(canvas, 'webglcontextrestored', () => perf.event('context-restored'));
+  listen(window, 'error', () => perf.event('error'));
+  listen(window, 'unhandledrejection', () => perf.event('rejection'));
   // Prime both sound banks on the first game gesture, before the first physical impact.
   listen(window, 'pointerdown', () => { if (active) unlockAudio(); });
   listen(window, 'keydown', event => {
@@ -1837,8 +1892,8 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
   listen(canvas, 'wheel', event => {
     if (active && role === 'god') { event.preventDefault(); orbitRadius = THREE.MathUtils.clamp(orbitRadius + event.deltaY * 0.03, 10, 70); }
   }, { passive: false });
-  listen(renderer.xr, 'sessionstart', () => { clearInput(); onXRChange(true); camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0); weaponAnchor.visible = false; attachWeapon(); report('VR connected. Stick to walk; trigger to strike.'); });
-  listen(renderer.xr, 'sessionend', () => { clearInput(); adventurePanel.endSession(); onXRChange(false); camera.position.set(0, 1.65, 0); attachWeapon(); resize(); report('VR session ended.'); });
+  listen(renderer.xr, 'sessionstart', () => { perf.pause(); clearInput(); onXRChange(true); camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0); weaponAnchor.visible = false; attachWeapon(); report('VR connected. Stick to walk; trigger to strike.'); });
+  listen(renderer.xr, 'sessionend', () => { perf.pause(); clearInput(); adventurePanel.endSession(); onXRChange(false); camera.position.set(0, 1.65, 0); attachWeapon(); resize(); report('VR session ended.'); });
 
   function movement() {
     const x = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
@@ -1900,7 +1955,10 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     // Loading owns explicit representative poses and warm-up renders. Running
     // the entire gameplay/terrain/IK pipeline while shaders are still compiling
     // competes with downloads and the welcome screen without drawing a frame.
-    if (!startup.ready) { previous=now; return; }
+    if (!startup.ready) {
+      if (!document.hidden && !renderer.xr.isPresenting) renderBudget.observe(now-previous);
+      previous=now; return;
+    }
     const frameStarted=performance.now();
     const intervalMs=now-previous;
     if(startup.ready)frameMetrics.record('frameInterval',intervalMs);
@@ -1908,6 +1966,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     // Negative dt makes exponential easing explode (notably ballista bolt scale).
     const dt = Math.max(0, Math.min((now - previous) / 1000, 0.05));
     previous = now; renderTick=presentationClock.sample(now);liveTerrain();
+    siegeView.update(snapshot,selfPlayer(),camera,dt,now/1000,active&&!renderer.xr.isPresenting);
     if(startingWorld.group.visible){waygateView.update(snapshot,dt);geodeView.update(snapshot,dt);beaconView.update(snapshot,dt);}
     if (active && !renderer.xr.isPresenting) {
       lookBy(touchAxes.right.x * dt * 2.1, touchAxes.right.y * dt * 1.6);
@@ -2131,10 +2190,19 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     const punched=role==='hero'&&!renderer.xr.isPresenting&&!manned&&viewPunch.active();let punch=null;
     if(punched){punch=viewPunch.value;camera.rotation.x+=punch[0];camera.rotation.y+=punch[1];camera.rotation.z+=punch[2];camera.updateMatrixWorld();}
     const drawCamera=renderer.xr.isPresenting?renderer.xr.getCamera():camera;
+    if(mobileBudget){
+      const view=renderer.xr.isPresenting?null:drawCamera;
+      content.filterDetails(view,role==='hero'&&graphicsMode!=='clarity');
+      inventionVisual.filterTown(view);
+      meadow.filterView(graphicsMode==='clarity'?null:view);
+    }
     lightBudget?.update(drawCamera,dt);
+    const drawStarted=performance.now();
     compileGate?.setActive(true);
-    skyCycle.render(scene, camera);
+    if (mobileDraws && !renderer.xr.isPresenting && !renderer.shadowMap.enabled && graphicsMode!=='clarity') mobileDraws.render(drawWorld);
+    else drawWorld();
     compileGate?.setActive(false);compileGate?.flush(drawCamera);
+    const submitMs=performance.now()-drawStarted;
     if(punched){camera.rotation.x-=punch[0];camera.rotation.y-=punch[1];camera.rotation.z-=punch[2];camera.updateMatrixWorld();}
     if (onVoicePose && playerId) {
       // After render, WebXR's viewer camera includes this frame's head pose.
@@ -2147,7 +2215,14 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     }
     const frameCpu=performance.now()-frameStarted;
     frameMetrics.record('frameCpu',frameCpu);
-    renderBudget.sample(now,intervalMs,frameCpu,active&&!document.hidden&&!renderer.xr.isPresenting);
+    const playing=active&&!document.hidden;
+    renderBudget.sample(now,intervalMs,frameCpu,playing&&!renderer.xr.isPresenting);
+    if (playing) {
+      // Exclude the render-only weapon kick and negligible orientation jitter.
+      const turning=Math.abs(drawCamera.quaternion.dot(lastView)) < .9999999;
+      perf.sample(intervalMs,turning,frameCpu,submitMs,renderer.info.render,renderer.xr.isPresenting);
+      lastView.copy(drawCamera.quaternion);
+    }
   }
   function disposeResources(root) {
     const geometries = new Set(), materials = new Set(), textures = new Set();
@@ -2191,6 +2266,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
       await yieldToBrowser();if(disposed)return;
       abilityWarmup=createAbilityWarmup(THREE,scene);representatives.add(abilityWarmup.group);startup.abilityWarmup=abilityWarmup.stats;
       wallWarmup=content.crystalWall.prepareWarmup();representatives.add(wallWarmup.group);
+      mobileDraws?.refresh();
       scene.add(representatives);scene.updateMatrixWorld(true);
       skyCycle.prepare(scene);
       startup.phase='shaders';report('Preparing world shaders and textures…');
@@ -2221,7 +2297,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     if(disposed)return;startup.initialModels=assetInstalls.length;startup.streamedModels=secondaryInstalls.length;startup.ready=true;startup.phase='ready';startup.readyMs=performance.now()-started;previous=performance.now();api.setActive(requestedActive);
     report(`World renderer ready (${Math.round(startup.readyMs)} ms).`);
     assetQueue.background();
-    void Promise.all(secondaryInstalls).then(()=>{startup.secondaryReady=true;startup.completeMs=performance.now()-started;});
+    void Promise.all(secondaryInstalls).then(()=>{mobileDraws?.invalidate();startup.secondaryReady=true;startup.completeMs=performance.now()-started;});
   })();
   // Read-only presentation evidence for browser QA (no input, state or credentials).
   Object.defineProperty(canvas, 'brannDiagnostics', {configurable: true, value: () => disposed ? null : api.diagnostics()});
@@ -2230,6 +2306,8 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
       if (disposed) return;
       const syncStarted=performance.now();
       worldMatricesAt=-1;
+      if (!initialized || next.room!==snapshot.room || next.seed!==snapshot.seed ||
+          next.battle?.status!==snapshot.battle?.status || next.deposits?.length!==snapshot.deposits?.length) mobileDraws?.invalidate();
       const previousSelf=snapshot.players.find(p=>p.id===id), previousRoom=snapshot.room;
       snapshot = { ...next, players: next.players || [], enemies: next.enemies || [], edits: next.edits || [], groves: next.groves || [], pendingStarfalls: next.pendingStarfalls || [] };
       currentTerrainBake=snapshot.terrainBake;syncWorld();terrainSampler.setState({...snapshot,tick:terrainShownTick()});
@@ -2259,7 +2337,9 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
       }
       startingWorld.group.visible=!!snapshot.landmarks;const nextStartingEdits=terrainFrameKey(snapshot.edits,snapshot.tick)+'|'+foundationTerrainKey(snapshot);if(startingEdits!==nextStartingEdits){startingEdits=nextStartingEdits;startingWorld.update();}
       combat.prepareActors(snapshot);rebuildGround(); syncActors(); combat.sync(snapshot,{prepared:true}); syncTrees(); syncWorldSignals();appleSnack.sync(snapshot,playerId);spellVisual.sync(snapshot);fireVisual.sync(snapshot);wyrmStream.sync(snapshot,{localId:playerId,renderTick});syncOrchardContent();meadow.sync(snapshot);oreGlint.sync(snapshot);expedition.applySnapshot(snapshot.adventure,snapshot);settlementVisual.sync(snapshot);inventionVisual.sync(snapshot);stormView.sync(snapshot);
-      frameMetrics.record('snapshotCpu',performance.now()-syncStarted);
+      const snapshotMs=performance.now()-syncStarted;
+      frameMetrics.record('snapshotCpu',snapshotMs);
+      perf.snapshot(snapshotMs);
     },
     setRole(next) {
       if (next !== 'hero' && next !== 'god') return;
@@ -2308,8 +2388,10 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     inspectState(){return {mode:inspect.mode(),active:inspect.active()};},
     handleEvent,
     setDamageNumbers(enabled){combat.setDamageNumbers(!!enabled);},
-    setGraphicsMode(value){const ok=renderBudget.mode(value);if(ok)try{localStorage.setItem('branns-forge.graphics',value);}catch{}return ok;},
-    diagnostics(){return {lights:lightBudget?.stats()||null,compileGate:compileGate?.stats()||null,emptyDraws:emptyDrawSkip?.stats()||null,remoteBatches:[...remoteBatches].map(([name,b])=>({name,savedDraws:b.savedDraws})),graphics:{...renderBudget.stats(),bufferWidth:canvas.width,bufferHeight:canvas.height},assetQueue:assetQueue.stats(),readiness:readinessCache.stats(),programs:renderer.info.programs.length,startup:{...startup},stormreel:{...stormView.stats(),...stormWeapon.stats(),lightning:lightning.stats(),spires:inventionVisual.spires.stats()},dragon:dragonRide.stats(),inspect:{mode:inspect.mode(),active:inspect.active(),blocked:inspectBlocked},wyrmspout:wyrmStream.stats(),staff:{...staffFx.stats(),holding:staffFx.holding()},pickRiches:pickFx.stats(),cpuTimings:frameMetrics.stats(),rewards:rewards.stats(),presentationTick:renderTick,creatures:combat.creatureStats(),bottle:bottleFx.stats(),emberdew:{guide:flaskGuide.object.visible,contact:flaskGuide.object.children[1].visible,landings:cinderMarkers.object.visible?cinderMarkers.object.count:0,cinderAim,aiming,forecast:{...flaskForecast},hand:emberdewHand.state(),fx:emberdewFx.stats()},trajectory:trajectoryGuide.object.visible,guideTiming:{...guideTiming},rangedEffects:combat.rangedEffectStats(),terrainGeometry:terrainGeometry.stats(),terrainRay:terrainRay.stats(),terrainSampler:terrainSampler.stats(),mountains:mountainArena.stats(),cornerGround:cornerGround.stats(),backTown:inventionVisual.backTownStats(),townLife:inventionVisual.townLifeStats(),mapExtras:inventionVisual.mapExtrasStats(),alpineForest:alpineForest.stats(),collection:pickupHighlight.stats(),landmarks:startingWorld.stats(),enemyShadows:enemyShadows.stats(),meteorCreatures:meteorCreatures.records.size,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,world:content.stats(),heroes:heroView.stats(),forge:forge.stats(),inventions:inventionVisual.stats(),fire:fireVisual.stats(),effects:spellVisual.stats(),impacts:impacts.stats(),strike:{kind:strikeClock.kind,trail:swingTrail.stats(),punch:[...viewPunch.value],predicted:impactLedger.size},expedition:expedition.stats(),expeditionPanel:(({shown,redraws})=>({shown,redraws}))(adventurePanel.state()),orchard:orchard.stats(),underways:underways.stats(),mounts:mountView.stats(),wilds:wildsView.active()?{...wildsView.stats(),places:wildsPlaces.stats(),far:camera.far,fog:[scene.fog.near,scene.fog.far]}:null,sky:skyCycle.stats(),ents:entView.stats(),stumplings:stumplingView.stats(),meadow:meadow.stats(),oreGlint:oreGlint.stats(),skyline:skyline.stats(),larimarCove:larimarCove.stats(),audio:{contextState:audioContext?.state??null,sampleRate:audioContext?.sampleRate??null,wood:woodAudio?.stats()??null,material:materialAudio?.stats()??null,mix:audioMix?.stats()??null,kit:soundKit?.stats()??null,ambience:ambience?.stats()??null}};},
+    resetPerformance() { perf.pause(); perf = makePerformanceLog(); },
+    performanceReport: () => perf.report(),
+    setGraphicsMode(value){const ok=renderBudget.mode(value);if(ok)graphicsMode=value;if(ok)try{localStorage.setItem('branns-forge.graphics',value);}catch{}return ok;},
+    diagnostics(){return {multiDraw:mobileDraws?.stats(),lights:lightBudget?.stats()||null,compileGate:compileGate?.stats()||null,emptyDraws:emptyDrawSkip?.stats()||null,remoteBatches:[...remoteBatches].map(([name,b])=>({name,savedDraws:b.savedDraws})),graphics:{...renderBudget.stats(),bufferWidth:canvas.width,bufferHeight:canvas.height},assetQueue:assetQueue.stats(),readiness:readinessCache.stats(),programs:renderer.info.programs.length,startup:{...startup},stormreel:{...stormView.stats(),...stormWeapon.stats(),lightning:lightning.stats(),spires:inventionVisual.spires.stats()},dragon:dragonRide.stats(),inspect:{mode:inspect.mode(),active:inspect.active(),blocked:inspectBlocked},wyrmspout:wyrmStream.stats(),staff:{...staffFx.stats(),holding:staffFx.holding()},pickRiches:pickFx.stats(),cpuTimings:frameMetrics.stats(),rewards:rewards.stats(),presentationTick:renderTick,creatures:combat.creatureStats(),bottle:bottleFx.stats(),emberdew:{guide:flaskGuide.object.visible,contact:flaskGuide.object.children[1].visible,landings:cinderMarkers.object.visible?cinderMarkers.object.count:0,cinderAim,aiming,forecast:{...flaskForecast},hand:emberdewHand.state(),fx:emberdewFx.stats()},trajectory:trajectoryGuide.object.visible,guideTiming:{...guideTiming},rangedEffects:combat.rangedEffectStats(),terrainGeometry:terrainGeometry.stats(),terrainRay:terrainRay.stats(),terrainSampler:terrainSampler.stats(),mountains:mountainArena.stats(),cornerGround:cornerGround.stats(),backTown:inventionVisual.backTownStats(),townLife:inventionVisual.townLifeStats(),mapExtras:inventionVisual.mapExtrasStats(),alpineForest:alpineForest.stats(),collection:pickupHighlight.stats(),landmarks:startingWorld.stats(),enemyShadows:enemyShadows.stats(),meteorCreatures:meteorCreatures.records.size,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,world:content.stats(),detail:content.detailStats(),heroes:heroView.stats(),forge:forge.stats(),inventions:inventionVisual.stats(),fire:fireVisual.stats(),effects:spellVisual.stats(),impacts:impacts.stats(),strike:{kind:strikeClock.kind,trail:swingTrail.stats(),punch:[...viewPunch.value],predicted:impactLedger.size},expedition:expedition.stats(),expeditionPanel:(({shown,redraws})=>({shown,redraws}))(adventurePanel.state()),orchard:orchard.stats(),underways:underways.stats(),mounts:mountView.stats(),wilds:wildsView.active()?{...wildsView.stats(),places:wildsPlaces.stats(),far:camera.far,fog:[scene.fog.near,scene.fog.far]}:null,sky:skyCycle.stats(),ents:entView.stats(),stumplings:stumplingView.stats(),meadow:meadow.stats(),oreGlint:oreGlint.stats(),skyline:skyline.stats(),larimarCove:larimarCove.stats(),audio:{foley:foleyStats(audioContext),goldenArrow:siegebirdAudio?.stats.gold??null,contextState:audioContext?.state??null,sampleRate:audioContext?.sampleRate??null,wood:woodAudio?.stats()??null,material:materialAudio?.stats()??null,mix:audioMix?.stats()??null,kit:soundKit?.stats()??null,ambience:ambience?.stats()??null}};},
     clearControls: clearInput,
     // Lobby pushes adventureView() while XR is presenting; null hides. Pointer hand: 'right' (default) or 'left'.
     setExpedition(view, next, id) { if (!disposed) adventurePanel.update(view, next, id); },
@@ -2328,22 +2410,25 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
       requestedActive=!!value;if(!startup.ready)return;
       if(active===!!value)return;
       clearInput(); active = !!value;if(!active)cancelInventionPlacement();
+      if (active) lastView.copy(camera.quaternion);
+      else perf.pause();
       if (!active && document.pointerLockElement === canvas) document.exitPointerLock();
     },
     dispose() {
       voiceBadges.dispose(); setVoiceZoneResolver('home-taverns', null);
       if (disposed) return;
+      perf.pause();
       clearInput(); active = false; disposed = true;dragonRide.dispose();readinessCache.dispose();pickupHighlight.dispose();mountainArena.dispose();alpineForest.dispose();cornerGround.dispose();
       clearTimeout(zeroInputTimer);
       if (document.pointerLockElement === canvas) document.exitPointerLock();
-      renderer.setAnimationLoop(null); resizeObserver.disconnect(); removers.forEach(remove => remove());
+      renderer.setAnimationLoop(null); mobileDraws?.dispose(); siegeView.dispose(); resizeObserver.disconnect(); removers.forEach(remove => remove());
       renderer.xr.getSession()?.end().catch(() => {});
       mixers.forEach(mixer => mixer.stopAllAction()); settlementVisual.dispose();inventionVisual.dispose();stormWeapon.dispose();stormView.dispose();stormJolt.el?.remove();lightning.dispose();heroView.dispose();
       underways.dispose();warbandView.dispose();warbandHud.dispose();heldResourceArt.dispose();critterView.dispose();timberlineSight.dispose();colliderDebug?.dispose();timberlineAmmoHud.dispose();document.body.classList.remove('timberline-manned');rewards.dispose();swingTrail.dispose();pickFx.dispose();skeletonFx.dispose();cleaveView.dispose();talentFx.dispose();emberdewFx.dispose();flaskGuide.dispose();cinderMarkers.dispose();appleSnack.dispose();siegebirdSight?.dispose();bottleFx.dispose();rangedReticle.dispose();blueprintHud.dispose();trajectoryGuide.dispose();document.body.classList.remove('ranged-aim-active');startingWorld.dispose();meteorCreatures.dispose();enemyShadows.dispose();feedback.dispose();adventurePanel.dispose();expedition.dispose();combat.dispose();entView.dispose();stumplingView.dispose();spellVisual.dispose();impacts.dispose();golemFx.dispose();fireVisual.dispose();stopFireAudio();woodAudio?.dispose();woodAudio=null;spellAudio?.dispose();spellAudio=null;materialAudio?.dispose();materialAudio=null;skyCycle.dispose();larimarCove.dispose();orchard.dispose();meadow.dispose();oreGlint.dispose();skyline.dispose();
       waygateView.dispose();beaconView.dispose();
       disposeResources(scene);
       for (const template of templates.values()) disposeResources(template.scene);
-      content.dispose();environment.dispose();ambience?.dispose();audioContext?.close();
+      content.dispose();environment.dispose();ambience?.dispose();siegebirdAudio?.dispose();audioContext?.close();
       for(const batch of remoteBatches.values())batch.dispose();remoteBatches.clear();
       renderer.dispose(); actors.clear(); warnings.clear(); templates.clear(); controllerSources.clear();
     },

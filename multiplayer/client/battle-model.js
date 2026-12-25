@@ -35,6 +35,7 @@ export function battlePanelModel(snapshot,playerId,{isHost=false,connected=false
 }
 
 // null means the caller should use its ordinary adventureView instead.
+import {siegeObjective} from './living-siege-view.js';
 function homeQuestView(snapshot,playerId) {
   const players=snapshot.players||[],me=players.find(p=>p.id===playerId),role=me?.role==='god'?'god':'hero',selfSide=sideOf(me),foeSide=selfSide==='party'?'rivals':'party';
   const battle=snapshot.battle,tick=snapshot.tick||0,own=battle.bases.find(b=>b.side===selfSide),foe=battle.bases.find(b=>b.side===foeSide);
@@ -43,8 +44,10 @@ function homeQuestView(snapshot,playerId) {
   const nextStep=fallen(foe)?`${enemy} is rebuilding · back in ${Math.ceil((foe.fallenUntil-tick)/60)}s`:fallen(own)?`${self} is rebuilding · hold the lane`:
     !pylons(foe)?`${enemy}'s shield is down. Smash its heart!`:role==='god'?`Heal ${self}'s troops; strike ${enemy}'s pylons.`:`Push with your troops and break ${enemy}'s pylons.`;
   const team=players.filter(p=>sideOf(p)===selfSide);
+  const siege=!expeditionRunning(snapshot.adventure)&&siegeObjective(battle.siege,selfSide,role==='god');
   return {mode:'battle',stage:'battle',run:battle.run,title:`${self} vs ${enemy}`,role,nextStep,
     notice:`You: ${self} · Next squad in ${waveIn}s · Their pylons ${pylons(foe)}/3`,elapsedSeconds:0,
+    ...(siege&&!fallen(foe)&&!fallen(own)?{title:siege.title,nextStep:!pylons(foe)||!pylons(own)?(!pylons(own)?'Shield down! Hammer a broken pylon.':nextStep):siege.nextStep,notice:siege.notice}:{}),
     objectives:[{id:own.id,label:`${self} heart · defend`,have:own.hp,need:own.maxHp,done:false,icon:'flame',role:'all'},
       {id:foe.id,label:`${enemy} ${pylons(foe)?'pylons':'heart'} · attack`,have:pylons(foe)?pylons(foe):foe.hp,need:pylons(foe)?3:foe.maxHp,done:false,icon:'skull',role:'all'}],
     party:{heroes:team.filter(p=>p.role==='hero').length,gods:team.filter(p=>p.role==='god').length},

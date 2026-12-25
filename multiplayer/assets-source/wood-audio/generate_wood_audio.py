@@ -28,7 +28,7 @@ import numpy as np
 
 SR = 32000                      # mono 16-bit; 16 kHz Nyquist is ample for wood and keeps the kit small
 ROOT = Path(__file__).resolve().parent
-OUT = ROOT.parent.parent / "public" / "assets" / "wood-audio"  # shipped WAVs (OGG copies are not shipped)
+OUT = ROOT / "legacy"  # archival synth only, never overwrite the edited masters
 
 
 # ---------------------------------------------------------------- primitives
@@ -481,7 +481,7 @@ def main() -> None:
     t_synth = time.perf_counter() - t0
 
     sheet = contact_sheet(sounds)
-    write_wav(ROOT / "wood_audio_contact_sheet.wav", sheet)
+    write_wav(OUT / "wood_audio_contact_sheet.wav", sheet)
 
     ogg_ok = False
     t_ogg = time.perf_counter()
@@ -502,12 +502,12 @@ def main() -> None:
     summary = {
         "sample_rate": SR, "format": "mono PCM16 WAV (+ optional Vorbis q4)", "sounds": report,
         "totals": {"wav_bytes": total_wav, "ogg_bytes": total_ogg if ogg_ok else None,
-                   "contact_sheet_bytes": (ROOT / "wood_audio_contact_sheet.wav").stat().st_size,
+                   "contact_sheet_bytes": (OUT / "wood_audio_contact_sheet.wav").stat().st_size,
                    "contact_sheet_s": round(len(sheet) / SR, 2), "contact_sheet_peak_dbfs": db(np.max(np.abs(sheet)))},
         "timings_perf_counter_s": {"synthesis_and_write": round(t_synth, 3), "ogg_encode": round(t_ogg, 3),
                                    "total": round(time.perf_counter() - t0, 3), "per_sound": timings},
     }
-    (ROOT / "metrics.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+    (OUT / "metrics.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
     print(f"{'sound':16} {'dur':>6} {'peak':>7} {'rms':>7} {'50ms':>7} {'>6k%':>6} {'wav':>7} {'ogg':>6}")
     for k, v in report.items():
         print(f"{k:16} {v['duration_s']:6.2f} {v['peak_dbfs']:7.2f} {v['rms_dbfs']:7.2f} {v['max_50ms_rms_dbfs']:7.2f} "

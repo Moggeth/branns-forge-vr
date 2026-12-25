@@ -1,3 +1,4 @@
+import {accent} from './foley.js';
 // Wyrmspout feel: the tank the player watches drain and refill, the jaw's spray amount, and the weapon's sound
 // and rumble. Presentation only; the tank's truth is the host's (shared/wyrmspout.js), predicted here so the
 // gauge and liquid move every frame and the local stream stops exactly when the tank runs dry.
@@ -44,13 +45,13 @@ export function createWyrmspoutFeel({audio = () => null, haptic = () => {}, cloc
     o.connect(g).connect(a.destination); o.start(at); o.stop(at + dur + .05); o.onended = () => { o.disconnect(); g.disconnect(); };
   }
   // Ignition: a soft whoomp as the jet catches.
-  function whoomp() { const a = ctx(); if (!a) return; const t = a.currentTime; noiseHit(a, t, {dur: .32, from: 220, to: 1800, gain: .22}); tone(a, t, {dur: .22, from: 95, to: 48, gain: .16}); }
+  function whoomp() { const a = ctx(); if (!a) return; const t = a.currentTime; accent(a, a.destination, 'flame', .14, t); noiseHit(a, t, {dur: .32, from: 220, to: 1800, gain: .22}); tone(a, t, {dur: .22, from: 95, to: 48, gain: .16}); }
   // Letting go: the last of the jet spits and pops.
-  function sputter() { const a = ctx(); if (!a) return; const t = a.currentTime; for (let i = 0; i < 3; i++) noiseHit(a, t + .02 + i * .07 * (1 + Math.random() * .4), {dur: .06, from: 900 - i * 200, to: 300, type: 'bandpass', q: 2.5, gain: .09 - i * .02}); }
+  function sputter() { const a = ctx(); if (!a) return; const t = a.currentTime; accent(a, a.destination, 'ash', .14, t); for (let i = 0; i < 3; i++) noiseHit(a, t + .02 + i * .07 * (1 + Math.random() * .4), {dur: .06, from: 900 - i * 200, to: 300, type: 'bandpass', q: 2.5, gain: .09 - i * .02}); }
   // Run dry: a hiss of empty pipes and the brass tank's clunk.
-  function dry() { const a = ctx(); if (!a) return; const t = a.currentTime; noiseHit(a, t, {dur: .5, from: 5000, to: 2400, type: 'highpass', gain: .07, attack: .02}); tone(a, t + .05, {dur: .25, from: 880, to: 840, type: 'triangle', gain: .05}); tone(a, t + .05, {dur: .18, from: 1330, to: 1290, type: 'triangle', gain: .03}); tone(a, t + .05, {dur: .2, from: 140, to: 70, gain: .12}); }
+  function dry() { const a = ctx(); if (!a) return; const t = a.currentTime; accent(a, a.destination, 'hiss', .14, t); noiseHit(a, t, {dur: .5, from: 5000, to: 2400, type: 'highpass', gain: .07, attack: .02}); tone(a, t + .05, {dur: .25, from: 880, to: 840, type: 'triangle', gain: .05}); tone(a, t + .05, {dur: .18, from: 1330, to: 1290, type: 'triangle', gain: .03}); tone(a, t + .05, {dur: .2, from: 140, to: 70, gain: .12}); }
   // Refilled: two gulps and a click, ready to spray again.
-  function refilled() { const a = ctx(); if (!a) return; const t = a.currentTime; tone(a, t, {dur: .12, from: 210, to: 130, gain: .1}); tone(a, t + .14, {dur: .12, from: 240, to: 150, gain: .1}); tone(a, t + .3, {dur: .04, from: 2400, to: 2000, type: 'square', gain: .025}); }
+  function refilled() { const a = ctx(); if (!a) return; const t = a.currentTime; accent(a, a.destination, 'lock', .14, t); tone(a, t, {dur: .12, from: 210, to: 130, gain: .1}); tone(a, t + .14, {dur: .12, from: 240, to: 150, gain: .1}); tone(a, t + .3, {dur: .04, from: 2400, to: 2000, type: 'square', gain: .025}); }
   // Gout: the wyrm hocks up a ball of fire.
   function gout() {
     goutAt = clock(); haptic([{at: 0, amplitude: .5, duration: 40}, {at: 70, amplitude: .85, duration: 70}], [20, 30, 45]);

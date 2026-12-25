@@ -1,3 +1,4 @@
+import {accent} from './foley.js';
 import * as THREE from 'three';
 // Emberdew impacts (presentation only; every effect starts from a host event and animates on the render clock).
 //   fuel_spill  the bottle smashes: cut-glass shards skitter out, a crown of amber dew splashes up, and a lit
@@ -169,6 +170,7 @@ export function playEmberdewSound(context, event, gain = 1) {
   if (!context || context.state === 'closed' || gain <= .01) return false;
   const kind = event?.kind; if (kind !== 'fuel_spill' && kind !== 'cinder_pop' && kind !== 'cinder_throw') return false;
   const now = context.currentTime, out = context.createGain(); out.gain.value = .5 * gain; out.connect(context.destination);
+  accent(context, out, kind === 'fuel_spill' ? 'splash' : kind === 'cinder_pop' ? 'flame' : 'swing', .28, now);
   const tone = (hz, at, dur, level, type = 'sine', to = null) => {
     const o = context.createOscillator(), g = context.createGain(); o.type = type; o.frequency.setValueAtTime(hz, now + at);
     if (to) o.frequency.exponentialRampToValueAtTime(to, now + at + dur);
