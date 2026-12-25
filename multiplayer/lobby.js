@@ -222,10 +222,13 @@ $('lobbyForm').addEventListener('submit', event => {
 // The local map editor's Play button opens /?solo on the dev server: Play then starts a solo world on this
 // computer, no room service needed. Builds ignore it (import.meta.env.DEV is false there).
 const devSolo = import.meta.env?.DEV && new URLSearchParams(location.search).has('solo');
+// Protected playtests can enter a private local Valley with the normal rules.
+const siegeSolo = import.meta.env.VITE_SESSION_REPORTS === '1' && new URLSearchParams(location.search).has('living-siege');
+if(siegeSolo)$('create').textContent='Play solo · Living Siege';
 // A shared world link (?world=wilds&seed=mossy-heron-417&preset=continent) starts that generated world when you create one.
 const linkedWorld = (() => { const q = new URLSearchParams(location.search), kind = q.get('world'); if (!kind) return null;
   try { return worldDescriptor({kind, seed: q.get('seed') || friendlySeed(Date.now() % 100000), preset: q.get('preset') || 'continent'}); } catch { return null; } })();
-$('create').addEventListener('click', () => devSolo ? start({create: true, solo: true}) : linkedWorld ? start({create: true}) : quickPlay());
+$('create').addEventListener('click', () => (devSolo || siegeSolo) ? start({create: true, solo: true}) : linkedWorld ? start({create: true}) : quickPlay());
 
 // Quick play: join the fullest open world in your region, or start one if none has room.
 // A world that turns out full or gone is skipped; after three misses we just light a new one.

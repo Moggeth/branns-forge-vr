@@ -1,4 +1,4 @@
-import {Vector3} from 'three';
+import {Vector3,Mesh,MeshBasicMaterial,OctahedronGeometry,AdditiveBlending} from 'three';
 import {buildBeryl} from './beryl.js';
 import {bellPose,starPoint,siegeLive,CAPTURE,WINDUP,ROAD_LENGTH} from '../shared/living-siege.js';
 import {expeditionRunning} from '../shared/adventure.js';
@@ -68,8 +68,8 @@ function guide() {
       else if(atGate(s)){text='Toll in '+seconds(WINDUP-s.charge)+' · '+s.shots+' left';progress=s.charge/WINDUP;}
       else if(mine)text='Guard Beryl · '+s.shots+' tolls';
       else if(near&&!god)text='Outnumber the guards to board';
-      else text=god?'Send Forgelings to the bell':s.turns?'Stay close for 2s to steal':'Board for 2s or take the star';
-    }else if(s.phase==='muster')text='Big Beryl marches in '+seconds(s.wait);
+      else text=god?'Send Forgelings to the bell':s.turns?'Stay close for 2s to steal':'Steal the bell · Star ends raid';
+    }else if(s.phase==='muster')text=s.wait>720?'Defend your keep · '+seconds(s.wait):'Big Beryl marches in '+seconds(s.wait);
     else if(s.phase==='fallen')text='Keep rebuilding · '+seconds(s.wait);
     else text='Mend pylons · next raid in '+seconds(s.wait);
     set(line,text);fill.hidden=!progress;fill.style.transform='scaleX('+progress.toFixed(3)+')';
@@ -80,7 +80,16 @@ function guide() {
 
 export function createSiegeView({scene,height,sound,reduced}) {
   const kit=buildBeryl(),{root,bell,wheels,admiral,colours,crest,star,beam,ring}=kit;
-  const objects=[root,crest,star,beam,ring],hud=guide();
+  const bolt=new Mesh(new OctahedronGeometry(1),new MeshBasicMaterial({color:0xffc150,blending:AdditiveBlending,transparent:true,depthWrite:false}));
+  const from=new Vector3(),to=new Vector3(),axis=new Vector3(0,1,0),ray=new Vector3();
+  const objects=[root,crest,star,beam,ring,bolt],hud=guide();
+  let flare=0,bail=0,lastCount=0;
+  function volley(origin,destination) {
+    from.copy(origin);to.copy(destination);ray.subVectors(to,from);
+    if(ray.lengthSq()<.01)return;
+    bolt.quaternion.setFromUnitVectors(axis,ray.normalize());
+    flare=1;
+  }
   for(const node of objects){node.visible=false;scene.add(node);}
   let message='',ttl=0,redraw=0,roll=0,previous=null,round=-1,impact=0,team='party';
   const pulse=colour=>{
@@ -91,29 +100,57 @@ export function createSiegeView({scene,height,sound,reduced}) {
     const note=announcement(e,team);
     if(note){message=note;ttl=3.7;redraw=0;}
     switch(e.kind){
-      case 'siege_march':sound.horn(null,.068,[-17,-10,-5]);sound.chord(null,[19,24],.038,155,.52);break;
+      case 'siege_march':sound.horn(null,.068,[-17,-10,-5]);sound.pip();break;
       case 'siege_gate':sound.horn(null,.072,[-17,-18]);break;
-      case 'siege_toll':sound.chord(null,[-19,-12,-5],.19,86,5);sound.roar(e.position,.09,.75);pulse(0xff632d);break;
-      case 'siege_turn':sound.chord(null,[0,7,12,24,19],.11,100,2.1);pulse(0x66ffed);break;
+      case 'siege_toll':
+        sound.chord(null,[-19,-12,-5],.19,86,5);sound.roar(e.position,.09,.75);pulse(0xff632d);
+        volley(root.position.clone().add(new Vector3(0,2,0)),new Vector3(...e.position).add(new Vector3(0,1.7,0)));
+        break;
+      case 'siege_turn':sound.chord(null,[0,7,12,24,19],.11,100,2.1);if(e.how!=='gold')sound.pip();pulse(0x66ffed);break;
       case 'siege_clang':case 'siege_wheel':sound.bell(root.position.toArray(),e.hits?2:-5,.095,1);break;
       case 'siege_routed':sound.chord(null,[5,4,-7],.075,170,1.1);break;
-      case 'siege_salvaged':sound.shatter(null,.085);sound.chord(null,[12,7,19,24],.075,120,2);pulse(0xffdf73);break;
+      case 'siege_salvaged':
+        sound.shatter(null,.085);sound.chord(null,[12,7,19,24],.075,120,2);
+        volley(star.position,root.position.clone().add(new Vector3(0,2.25,0)));
+        pulse(0xffdf73);sound.pip(true);bail=1;break;
+      case 'siege_spent':case 'siege_fallen':
+        if(root.visible){sound.pip(true);bail=1;}break;
       case 'siege_wall':case 'siege_rally':sound.chord(null,[-12,-5,-12],.1,124,2);break;
     }
   }
   function update(snapshot,me,camera,dt,time,showHud) {
     const s=snapshot.battle?.siege;
     if(!s||!me||snapshot.run||snapshot.world||expeditionRunning(snapshot.adventure)){
-      for(const o of objects)o.visible=false;hud.hide();previous=null;ttl=impact=0;return;
+      for(const o of objects)o.visible=false;hud.hide();previous=null;ttl=impact=flare=bail=lastCount=0;return;
     }
     team=me.side||'party';ttl-=dt;redraw-=dt;impact=Math.max(0,impact-dt*1.4);
     const live=siegeLive(s);
-    root.visible=live;crest.visible=false;
+    // A departing bell folds away beneath its airborne admiral. Its hit
+    // geometry stops participating as soon as the host resolves the raid.
+    if(live&&s.round!==round)bail=0;
+    if(!live)bail=Math.max(0,bail-dt*.83);
+    root.visible=live||bail>0;
+    root.userData.ignoreContact=!live;crest.visible=false;
+    if(!live&&bail){
+      const t=1-bail;
+      root.scale.setScalar(Math.max(.001,1-t*t));
+      admiral.position.y=3.33+(reduced?0:12*t*(1-t));
+      admiral.rotation.y=t*(reduced?0:Math.PI*2);
+    }
+    flare=Math.max(0,flare-dt*1.8);bolt.visible=flare>0;
+    if(flare){
+      const mid=reduced ? .5:1-flare;
+      bolt.position.lerpVectors(from,to,mid);
+      bolt.position.y+=reduced?0:Math.sin(mid*Math.PI)*1.7;
+      bolt.scale.set(.16,Math.min(4,from.distanceTo(to)*.32),.16);
+      bolt.material.opacity=Math.min(1,flare*3);
+    }
     star.visible=beam.visible=live&&!s.turns;
     ring.visible=impact>0;
     if(impact){ring.scale.setScalar(.5+(1-impact)*(reduced?2:7));ring.material.opacity=impact*.8;}
     let pos,goal;
     if(live){
+      root.scale.setScalar(1);
       pos=bellPose(s);goal=starPoint(s);
       const reset=round!==s.round||previous===null||Math.abs(previous-s.distance)>3;
       const blend=reset?1:1-Math.exp(-dt*29);
@@ -124,6 +161,9 @@ export function createSiegeView({scene,height,sound,reduced}) {
       const da=pos.yaw-root.rotation.y;
       root.rotation.y+=Math.atan2(Math.sin(da),Math.cos(da))*blend;
       const charge=s.charge/WINDUP;
+      const count=s.charge&&!s.blocked?Math.ceil((WINDUP-s.charge)/60):0;
+      if(count&&count<=3&&count!==lastCount)sound.bell(null,-5-count*2,.058,.74);
+      lastCount=count;
       bell.rotation.x=reduced?0:Math.sin(time*4.3)*(.085+charge*.68+impact*.45);
       admiral.rotation.y=reduced?0:Math.sin(time*2)*.43;
       admiral.position.y=3.33+(reduced?0:.055*Math.abs(Math.sin(time*5))+impact*.31);

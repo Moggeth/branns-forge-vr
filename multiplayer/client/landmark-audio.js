@@ -61,5 +61,18 @@ export function createLandmarkAudio({audio = () => null, listener = () => null} 
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(g0, t + 0.2); g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
     src.connect(lp).connect(g).connect(ctx.destination); src.start(t); src.onended = () => { src.disconnect(); lp.disconnect(); g.disconnect(); };
   }
-  return {bell, chord, whoosh, shatter, horn, roar};
+  // Pip answers a cathedral-sized impact with a very small slide whistle.
+  // Schedule both notes on the audio clock so the gap survives a busy frame.
+  function pip(falling=false){
+    const ctx=ready();if(!ctx)return;
+    const notes=falling?[[1540,1060],[1250,570]]:[[1140,1710],[1380,2080]];
+    notes.forEach(([start,end],i)=>{
+      const o=ctx.createOscillator(),g=ctx.createGain(),at=ctx.currentTime+.32+i*.145;
+      o.frequency.setValueAtTime(start,at);o.frequency.exponentialRampToValueAtTime(end,at+.093);
+      g.gain.setValueAtTime(.0001,at);g.gain.exponentialRampToValueAtTime(.036,at+.018);
+      g.gain.exponentialRampToValueAtTime(.0001,at+.112);o.connect(g).connect(ctx.destination);
+      o.onended=()=>{o.disconnect();g.disconnect();};o.start(at);o.stop(at+.12);
+    });
+  }
+  return {bell, chord, whoosh, shatter, horn, roar, pip};
 }
