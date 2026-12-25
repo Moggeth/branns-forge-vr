@@ -1,3 +1,4 @@
+import {guardBell,clearBell} from './living-siege.js';
 import {BATTLE,battleBot,sidedUnit,battleObjectives,battleWaypoint} from './battle-mode.js';
 import {WARBAND,warbandGoal,warbandLanded} from './warband.js';
 // Fixed-tick movement and committed melee. No clocks, rendering or random streams.
@@ -52,7 +53,12 @@ export function stepEnemies(state,{ground,resolve,damageHero,damageStructure,dam
   if(e.warband){const goal=warbandGoal(state,e,foes);target=goal.target;best=goal.dist;patrol=goal.patrol;pace=goal.speed;if(goal.work){work=goal.target;workReach=goal.reach;}}
   else for(const h of foes){const d=flat(e.position,h.position);if(d<best){best=d;target=h;}}
   if(e.uw!==undefined&&best>16)target=null; // dungeon foes hold their room until a Hero comes close (they cannot path round corners from afar)
-  if(battleBot(e)&&(!target||best>BATTLE.aggroRange)){target=battleWaypoint(state,e,ground);best=flat(e.position,target.position);patrol=!!target.battleLane;}
+  const guard=guardBell(state.battle?.siege,e);
+  if(guard&&(!target||best>5||Math.hypot(guard[0]-e.position[0],guard[1]-e.position[2])>6)){
+    target={id:'bell-escort',position:[guard[0],ground(...guard),guard[1]]};
+    best=flat(e.position,target.position);patrol=true;pace=2.2;
+  }
+  else if(battleBot(e)&&(!target||best>BATTLE.aggroRange)){target=battleWaypoint(state,e,ground);best=flat(e.position,target.position);patrol=!!target.battleLane;}
   if(e.id.startsWith('camp_')&&best>14){const n=Number(e.id.replace(/\D/g,''))||0,a=state.tick/360+n;target={id:'patrol',position:[(n%2?-37:37)+Math.sin(a)*2,e.position[1],30+Math.cos(a)*2]};best=flat(e.position,target.position);patrol=true;}
   if(!target)continue;
   const ent=e.kind==='ent'?entSpec(e):null,building=buildings.includes(target)||baseTargets.includes(target),reach=work?workReach:building?3.2:ent?ent.reach:1.8*bossScale(e);
@@ -105,6 +111,7 @@ export function stepEnemies(state,{ground,resolve,damageHero,damageStructure,dam
   }
   // Keep all bodies outside the player's camera, including overlapping summons.
   for(const h of heroes){const d=flat(e.position,h.position);if(d<1&&Math.abs(e.position[1]-h.position[1])<2.5){const x=d>.001?(e.position[0]-h.position[0])/d:1,z=d>.001?(e.position[2]-h.position[2])/d:0;[e.position[0],e.position[2]]=clampToWorld(h.position[0]+x,h.position[2]+z);}}
+  if(battleBot(e))clearBell(state,e.position,(_state,x,z)=>ground(x,z));
   resolve(e.position,radius(e));e.position[1]=ground(e.position[0],e.position[2]);
   const range=flat(e.position,target.position),facing=(-Math.sin(e.yaw)*(target.position[0]-e.position[0])-Math.cos(e.yaw)*(target.position[2]-e.position[2]))/Math.max(range,.001);
   if(!committed&&!staggered&&!patrol&&range<reach&&facing>.7&&Math.abs(e.position[1]-target.position[1])<1.8&&state.tick-e.attackTick>60&&(building||work||!blocked(e.position,target.position))){

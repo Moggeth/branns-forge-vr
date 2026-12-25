@@ -4,6 +4,7 @@
 // Ballistas are manned in shared/home-ballista.js; hammer repairs go through attackBattleBase.
 // Pure simulation rules: fixed ticks, no clocks or randomness.
 import {HOME, HOME_LAYOUT, baseFallen, bellPostAt, homeBattle, homePoint} from './home-bases.js';
+import {rallyBell} from './living-siege.js';
 import {spawnSquad} from './battle-mode.js';
 import {heroMaxHp} from './hero-progress.js';
 import {draughtCap, fillDraughts} from './home-shop.js';
@@ -35,7 +36,9 @@ export function homeAction(state, p, m, c) {
     if (!count) return fail('squad_full');
     base.bellReadyTick = state.tick + HOME.bell.cooldown;
     const [x, z] = bellPostAt(base.side);
-    return {ok: true, events: [{kind: 'home_bell', id: p.id, side: base.side, count, readyTick: base.bellReadyTick, position: [x, c.terrainHeight(state, x, z), z]}]};
+    const events = [{kind: 'home_bell', id: p.id, side: base.side, count, readyTick: base.bellReadyTick, position: [x, c.terrainHeight(state, x, z), z]}];
+    rallyBell(state,base.side,events);
+    return {ok:true,events};
   }
   return fail('invalid_action');
 }

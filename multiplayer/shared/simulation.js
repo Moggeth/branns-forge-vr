@@ -1,4 +1,5 @@
 import {nextEntityId as nextId} from './entity-id.js';
+import {clearBell} from './living-siege.js';
 import {battleAction,createBattle,createHomeBattle,stepBattle,restoreBattle,battleActive,battleSkirmish,enemyHostileTo,attackBattleBase,damageBattleBase} from './battle-mode.js';
 import {homeBallistaAction,isHomeBallistaId} from './home-ballista.js';
 import {homeAction,isHomeAction} from './home-interact.js';
@@ -505,7 +506,7 @@ function instantiate(state) {
         }
         p.vy -= 15 / HZ; p.position[1] += p.vy / HZ;
         if(p.role==='hero'&&inUnderway(p.position[0],p.position[2]))resolveUnderway(state,p.position,.28);
-        else if(p.role==='hero'){resolveForge(p.position,forgeY);resolveInventions(state,p.position);if(state.landmarks)resolveStartingWorld(p.position,(x,z)=>terrainHeight(state,x,z));const rr=riderRadius(state,p);resolveTrees(p.position,treeIndex,treeCuts,(x,z)=>terrainHeight(state,x,z),rr);resolveDeposits(state,p.position,rr,(x,z)=>terrainHeight(state,x,z));resolveHomeDomes(state,p.position,p.side||'party');resolveHomeStructures(state,p.position);if(state.world)resolvePlaces(worldFor(state),p.position,rr);else{resolveBackTowns(state,p.position);resolveCoveLakes(p.position);resolveMapExtras(p.position);}resolveTerrainBoundary(p.position);}
+        else if(p.role==='hero'){clearBell(state,p.position,terrainHeight);resolveForge(p.position,forgeY);resolveInventions(state,p.position);if(state.landmarks)resolveStartingWorld(p.position,(x,z)=>terrainHeight(state,x,z));const rr=riderRadius(state,p);resolveTrees(p.position,treeIndex,treeCuts,(x,z)=>terrainHeight(state,x,z),rr);resolveDeposits(state,p.position,rr,(x,z)=>terrainHeight(state,x,z));resolveHomeDomes(state,p.position,p.side||'party');resolveHomeStructures(state,p.position);if(state.world)resolvePlaces(worldFor(state),p.position,rr);else{resolveBackTowns(state,p.position);resolveCoveLakes(p.position);resolveMapExtras(p.position);}resolveTerrainBoundary(p.position);}
         const floor = p.role==='hero'?inventionFloor(state,p.position[0],p.position[2],forgeFloor(p.position[0],p.position[2],forgeY,terrainHeight(state,p.position[0],p.position[2])),p.position[1]):terrainHeight(state,p.position[0],p.position[2]);
         if (p.position[1] <= floor) { p.position[1] = floor; p.vy = 0; }
         let vx=(p.position[0]-previousPosition[0])*HZ,vz=(p.position[2]-previousPosition[2])*HZ;
