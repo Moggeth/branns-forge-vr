@@ -50,4 +50,27 @@ sweep();
 filter.update([batch],null);
 for(const [i,a] of original.entries()){mesh.getMatrixAt(i,m);assert.ok(a.equals(m),'XR restores every instance including terrain edits');}
 assert.equal(filter.stats().total,120);
+// All instances may still be drawn when some are scaled. XR and terrain
+// updates must restore the exact originals even in that case.
+const clump = {mesh:new T.InstancedMesh(geometry,mesh.material,2),local:new T.Matrix4().makeTranslation(0,1,0)};
+for (const [i,d] of [12,28].entries()) clump.mesh.setMatrixAt(i,m.makeTranslation(0,1,-d));
+const full = clump.mesh.instanceMatrix.array.slice();
+filter.capture(clump);
+const view = new T.PerspectiveCamera(70,2,.05,100);
+function update(z,zoom=1,taper=true) {
+  view.position.z=z;view.zoom=zoom;view.updateProjectionMatrix();view.updateMatrixWorld();
+  filter.update([clump],view,taper);
+}
+update(0);
+assert.equal(clump.mesh.count,2);
+clump.mesh.getMatrixAt(0,m);assert.equal(m.elements[0],1);
+clump.mesh.getMatrixAt(1,m);assert.equal(m.elements[0],.5);assert.equal(m.elements[13],.5);
+const uploads = filter.stats().uploads;
+update(0);assert.equal(filter.stats().uploads,uploads);
+filter.update([clump],null);
+assert.deepEqual(clump.mesh.instanceMatrix.array,full);
+update(9);assert.equal(clump.mesh.count,1);
+update(9,2);assert.deepEqual(clump.mesh.instanceMatrix.array,full);
+assert.equal(clump.mesh.count,2);
+update(9);update(9,1,false);assert.deepEqual(clump.mesh.instanceMatrix.array,full);
 console.log('Detail filter preserves visible transforms, changed terrain and stereo coverage across 96 views.');
