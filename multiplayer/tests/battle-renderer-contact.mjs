@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {performance} from 'node:perf_hooks';
 import * as THREE from 'three';
+import {buildBeryl} from '../client/beryl.js';
+import {RAM_ID,bellPose} from '../shared/living-siege.js';
+import {terrainHeight} from '../shared/simulation.js';
 import {createInventionView} from '../client/invention-view.js';
 import {createSimulation,loadSimulation} from '../shared/simulation.js';
 
@@ -11,8 +14,23 @@ const started=performance.now();
 const source=readFileSync(new URL('../client/game.js',import.meta.url),'utf8');
 const functions=source.slice(source.indexOf('  function surfaceVisible('),source.indexOf('  let lastPhysicalTip='));
 assert.ok(functions.includes('function worldContact('));
-const makeContact=new Function('THREE','content','inventionVisual','shrine','startingWorld','terrainRay','snapshot',
+const makeContact=new Function('THREE','content','inventionVisual','shrine','startingWorld','terrainRay','snapshot','siegeView={root:{visible:false}}',`RAM_ID='${RAM_ID}'`,
   `let worldTargets=[],worldMatricesAt=-1,contactFrame=1;${functions};return worldContact;`);
+{
+  const sim=createSimulation();sim.addPlayer({id:'host'});
+  const w=sim.adventureWorld(),s=w.battle.siege;s.wait=1;sim.step();
+  const {x,z,yaw}=bellPose(s),y=terrainHeight(w,x,z),view=buildBeryl();
+  view.root.position.set(x,y,z);view.root.rotation.y=yaw;view.root.updateMatrixWorld(true);
+  const contact=makeContact(THREE,{targets:()=>[]},{targets:()=>[]},new THREE.Group(),{group:new THREE.Group()},
+    {segment:()=>null},sim.snapshot(),view,RAM_ID);
+  const offset=d=>view.root.localToWorld(new THREE.Vector3(1.17,.66,d)).toArray();
+  const from=offset(3),to=offset(0),hit=contact(from,to);
+  assert.equal(hit.targetId,RAM_ID);
+  assert.ok(hit.localPoint.every(v=>Math.abs(v)<2));
+  w.projectiles.push({id:'wheel-test',ownerId:'host',side:'party',kind:'bolt',previousPosition:from,position:to});
+  assert.ok(sim.projectileContact({...hit,projectileId:'wheel-test'}).ok);
+  assert.equal(s.wheel,1);
+}
 for(const targetSide of ['party','rivals']){
   const sim=createSimulation({legacyBattle:true,legacyBattle:true});sim.addPlayer({id:'shooter'});
   sim.command('shooter',{type:'battle',action:'start',seq:1});

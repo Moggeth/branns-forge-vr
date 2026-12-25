@@ -184,6 +184,8 @@ import {createWildsPlacesView} from './wilds-places-view.js';
 import {worldFor} from '../shared/worldgen/registry.js';
 import {resolvePlaces} from '../shared/worldgen/places.js';
 import {setActiveWorld,godReach} from '../shared/world-extent.js';
+import {createSiegeView} from './living-siege-view.js';
+import {RAM_ID} from '../shared/living-siege.js';
 import {createMobileDraws} from './mobile-draws.js';
 import {installEmptyDrawSkip} from './empty-draw-skip.js';
 import {rootsNearRay} from './view-cull.js';
@@ -389,6 +391,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
   yield;
   const startingWorld=createStartingWorld({THREE,scene,height:(x,z)=>heightAt(x,z,snapshot.edits)});startingWorld.group.visible=false;let startingEdits='';
   const homeSound=createLandmarkAudio({audio:()=>audioContext,listener:()=>listenerPose()});
+  const siegeView=createSiegeView({scene,height:heightAt,sound:homeSound,reduced:reducedWeaponMotion});
   const waygateView=createWaygateView({scene,startingWorld,height:(x,z)=>heightAt(x,z,snapshot.edits),audio:()=>audioContext,listener:()=>listenerPose(),report:message=>{if(!disposed)onNotice(message);}});
   const geodeView=createGeodeView({startingWorld,audio:()=>audioContext,listener:()=>listenerPose()});
   const beaconView=createBeaconView({scene,startingWorld,height:(x,z)=>heightAt(x,z,snapshot.edits),night:()=>skyCycle.night(),audio:()=>audioContext,listener:()=>listenerPose(),report:message=>{if(!disposed)onNotice(message);}});
@@ -1312,6 +1315,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
   }
   function stopFireAudio(){if(flameSource){flameSource.stop();flameSource.disconnect();flameGain.disconnect();flameSource=null;flameGain=null;}}
   function handleEvent(event){
+    siegeView.event(event);
     const predictedImpact=event?.by===playerId&&impactLedger.consume(event,performance.now()/1000); // this client already showed and heard it (strikeContact)
     if(event.kind==='hit'&&event.hero&&event.id===playerId&&role==='hero'){camera.getWorldPosition(hurtEye);camera.getWorldDirection(hurtLook);hurtFeel.hurt(event,{position:hurtEye,yaw:Math.atan2(-hurtLook.x,-hurtLook.z)});}
     if(event.kind==='respawn'&&event.id===playerId){clearInput();if(snapshot.battle?.v===2){yaw=Math.atan2(event.position[0],event.position[2]);pitch=0;}localPosition.fromArray(event.position);correction.set(0,0,0);verticalSpeed=0;grounded=true;initialized=true;}
@@ -1458,16 +1462,16 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
   function worldContact(from,to){
     const origin=new THREE.Vector3(...from),delta=new THREE.Vector3(...to).sub(origin),length=delta.length();if(length<1e-7)return null;
     const ray=new THREE.Raycaster(origin,delta.multiplyScalar(1/length),0,length);
-    if(worldMatricesAt!==contactFrame){worldTargets=[...content.targets(),...inventionVisual.targets(),shrine,startingWorld.group];for(const target of worldTargets)target.updateWorldMatrix(true,true);worldMatricesAt=contactFrame;}
+    if(worldMatricesAt!==contactFrame){worldTargets=[...content.targets(),...inventionVisual.targets(),...(siegeView.root.visible?[siegeView.root]:[]),shrine,startingWorld.group];for(const target of worldTargets)target.updateWorldMatrix(true,true);worldMatricesAt=contactFrame;}
     const prop=ray.intersectObjects(worldTargets,true).find(h=>surfaceVisible(h.object)),earth=terrainRay.segment(from,to);
     const useEarth=earth&&(!prop||earth.distance<=prop.distance);
     if(!prop&&!earth)return null;
     const point=useEarth?earth.point:prop.point.toArray(),normal=useEarth?earth.normal:hitNormal(prop).toArray();
     const resolved=useEarth?null:resolveHit(prop);
-    const base=snapshot.battle?.bases?.find(b=>b.hp>0&&b.id===resolved?.targetId)||snapshot.battle?.bases?.flatMap(b=>b.parts||[]).find(q=>q.hp>0&&q.id===resolved?.targetId),targetId=base?base.id:'world';
+    const base=snapshot.battle?.bases?.find(b=>b.hp>0&&b.id===resolved?.targetId)||snapshot.battle?.bases?.flatMap(b=>b.parts||[]).find(q=>q.hp>0&&q.id===resolved?.targetId),targetId=base?base.id:resolved?.targetId===RAM_ID?RAM_ID:'world';
     // Battle bases have a local contact envelope like creatures; world-space
     // coordinates at the ±40 m bases fail that envelope even for a direct hit.
-    const localPoint=base?point.map((v,i)=>v-base.position[i]):point;
+    const localPoint=base?point.map((v,i)=>v-base.position[i]):targetId===RAM_ID?siegeView.root.worldToLocal(prop.point.clone()).toArray():point;
     return {targetId,part:'torso',point,normal,localPoint,localQuaternion:new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,-1),delta).toArray(),distance:useEarth?earth.distance:prop.distance,...(useEarth?{earth:true}:{})};
   }
   let lastPhysicalTip=null,lastPhysicalHit=-Infinity;
@@ -1962,6 +1966,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     // Negative dt makes exponential easing explode (notably ballista bolt scale).
     const dt = Math.max(0, Math.min((now - previous) / 1000, 0.05));
     previous = now; renderTick=presentationClock.sample(now);liveTerrain();
+    siegeView.update(snapshot,selfPlayer(),camera,dt,now/1000,active&&!renderer.xr.isPresenting);
     if(startingWorld.group.visible){waygateView.update(snapshot,dt);geodeView.update(snapshot,dt);beaconView.update(snapshot,dt);}
     if (active && !renderer.xr.isPresenting) {
       lookBy(touchAxes.right.x * dt * 2.1, touchAxes.right.y * dt * 1.6);
@@ -2416,7 +2421,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
       clearInput(); active = false; disposed = true;dragonRide.dispose();readinessCache.dispose();pickupHighlight.dispose();mountainArena.dispose();alpineForest.dispose();cornerGround.dispose();
       clearTimeout(zeroInputTimer);
       if (document.pointerLockElement === canvas) document.exitPointerLock();
-      renderer.setAnimationLoop(null); mobileDraws?.dispose(); resizeObserver.disconnect(); removers.forEach(remove => remove());
+      renderer.setAnimationLoop(null); mobileDraws?.dispose(); siegeView.dispose(); resizeObserver.disconnect(); removers.forEach(remove => remove());
       renderer.xr.getSession()?.end().catch(() => {});
       mixers.forEach(mixer => mixer.stopAllAction()); settlementVisual.dispose();inventionVisual.dispose();stormWeapon.dispose();stormView.dispose();stormJolt.el?.remove();lightning.dispose();heroView.dispose();
       underways.dispose();warbandView.dispose();warbandHud.dispose();heldResourceArt.dispose();critterView.dispose();timberlineSight.dispose();colliderDebug?.dispose();timberlineAmmoHud.dispose();document.body.classList.remove('timberline-manned');rewards.dispose();swingTrail.dispose();pickFx.dispose();skeletonFx.dispose();cleaveView.dispose();talentFx.dispose();emberdewFx.dispose();flaskGuide.dispose();cinderMarkers.dispose();appleSnack.dispose();siegebirdSight?.dispose();bottleFx.dispose();rangedReticle.dispose();blueprintHud.dispose();trajectoryGuide.dispose();document.body.classList.remove('ranged-aim-active');startingWorld.dispose();meteorCreatures.dispose();enemyShadows.dispose();feedback.dispose();adventurePanel.dispose();expedition.dispose();combat.dispose();entView.dispose();stumplingView.dispose();spellVisual.dispose();impacts.dispose();golemFx.dispose();fireVisual.dispose();stopFireAudio();woodAudio?.dispose();woodAudio=null;spellAudio?.dispose();spellAudio=null;materialAudio?.dispose();materialAudio=null;skyCycle.dispose();larimarCove.dispose();orchard.dispose();meadow.dispose();oreGlint.dispose();skyline.dispose();
