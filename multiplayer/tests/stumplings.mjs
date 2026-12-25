@@ -117,9 +117,15 @@ const park = (s, x = 40, z = -40) => { const h = s.players.find(p => p.role === 
   }
   // Awakening transfers the same position to the ent record and must not leave an orphan root override.
   const transfer=structuredClone(s); transfer.harvestedTrees=[];
+  // During this long simulation other stumps can burrow too. Only this
+  // tree's override belongs to the ent. Keep every other relocation intact.
+  const others = structuredClone(transfer.treeRoots.filter(root => root.id !== grown.id));
+  assert.equal(others.length, transfer.treeRoots.length - 1);
   assert.equal(rememberAwakened(transfer,grown,[]),true);
-  assert.equal(transfer.treeRoots.length,0);
-  assert.deepEqual(restoreTreeRoots(transfer),[]);
+  assert.deepEqual(transfer.treeRoots, others);
+  assert.deepEqual(restoreTreeRoots(transfer), others);
+  const awakened = transfer.awakenedTrees.find(t => t.id === grown.id);
+  assert.deepEqual([awakened.x, awakened.z], [grown.x, grown.z]);
 }
 
 { // Overrides work equally for planted groves and ent-grown trees; legacy saves need no extension.
