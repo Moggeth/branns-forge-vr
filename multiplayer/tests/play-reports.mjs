@@ -12,6 +12,14 @@ const report = sessionReport(run, crypto.randomUUID(), 'solo','left');
 assert.deepEqual(validateReport(report), report);
 assert(!JSON.stringify(report).includes('SECRET'));
 assert.equal(report.events.error,1);
+assert.equal(report.all.within9,undefined,'old reports stay valid');
+const cadence=structuredClone(report);
+cadence.all.within9=cadence.steady.within9=1;
+assert.deepEqual(validateReport(cadence),cadence);
+for(const invalid of [-1,1.5,4,'1']){
+  cadence.all.within9=invalid;
+  assert.throws(()=>validateReport(cadence),/Invalid cadence/);
+}
 const writes = [];
 const receive = createReceiver(async (...args) => { writes.push(args); });
 async function request(data, headers = {}, method = 'POST', handler = receive) {

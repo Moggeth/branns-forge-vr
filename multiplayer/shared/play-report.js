@@ -7,7 +7,16 @@ const number = value => {
   if (!Number.isFinite(value) || value < 0 || value > 1e10) throw Error('Invalid metric');
   return Math.round(value * 10) / 10;
 };
-const group = g => g == null ? null : Object.fromEntries(fields.map(key => [key, number(g[key])]));
+function group(g) {
+  if (g == null) return null;
+  const projected = Object.fromEntries(fields.map(key => [key, number(g[key])]));
+  // Absent on earlier builds and offline checkpoints from those builds.
+  if (g.within9 !== undefined) {
+    if (!Number.isSafeInteger(g.within9) || g.within9 < 0 || g.within9 > projected.frames) throw Error('Invalid cadence');
+    projected.within9 = g.within9;
+  }
+  return projected;
+}
 
 // One row per recent interval. Arrays keep the final keepalive request small.
 export const WINDOW_FIELDS = ['atMs','fps','frames','turningFrames','p50Ms','p95Ms','maxMs',

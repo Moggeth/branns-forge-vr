@@ -47,6 +47,16 @@ assert.equal(run.all.frames, run.turning.frames + run.steady.frames);
 assert.equal(run.turning.meanTriangles, 500000);
 assert.equal(run.all.meanRenderSubmitMs, 4);
 
+const rapid = createPerformanceLog(options);
+for (const [dt,turn] of [[900,true],[8.3,true],[9,false],[9.1,true],[16.7,false]]) {
+  rapid.sample(dt,turn,5,3,{calls:100,triangles:5000});
+}
+rapid.pause();
+const cadence = rapid.report().current;
+assert.equal(cadence.all.within9,2);
+assert.equal(cadence.turning.within9,2);
+assert.equal(cadence.steady.within9,0);
+
 const restricted = createPerformanceLog({...options, store:() => { throw new Error('disabled'); }});
 restricted.sample(30, false, 8, 4, {calls:10, triangles:5});
 restricted.sample(20, false, 8, 4, {calls:10, triangles:5});

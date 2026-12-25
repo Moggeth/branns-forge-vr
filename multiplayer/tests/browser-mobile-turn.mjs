@@ -47,7 +47,7 @@ try {
       }
       const sorted=[...gaps].sort((a,b)=>a-b);
       return {calls:calls/n,triangles:triangles/n,fps:1000*n/gaps.reduce((a,b)=>a+b),
-        p95:sorted[Math.floor(.95*n)],max:sorted.at(-1),over33:gaps.filter(ms=>ms>33.5).length};
+        within9:gaps.filter(ms=>ms<=9).length,frames:n,p95:sorted[Math.floor(.95*n)],max:sorted.at(-1),over33:gaps.filter(ms=>ms>33.5).length};
     }
     await pass(72,0,Math.PI*2/72);
     const turn=await pass(240,0,Math.PI*4/240);

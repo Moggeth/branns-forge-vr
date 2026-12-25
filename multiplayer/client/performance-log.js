@@ -2,11 +2,11 @@
 // RAF interval. No per-frame allocation, logging, storage access or GPU reads.
 const KEY = 'branns-forge.performance.v1';
 const round = n => Math.round(n * 10) / 10;
-const group = () => ({frames:0, ms:0, over33:0, over50:0, over100:0, maxMs:0,
+const group = () => ({frames:0, ms:0, within9:0, over33:0, over50:0, over100:0, maxMs:0,
   cpuMs:0, renderSubmitMs:0, calls:0, triangles:0});
 const average = g => g.frames ? {
   frames:g.frames, fps:round(g.frames * 1000 / g.ms), ms:round(g.ms),
-  over33:g.over33, over50:g.over50, over100:g.over100, maxMs:round(g.maxMs),
+  within9:g.within9, over33:g.over33, over50:g.over50, over100:g.over100, maxMs:round(g.maxMs),
   meanCpuMs:round(g.cpuMs/g.frames), meanRenderSubmitMs:round(g.renderSubmitMs/g.frames),
   meanCalls:Math.round(g.calls/g.frames), meanTriangles:Math.round(g.triangles/g.frames)
 } : null;
@@ -30,6 +30,8 @@ export function createPerformanceLog({context, build, store = () => localStorage
 
   function record(g, ms) {
     g.frames++; g.ms += ms;
+    // An 8.33 ms refresh plus a small allowance for RAF timestamp rounding.
+    if (ms <= 9) g.within9++;
     if (ms > 33.34) g.over33++;
     if (ms > 50) g.over50++;
     if (ms > 100) g.over100++;

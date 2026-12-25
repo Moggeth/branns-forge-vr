@@ -31,6 +31,8 @@ async function main() {
     reports.push({received, ...r});
     rows.push({received, visit:r.id.slice(0,8), build:r.build, mode:r.mode, touch:r.touch,
       seconds:Math.round(r.all.ms/1000), fps:r.all.fps, turning:r.turning?.fps, steady:r.steady?.fps,
+      turnWithin9Pct:r.turning?.frames && r.turning.within9 !== undefined
+        ? Math.round(1000*r.turning.within9/r.turning.frames)/10 : undefined,
       over50:r.all.over50, worstMs:r.all.maxMs, checkpoint:r.reason});
   }
   console.log(new Date().toISOString(), sessions.size, 'visits retained, showing', rows.length);
