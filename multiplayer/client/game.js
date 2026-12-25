@@ -184,6 +184,7 @@ import {createWildsPlacesView} from './wilds-places-view.js';
 import {worldFor} from '../shared/worldgen/registry.js';
 import {resolvePlaces} from '../shared/worldgen/places.js';
 import {setActiveWorld,godReach} from '../shared/world-extent.js';
+import {createMobileDraws} from './mobile-draws.js';
 import {installEmptyDrawSkip} from './empty-draw-skip.js';
 import {rootsNearRay} from './view-cull.js';
 import {createCompileGate} from './compile-gate.js';
@@ -313,6 +314,9 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
   // Shader programs first met mid-play compile in parallel instead of freezing the frame (see compile-gate.js).
   const compileGate=new URLSearchParams(globalThis.location?.search||'').get('gate')==='off'?null:createCompileGate({renderer,scene,compile:(root,eye,world)=>skyCycle.compileAsset(root,eye,world)});
   const emptyDrawSkip=new URLSearchParams(globalThis.location?.search||'').get('emptyskip')==='off'?null:installEmptyDrawSkip(renderer); // outermost wrapper: idle effect pools never reach the gate or three's draw setup
+  const mobileDraws=mobileBudget && renderer.extensions.has('WEBGL_multi_draw') &&
+    !new URLSearchParams(location.search).has('singleDraw') ? createMobileDraws(scene,()=>weaponModels.get('crossbow')) : null;
+  const drawWorld=()=>skyCycle.render(scene,camera);
   if(import.meta.env?.PROD)renderer.debug.checkShaderErrors=false;
   // Generated worlds (The Great Wilds and friends): land to the horizon, water and far forests. Arena views hide meanwhile.
   const wildsView = createWildsView({scene, renderer, templates, quality: globalThis.matchMedia?.('(pointer: coarse)').matches ? 'low' : 'high'});
@@ -1071,6 +1075,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
       (startup.weaponPreparation??={})[name]={readinessMs:performance.now()-readinessAt};
       if(startup.ready||startup.phase!=='assets'){updateWeaponPresentation(model,name,{draw:0,recoil:0,time:0,templates});await prepareStreamed(model);if(disposed)return;}
       weaponModels.set(name,model);
+      if(name==='crossbow')mobileDraws?.invalidate();
       if (name === tool) equipVisual(tool);
     } else if (DECORATION_ASSETS.includes(name)&&startup.ready) await content.installDecoration(name,prepareStreamed);
     else if (name !== 'siegebird_songbird'&&startup.ready) content.reload();
@@ -2188,7 +2193,8 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     lightBudget?.update(drawCamera,dt);
     const drawStarted=performance.now();
     compileGate?.setActive(true);
-    skyCycle.render(scene, camera);
+    if (mobileDraws && !renderer.xr.isPresenting && !renderer.shadowMap.enabled && graphicsMode!=='clarity') mobileDraws.render(drawWorld);
+    else drawWorld();
     compileGate?.setActive(false);compileGate?.flush(drawCamera);
     const submitMs=performance.now()-drawStarted;
     if(punched){camera.rotation.x-=punch[0];camera.rotation.y-=punch[1];camera.rotation.z-=punch[2];camera.updateMatrixWorld();}
@@ -2254,6 +2260,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
       await yieldToBrowser();if(disposed)return;
       abilityWarmup=createAbilityWarmup(THREE,scene);representatives.add(abilityWarmup.group);startup.abilityWarmup=abilityWarmup.stats;
       wallWarmup=content.crystalWall.prepareWarmup();representatives.add(wallWarmup.group);
+      mobileDraws?.refresh();
       scene.add(representatives);scene.updateMatrixWorld(true);
       skyCycle.prepare(scene);
       startup.phase='shaders';report('Preparing world shaders and textures…');
@@ -2284,7 +2291,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     if(disposed)return;startup.initialModels=assetInstalls.length;startup.streamedModels=secondaryInstalls.length;startup.ready=true;startup.phase='ready';startup.readyMs=performance.now()-started;previous=performance.now();api.setActive(requestedActive);
     report(`World renderer ready (${Math.round(startup.readyMs)} ms).`);
     assetQueue.background();
-    void Promise.all(secondaryInstalls).then(()=>{startup.secondaryReady=true;startup.completeMs=performance.now()-started;});
+    void Promise.all(secondaryInstalls).then(()=>{mobileDraws?.invalidate();startup.secondaryReady=true;startup.completeMs=performance.now()-started;});
   })();
   // Read-only presentation evidence for browser QA (no input, state or credentials).
   Object.defineProperty(canvas, 'brannDiagnostics', {configurable: true, value: () => disposed ? null : api.diagnostics()});
@@ -2293,6 +2300,8 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
       if (disposed) return;
       const syncStarted=performance.now();
       worldMatricesAt=-1;
+      if (!initialized || next.room!==snapshot.room || next.seed!==snapshot.seed ||
+          next.battle?.status!==snapshot.battle?.status || next.deposits?.length!==snapshot.deposits?.length) mobileDraws?.invalidate();
       const previousSelf=snapshot.players.find(p=>p.id===id), previousRoom=snapshot.room;
       snapshot = { ...next, players: next.players || [], enemies: next.enemies || [], edits: next.edits || [], groves: next.groves || [], pendingStarfalls: next.pendingStarfalls || [] };
       currentTerrainBake=snapshot.terrainBake;syncWorld();terrainSampler.setState({...snapshot,tick:terrainShownTick()});
@@ -2376,7 +2385,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     resetPerformance() { perf.pause(); perf = makePerformanceLog(); },
     performanceReport: () => perf.report(),
     setGraphicsMode(value){const ok=renderBudget.mode(value);if(ok)graphicsMode=value;if(ok)try{localStorage.setItem('branns-forge.graphics',value);}catch{}return ok;},
-    diagnostics(){return {lights:lightBudget?.stats()||null,compileGate:compileGate?.stats()||null,emptyDraws:emptyDrawSkip?.stats()||null,remoteBatches:[...remoteBatches].map(([name,b])=>({name,savedDraws:b.savedDraws})),graphics:{...renderBudget.stats(),bufferWidth:canvas.width,bufferHeight:canvas.height},assetQueue:assetQueue.stats(),readiness:readinessCache.stats(),programs:renderer.info.programs.length,startup:{...startup},stormreel:{...stormView.stats(),...stormWeapon.stats(),lightning:lightning.stats(),spires:inventionVisual.spires.stats()},dragon:dragonRide.stats(),inspect:{mode:inspect.mode(),active:inspect.active(),blocked:inspectBlocked},wyrmspout:wyrmStream.stats(),staff:{...staffFx.stats(),holding:staffFx.holding()},pickRiches:pickFx.stats(),cpuTimings:frameMetrics.stats(),rewards:rewards.stats(),presentationTick:renderTick,creatures:combat.creatureStats(),bottle:bottleFx.stats(),emberdew:{guide:flaskGuide.object.visible,contact:flaskGuide.object.children[1].visible,landings:cinderMarkers.object.visible?cinderMarkers.object.count:0,cinderAim,aiming,forecast:{...flaskForecast},hand:emberdewHand.state(),fx:emberdewFx.stats()},trajectory:trajectoryGuide.object.visible,guideTiming:{...guideTiming},rangedEffects:combat.rangedEffectStats(),terrainGeometry:terrainGeometry.stats(),terrainRay:terrainRay.stats(),terrainSampler:terrainSampler.stats(),mountains:mountainArena.stats(),cornerGround:cornerGround.stats(),backTown:inventionVisual.backTownStats(),townLife:inventionVisual.townLifeStats(),mapExtras:inventionVisual.mapExtrasStats(),alpineForest:alpineForest.stats(),collection:pickupHighlight.stats(),landmarks:startingWorld.stats(),enemyShadows:enemyShadows.stats(),meteorCreatures:meteorCreatures.records.size,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,world:content.stats(),detail:content.detailStats(),heroes:heroView.stats(),forge:forge.stats(),inventions:inventionVisual.stats(),fire:fireVisual.stats(),effects:spellVisual.stats(),impacts:impacts.stats(),strike:{kind:strikeClock.kind,trail:swingTrail.stats(),punch:[...viewPunch.value],predicted:impactLedger.size},expedition:expedition.stats(),expeditionPanel:(({shown,redraws})=>({shown,redraws}))(adventurePanel.state()),orchard:orchard.stats(),underways:underways.stats(),mounts:mountView.stats(),wilds:wildsView.active()?{...wildsView.stats(),places:wildsPlaces.stats(),far:camera.far,fog:[scene.fog.near,scene.fog.far]}:null,sky:skyCycle.stats(),ents:entView.stats(),stumplings:stumplingView.stats(),meadow:meadow.stats(),oreGlint:oreGlint.stats(),skyline:skyline.stats(),larimarCove:larimarCove.stats(),audio:{foley:foleyStats(audioContext),goldenArrow:siegebirdAudio?.stats.gold??null,contextState:audioContext?.state??null,sampleRate:audioContext?.sampleRate??null,wood:woodAudio?.stats()??null,material:materialAudio?.stats()??null,mix:audioMix?.stats()??null,kit:soundKit?.stats()??null,ambience:ambience?.stats()??null}};},
+    diagnostics(){return {multiDraw:mobileDraws?.stats(),lights:lightBudget?.stats()||null,compileGate:compileGate?.stats()||null,emptyDraws:emptyDrawSkip?.stats()||null,remoteBatches:[...remoteBatches].map(([name,b])=>({name,savedDraws:b.savedDraws})),graphics:{...renderBudget.stats(),bufferWidth:canvas.width,bufferHeight:canvas.height},assetQueue:assetQueue.stats(),readiness:readinessCache.stats(),programs:renderer.info.programs.length,startup:{...startup},stormreel:{...stormView.stats(),...stormWeapon.stats(),lightning:lightning.stats(),spires:inventionVisual.spires.stats()},dragon:dragonRide.stats(),inspect:{mode:inspect.mode(),active:inspect.active(),blocked:inspectBlocked},wyrmspout:wyrmStream.stats(),staff:{...staffFx.stats(),holding:staffFx.holding()},pickRiches:pickFx.stats(),cpuTimings:frameMetrics.stats(),rewards:rewards.stats(),presentationTick:renderTick,creatures:combat.creatureStats(),bottle:bottleFx.stats(),emberdew:{guide:flaskGuide.object.visible,contact:flaskGuide.object.children[1].visible,landings:cinderMarkers.object.visible?cinderMarkers.object.count:0,cinderAim,aiming,forecast:{...flaskForecast},hand:emberdewHand.state(),fx:emberdewFx.stats()},trajectory:trajectoryGuide.object.visible,guideTiming:{...guideTiming},rangedEffects:combat.rangedEffectStats(),terrainGeometry:terrainGeometry.stats(),terrainRay:terrainRay.stats(),terrainSampler:terrainSampler.stats(),mountains:mountainArena.stats(),cornerGround:cornerGround.stats(),backTown:inventionVisual.backTownStats(),townLife:inventionVisual.townLifeStats(),mapExtras:inventionVisual.mapExtrasStats(),alpineForest:alpineForest.stats(),collection:pickupHighlight.stats(),landmarks:startingWorld.stats(),enemyShadows:enemyShadows.stats(),meteorCreatures:meteorCreatures.records.size,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,world:content.stats(),detail:content.detailStats(),heroes:heroView.stats(),forge:forge.stats(),inventions:inventionVisual.stats(),fire:fireVisual.stats(),effects:spellVisual.stats(),impacts:impacts.stats(),strike:{kind:strikeClock.kind,trail:swingTrail.stats(),punch:[...viewPunch.value],predicted:impactLedger.size},expedition:expedition.stats(),expeditionPanel:(({shown,redraws})=>({shown,redraws}))(adventurePanel.state()),orchard:orchard.stats(),underways:underways.stats(),mounts:mountView.stats(),wilds:wildsView.active()?{...wildsView.stats(),places:wildsPlaces.stats(),far:camera.far,fog:[scene.fog.near,scene.fog.far]}:null,sky:skyCycle.stats(),ents:entView.stats(),stumplings:stumplingView.stats(),meadow:meadow.stats(),oreGlint:oreGlint.stats(),skyline:skyline.stats(),larimarCove:larimarCove.stats(),audio:{foley:foleyStats(audioContext),goldenArrow:siegebirdAudio?.stats.gold??null,contextState:audioContext?.state??null,sampleRate:audioContext?.sampleRate??null,wood:woodAudio?.stats()??null,material:materialAudio?.stats()??null,mix:audioMix?.stats()??null,kit:soundKit?.stats()??null,ambience:ambience?.stats()??null}};},
     clearControls: clearInput,
     // Lobby pushes adventureView() while XR is presenting; null hides. Pointer hand: 'right' (default) or 'left'.
     setExpedition(view, next, id) { if (!disposed) adventurePanel.update(view, next, id); },
@@ -2406,7 +2415,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
       clearInput(); active = false; disposed = true;dragonRide.dispose();readinessCache.dispose();pickupHighlight.dispose();mountainArena.dispose();alpineForest.dispose();cornerGround.dispose();
       clearTimeout(zeroInputTimer);
       if (document.pointerLockElement === canvas) document.exitPointerLock();
-      renderer.setAnimationLoop(null); resizeObserver.disconnect(); removers.forEach(remove => remove());
+      renderer.setAnimationLoop(null); mobileDraws?.dispose(); resizeObserver.disconnect(); removers.forEach(remove => remove());
       renderer.xr.getSession()?.end().catch(() => {});
       mixers.forEach(mixer => mixer.stopAllAction()); settlementVisual.dispose();inventionVisual.dispose();stormWeapon.dispose();stormView.dispose();stormJolt.el?.remove();lightning.dispose();heroView.dispose();
       underways.dispose();warbandView.dispose();warbandHud.dispose();heldResourceArt.dispose();critterView.dispose();timberlineSight.dispose();colliderDebug?.dispose();timberlineAmmoHud.dispose();document.body.classList.remove('timberline-manned');rewards.dispose();swingTrail.dispose();pickFx.dispose();skeletonFx.dispose();cleaveView.dispose();talentFx.dispose();emberdewFx.dispose();flaskGuide.dispose();cinderMarkers.dispose();appleSnack.dispose();siegebirdSight?.dispose();bottleFx.dispose();rangedReticle.dispose();blueprintHud.dispose();trajectoryGuide.dispose();document.body.classList.remove('ranged-aim-active');startingWorld.dispose();meteorCreatures.dispose();enemyShadows.dispose();feedback.dispose();adventurePanel.dispose();expedition.dispose();combat.dispose();entView.dispose();stumplingView.dispose();spellVisual.dispose();impacts.dispose();golemFx.dispose();fireVisual.dispose();stopFireAudio();woodAudio?.dispose();woodAudio=null;spellAudio?.dispose();spellAudio=null;materialAudio?.dispose();materialAudio=null;skyCycle.dispose();larimarCove.dispose();orchard.dispose();meadow.dispose();oreGlint.dispose();skyline.dispose();
