@@ -3,10 +3,11 @@
 ## Living Siege release checks (26 December 2026)
 
 - Use the existing main deployment workflow for the public Valley. The signed-in solo preview uses separate session reporting. Keep that flag off production.
-- Test the gate countdown from a guest snapshot as well as the host. The wire clock rounds to whole seconds. Run `node tests/beryl.mjs` and `node tests/living-siege.mjs` from `multiplayer`.
+- Test the gate countdown from a guest snapshot as well as the host. The guest stream can round the road distance to the nearest millimetre. The gate check tolerates half a millimetre and the HUD displays whole seconds. Run `node tests/beryl.mjs` and `node tests/living-siege.mjs` from `multiplayer`.
 - In `tests/shield-interception.mjs` the straight-on scan found no shield-first shot with a valid body hit behind it, even at 2 cm spacing. With corrected skin transforms the resting kite hangs at the side. Face that flank toward the shooter and use `updateMatrixWorld(true)` after posing so the skin inverse matches the renderer. Verify both directions, the detached arm, saves, shield break and golden pierce. For a superseded Actions run inspect its completed log for earlier failures before retrying.
-
 - The long `tests/stumplings.mjs` run left an extra root after an ent woke. Other stumps can relocate while the world runs. Check the transferred ID, its new coordinates and exact preservation of every other root on restore. Running the post-shield suites concurrently caught this before waiting for a full CI cycle.
+
+- For two local sessions use the [Worker development instructions](../multiplayer/cloud/README.md) with the Vite origin `http://127.0.0.1:5178`. Port 5277 yielded HTTP 403 and then a misleading signaling timeout. Check the port before changing any networking code. No change to allowed origins is needed. The transport harness with the local Worker and forced relay replicated both heroes, the marshal, bell ownership, motion and two remaining tolls on the first march. This exercises the protocol without rendering or creating a public room.
 
 ## Living Siege (25 December 2026)
 
