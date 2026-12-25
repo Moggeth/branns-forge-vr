@@ -369,6 +369,62 @@ export function createMeadowCover({scene, height, quality = 'high', renderer = n
     fill(c.grass, 7, c.gy); fill(c.flowers, 5, c.fy); fill(c.daisies, 5, c.dy);
     c.terrain = terrainVersion; c.blockers = blockerVersion; rebuiltCells++;
   }
+  // Meadow attributes describe all directions around the player. Save each
+  // completed refill, then compact only the visible roots for a single eye.
+  // Root positions and tints must always move together (tint.w is the yaw).
+  const patches = q==='low' ? [grassGeo,flowerGeo,daisyGeo].map(geo=>{
+    const {aMeadowPos:pos,aMeadowTint:tint}=geo.attributes;
+    return {geo,pos,tint,source:pos.array.slice(),colour:tint.array.slice(),
+      ids:new Uint32Array(pos.count),count:0};
+  }) : [];
+  const clip=new THREE.Matrix4(), frustum=new THREE.Frustum(), clump=new THREE.Sphere();
+  // Includes the largest flower, wind sway and all four trample pushers.
+  clump.radius=2.6;
+  let compacted=false;
+  function capturePatches() {
+    compacted=false;
+    for (const p of patches) {
+      p.count=p.geo.instanceCount;
+      p.source.set(p.pos.array);
+      p.colour.set(p.tint.array);
+      for(let i=0;i<p.count;i++)p.ids[i]=i;
+    }
+  }
+  function filterView(view) {
+    if(!patches.length || (!view && !compacted)) return;
+    compacted=!!view;
+    if(view) frustum.setFromProjectionMatrix(clip.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse));
+    const radius=U.uMeadowRadius.value, r2=radius*radius;
+    for(const {geo,pos,tint,source,colour,ids,count} of patches) {
+      let n=0,changed=false;
+      for(let i=0;i<count;i++) {
+        const offset=4*i;
+        if(view) {
+          const x=source[offset]-focus.x, z=source[offset+2]-focus.z;
+          // Outside this radius mFade in the vertex shader is already zero.
+          if(x*x+z*z>r2)continue;
+          clump.center.fromArray(source,offset);
+          if(!frustum.intersectsSphere(clump)) continue;
+        }
+        if(ids[n]!==i) {
+          ids[n]=i;
+          for(let j=0;j<4;j++) {
+            pos.array[n*4+j]=source[offset+j];
+            tint.array[n*4+j]=colour[offset+j];
+          }
+          changed=true;
+        }
+        n++;
+      }
+      geo.instanceCount=n;
+      if(changed)for(const a of [pos,tint]){
+        a.clearUpdateRanges();
+        a.addUpdateRange(0,n*4);
+        a.needsUpdate=true;
+      }
+    }
+  }
+
   function refill() {
     const t0 = performance.now(), lim = limits(), R = lim.radius + MARGIN, fx = focus.x, fz = focus.z;
     const i0 = Math.max(0, Math.floor((fx - R + EXTENT) / CELL)), i1 = Math.min(CELLS - 1, Math.floor((fx + R + EXTENT) / CELL));
@@ -406,6 +462,7 @@ export function createMeadowCover({scene, height, quality = 'high', renderer = n
     for (const a of [grassPos, grassTint]) { a.clearUpdateRanges(); a.addUpdateRange(0, g * 4); a.needsUpdate = true; }
     for (const a of [flowerPos, flowerTint]) { a.clearUpdateRanges(); a.addUpdateRange(0, f * 4); a.needsUpdate = true; }
     for (const a of [daisyPos, daisyTint]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; }
+    capturePatches();
     filledAt = focus.clone(); forceFill = pending; fills++; lastFillMs = performance.now() - t0; maxFillMs = Math.max(maxFillMs, lastFillMs);
   }
 
@@ -457,5 +514,5 @@ export function createMeadowCover({scene, height, quality = 'high', renderer = n
     disposed = true; if (daisyTex && !daisyTexture) daisyTex.dispose();
     for (const o of [grass, flowers, daisies, motes]) if (o) { scene.remove(o); o.geometry.dispose(); o.material.dispose(); }
   }
-  return {update, terrainChanged, sync, stats, dispose, objects: {grass, flowers, daisies, motes}};
+  return {update, filterView, terrainChanged, sync, stats, dispose, objects: {grass, flowers, daisies, motes}};
 }

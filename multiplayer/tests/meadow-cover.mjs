@@ -14,6 +14,43 @@ const camAt = (x, y, z, tx = 0, tz = 0) => { const c = new THREE.PerspectiveCame
 function settle(m, cam, opts) { for (let i = 0; i < 400; i++) { m.update(1 / 60, cam, opts); if (!m.stats().pending) return i + 1; } throw Error('meadow never settled'); }
 const instances = (m, kind = 'grass') => { const g = m.objects[kind].geometry, a = g.attributes.aMeadowPos.array; return Array.from({length: g.instanceCount}, (_, i) => [a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3]]); };
 
+test('phone meadow keeps visible roots and colour paired across turns, refills and stereo', () => {
+  const m=createMeadowCover({scene:new THREE.Scene(),height,quality:'low'});
+  for(const x of [-14,4]){
+    const camera=camAt(x,1.5,8);
+    settle(m,camera);
+    const geo=m.objects.grass.geometry, pos=geo.attributes.aMeadowPos, tint=geo.attributes.aMeadowTint;
+    const before=instances(m,'grass'), colours=tint.array.slice();
+    const originals=new Map(before.map((a,i)=>[a.join(),i]));
+    for(let j=0;j<12;j++){
+      camera.rotation.y=j*Math.PI/6;
+      camera.updateMatrixWorld();
+      m.filterView(camera);
+      const seen=instances(m,'grass');
+      assert.ok(seen.length>0 && seen.length<before.length);
+      const keys=new Set();
+      for(const [i,a] of seen.entries()){
+        const k=originals.get(a.join());
+        assert.ok(k!==undefined);
+        keys.add(k);
+        assert.deepEqual(tint.array.slice(i*4,i*4+4),colours.slice(k*4,k*4+4));
+      }
+      const frustum=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      for(const [i,a] of before.entries()){
+        if(Math.hypot(a[0]-x,a[2]-8)<m.stats().radius-.01 && frustum.containsPoint(new THREE.Vector3(...a)))assert.ok(keys.has(i));
+      }
+      const version=pos.version;
+      m.filterView(camera);
+      assert.equal(pos.version,version,'no upload for an unchanged view');
+    }
+    m.filterView(null);
+    assert.deepEqual(instances(m,'grass'),before);
+    assert.deepEqual(tint.array,colours);
+    m.filterView(camera);
+  }
+  m.dispose();
+});
+
 test('static candidates are deterministic and keep paths, plaza and landmark ribbons clear', () => {
   let grass = 0, flowers = 0, daisies = 0;
   for (let cj = 0; cj < 11; cj++) for (let ci = 0; ci < 11; ci++) {

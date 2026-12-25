@@ -2189,6 +2189,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
       const view=renderer.xr.isPresenting?null:drawCamera;
       content.filterDetails(view,role==='hero'&&graphicsMode!=='clarity');
       inventionVisual.filterTown(view);
+      meadow.filterView(graphicsMode==='clarity'?null:view);
     }
     lightBudget?.update(drawCamera,dt);
     const drawStarted=performance.now();
