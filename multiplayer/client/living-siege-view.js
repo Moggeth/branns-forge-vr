@@ -6,7 +6,8 @@ import {HOME_NAMES} from '../shared/home-bases.js';
 
 const enemyOf=side=>side==='party'?'rivals':'party';
 const seconds=n=>Math.ceil(n/60)+'s';
-const atGate=s=>s.distance===(s.owner==='party'?ROAD_LENGTH:0);
+// Guest snapshots round to 1 mm. Keep exact route arithmetic on the host.
+export const atGate=s=>Math.abs(s.distance-(s.owner==='party'?ROAD_LENGTH:0))<=.0005;
 export function siegeObjective(s,side,god=false) {
   if(!s||s.phase==='fallen')return null;
   if(s.phase==='muster')return {title:'The Living Siege',nextStep:'Big Beryl rolls in '+seconds(s.wait)+'. Follow the main road.',notice:'Reach the star to end the raid or steal the bell and strike back.'};

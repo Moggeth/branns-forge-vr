@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import {Raycaster,Vector3} from 'three';
 import {buildBeryl} from '../client/beryl.js';
-import {RAM_ID} from '../shared/living-siege.js';
+import {RAM_ID,ROAD_LENGTH} from '../shared/living-siege.js';
+import {atGate} from '../client/living-siege-view.js';
+import {quantizeWire} from '../client/wire-quantize.js';
+
+for(const [owner,end,approach] of [['party',ROAD_LENGTH,ROAD_LENGTH-.01],['rivals',0,.01]]){
+  assert.equal(atGate({owner,distance:end}),true);
+  assert.equal(atGate(quantizeWire({owner,distance:end})),true);
+  assert.equal(atGate(quantizeWire({owner,distance:approach})),false);
+}
 const {root,wheels}=buildBeryl();
 let calls=0,triangles=0;
 root.updateMatrixWorld(true);
