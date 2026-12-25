@@ -34,6 +34,23 @@ const fast=createRenderBudget({mobile:true,dpr:3});
 for(let t=0;t<18000;t+=8.33)fast.sample(t,8.33,6);
 assert.equal(fast.stats().changes,0,'120 Hz pacing should not cause quality churn');
 
+assert.equal(fast.stats().refresh,120);
+for(let t=18000;t<25000;t+=16.667)fast.sample(t,16.667,8);
+assert.equal(fast.stats().target,1,'missed refreshes at 60 FPS are pressure on a 120 Hz panel');
+for(let t=25000;t<60000;t+=8.333)fast.sample(t,8.333,7);
+assert.equal(fast.stats().target,1,'no recovery without spare CPU time');
+for(let t=60000;t<90000;t+=8.333)fast.sample(t,8.333,4);
+assert.ok(fast.stats().target>1);
+const regular = createRenderBudget({mobile:true,dpr:3});
+regular.observe(8.3);
+for(let t=0;t<8000;t+=16.667)regular.sample(t,16.667,7);
+assert.equal(regular.stats().refresh,60);
+assert.equal(regular.stats().target,1.25);
+for(let i=0;i<16;i++)regular.observe(11.1);
+assert.equal(regular.stats().refresh,90);
+regular.reset();
+assert.equal(regular.stats().refresh,90);
+
 let running=0,peak=0;const order=[],blocked=[];
 const queue=createAssetQueue({concurrency:2,yieldTask:()=>Promise.resolve()});
 const jobs=[];

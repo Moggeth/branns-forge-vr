@@ -1946,7 +1946,10 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     // Loading owns explicit representative poses and warm-up renders. Running
     // the entire gameplay/terrain/IK pipeline while shaders are still compiling
     // competes with downloads and the welcome screen without drawing a frame.
-    if (!startup.ready) { previous=now; return; }
+    if (!startup.ready) {
+      if (!document.hidden && !renderer.xr.isPresenting) renderBudget.observe(now-previous);
+      previous=now; return;
+    }
     const frameStarted=performance.now();
     const intervalMs=now-previous;
     if(startup.ready)frameMetrics.record('frameInterval',intervalMs);
