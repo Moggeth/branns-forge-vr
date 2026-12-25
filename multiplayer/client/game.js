@@ -2174,7 +2174,11 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     const punched=role==='hero'&&!renderer.xr.isPresenting&&!manned&&viewPunch.active();let punch=null;
     if(punched){punch=viewPunch.value;camera.rotation.x+=punch[0];camera.rotation.y+=punch[1];camera.rotation.z+=punch[2];camera.updateMatrixWorld();}
     const drawCamera=renderer.xr.isPresenting?renderer.xr.getCamera():camera;
-    if(mobileBudget)content.filterDetails(renderer.xr.isPresenting?null:drawCamera,role==='hero'&&graphicsMode!=='clarity');
+    if(mobileBudget){
+      const view=renderer.xr.isPresenting?null:drawCamera;
+      content.filterDetails(view,role==='hero'&&graphicsMode!=='clarity');
+      inventionVisual.filterTown(view);
+    }
     lightBudget?.update(drawCamera,dt);
     const drawStarted=performance.now();
     compileGate?.setActive(true);
