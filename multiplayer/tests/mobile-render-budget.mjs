@@ -17,6 +17,23 @@ q.mode('battery');run(1,16,8);assert.equal(q.stats().target,1);
 assert.equal(q.mode('invalid'),false);
 assert.deepEqual(renderSize(844,390,1),renderSize(844,390,1.001),'tiny quality deltas do not reallocate targets');
 
+// Slow phones should still adapt, without resizing through intermediate sizes.
+const phone=createRenderBudget({mobile:true,dpr:3});
+const sizes=new Set();
+for(let t=0;t<8000;t+=100) {
+  phone.sample(t,100,20);
+  const size=renderSize(915,412,phone.ratio(.1));
+  sizes.add(size.width+'x'+size.height);
+  if(t<4000)assert.equal(phone.stats().ratio,1.25);
+}
+assert.equal(phone.stats().ratio,1);
+assert.equal(sizes.size,2);
+for(let t=8000;t<16000;t+=100)phone.sample(t,100,20);
+assert.equal(phone.ratio(.1),.75);
+const fast=createRenderBudget({mobile:true,dpr:3});
+for(let t=0;t<18000;t+=8.33)fast.sample(t,8.33,6);
+assert.equal(fast.stats().changes,0,'120 Hz pacing should not cause quality churn');
+
 let running=0,peak=0;const order=[],blocked=[];
 const queue=createAssetQueue({concurrency:2,yieldTask:()=>Promise.resolve()});
 const jobs=[];

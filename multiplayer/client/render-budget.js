@@ -17,7 +17,9 @@ export function createRenderBudget({mobile = false, dpr = 1, mode = 'auto'} = {}
       if (!eligible || !Number.isFinite(intervalMs) || intervalMs <= 0 || intervalMs > 250) { reset(); return; }
       if (selected !== 'auto') { target = selected === 'clarity' ? ceiling : Math.min(1, ceiling); return; }
       start ??= now; samples.push(intervalMs); cpu.push(cpuMs);
-      if (now-start < 2000 || samples.length < 30) return;
+      // Two independent windows even at 10-15 FPS. Extremely slow frames
+      // and background gaps still reset the history above.
+      if (now-start < 2000 || samples.length < (mobile ? 12 : 30)) return;
       last = {p90Ms: percentile(samples), cpuP90Ms: percentile(cpu)};
       samples = []; cpu = []; start = now;
       bad = last.p90Ms > 20 ? bad+1 : 0;
@@ -26,10 +28,20 @@ export function createRenderBudget({mobile = false, dpr = 1, mode = 'auto'} = {}
       // Never react to one spell, orientation change, background tab or loading frame.
       const floor=last.cpuP90Ms>20&&last.cpuP90Ms>last.p90Ms*.75?1:.75;
       // CPU-bound crowds cannot be cured by making the image increasingly blurry.
-      if (bad >= 2 && now-lastChange >= 5000 && target > floor) choose(Math.max(floor,target-.1), now);
+      // Under sustained severe load drop to native CSS pixels first.
+      // Only take a further step if pressure persists at that size.
+      const drop = mobile && last.p90Ms >= 32 ? .25 : .1;
+      const limit = mobile && target > 1 ? 1 : floor;
+      if (bad >= 2 && now-lastChange >= 5000 && target > limit) choose(Math.max(limit,target-drop), now);
       else if (good >= 10 && now-lastChange >= 20000 && target < ceiling) choose(target+.05, now);
     },
-    ratio(dt = 0) { current += Math.max(-dt*.08, Math.min(dt*.08, target-current)); return current; },
+    ratio(dt = 0) {
+      // A gradual phone transition reallocates the whole backbuffer at
+      // several intermediate sizes. Apply one resize per quality decision.
+      if (mobile) current = target;
+      else current += Math.max(-dt*.08, Math.min(dt*.08, target-current));
+      return current;
+    },
     reset,
     stats: () => ({mode: selected, mobile, ratio: +current.toFixed(3), target, ceiling, changes, ...last}),
   };
