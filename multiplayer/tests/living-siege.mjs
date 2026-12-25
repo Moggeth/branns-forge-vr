@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createSimulation,loadSimulation,terrainHeight} from '../shared/simulation.js';
-import {bellPose,starPoint,CAPTURE,ROAD_LENGTH,RAM_ID,WINDUP} from '../shared/living-siege.js';
+import {stepSiege,bellPose,starPoint,CAPTURE,ROAD_LENGTH,RAM_ID,WINDUP} from '../shared/living-siege.js';
 import {bellPostAt,repairHome,shieldUp} from '../shared/home-bases.js';
 
 const sim=createSimulation({seed:9});sim.addPlayer({id:'host'});
@@ -99,4 +99,27 @@ function hit({game,w,s},golden=false,miss=0){
     assert.throws(()=>loadSimulation(copy),/Invalid living siege/);
   }
 }
-console.log('Living Siege: rescue, marshal, wheel, golden bolt, capture, rally, shields, old saves and handoff passed');
+{
+  // Wall height/expiry is covered by the terrain tests. Exercise its live
+  // capsule across the lane directly, including movement away after capture.
+  const {w,s}=rig();s.distance=6;
+  const {x,z}=bellPose(s);
+  const wall={kind:'pick_wall',wall:{a:[x-2,z],b:[x,z-2],expireTick:w.tick+60}};
+  w.edits.push(wall);
+  const events=[];
+  stepSiege(w,{terrainHeight},events);
+  assert.equal(s.blocked,true);assert.equal(s.distance,6);
+  assert.ok(events.some(e=>e.kind==='siege_wall'));
+  s.owner='party';s.turns=1;s.captain=null;
+  stepSiege(w,{terrainHeight},events);
+  assert.equal(s.blocked,false);assert.ok(s.distance>6);
+}
+{
+  const {w,s,p}=rig();s.phase='muster';s.wait=1;
+  p.side='rivals';s.round=0;
+  stepSiege(w,{terrainHeight},[]);
+  assert.equal(s.invader,'party');
+  const at=s.distance;w.run={};
+  stepSiege(w,{terrainHeight},[]);assert.equal(s.distance,at);
+}
+console.log('Living Siege: walls, side changes, rescue, marshal, wheel, golden bolt, capture, rally, shields, old saves and handoff passed');
