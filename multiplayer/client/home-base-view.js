@@ -36,12 +36,12 @@ const camWorld = new THREE.Vector3();
 function mat(color, extra = {}) { return new THREE.MeshStandardMaterial({color, roughness: .82, metalness: 0, flatShading: true, ...extra}); }
 function glowMat(color, intensity = 1.4) { return new THREE.MeshStandardMaterial({color, emissive: color, emissiveIntensity: intensity, roughness: .3, flatShading: true}); }
 
-export function createHomeBaseView({scene, timberline = () => null}) {
+export function createHomeBaseView({scene, timberline = () => null, mobileDetail = null}) {
   const root = new THREE.Group(); root.name = 'home-bases'; scene.add(root);
   const bases = new Map(), effects = [], effectPool = [], localAim = new Map();
   let snapshot = null, enabled = false, kit = null;
   // The gate ballistas: once their models load, Dawnhold's are taken over by Timberlines and Grumblekeep's by Gnashjaw rigs.
-  const keep = createKeepBallistaView({root, height: (x, z) => terrainHeight(snapshot, x, z, false), timberline});
+  const keep = createKeepBallistaView({root, mobileDetail, height: (x, z) => terrainHeight(snapshot, x, z, false), timberline});
   // Siege hits: chips, sparks, cracks and a health bar over whatever was struck (client/siege-damage-view.js).
   const damage = createSiegeDamageView({root, height: (x, z) => terrainHeight(snapshot, x, z, false), lookup: id => {
     for (const b of bases.values()) {
