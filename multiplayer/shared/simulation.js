@@ -103,7 +103,8 @@ function pose(value) {
 
 
 function spawn(state, ignored = '') {
-  const team=state.players.find(p=>p.id===ignored)?.side||'party',base=battleActive(state)?state.battle.bases.find(b=>b.side===team):null,sign=team==='party'?1:-1,origin=homeBattle(state)?homePoint(team,[0,7]):base?[base.position[0]+sign*4,base.position[2]]:state.world?.kind==='underways'?wildsOrigin(state):[0,8];
+  // Keep the gate in view while leaving a straight run past the Heartstone.
+  const team=state.players.find(p=>p.id===ignored)?.side||'party',base=battleActive(state)?state.battle.bases.find(b=>b.side===team):null,sign=team==='party'?1:-1,origin=homeBattle(state)?homePoint(team,[state.run?0:-2,7]):base?[base.position[0]+sign*4,base.position[2]]:state.world?.kind==='underways'?wildsOrigin(state):[0,8];
   let best = [origin[0], 0, origin[1]], clearance = -1;
   const trees=createTreeIndex();trees.update(state);const cuts=treeCutMap(state),forgeY=terrainHeight(state,0,0,false);
   for (let i = 0; i < 128; i++) {

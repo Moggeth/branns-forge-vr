@@ -9,6 +9,17 @@ function run(game,n) {
   return events;
 }
 const initial=sim.checkpoint();
+{
+  // Match the renderer's initial gaze. Straight forward used to run directly
+  // into the centre of the Heartstone after just over four metres.
+  const game=loadSimulation(initial),p=game.adventureWorld().players[0];
+  const [x,,z]=p.position,yaw=Math.atan2(x,z);
+  for(let tick=0;tick<210;tick++){
+    if(tick%12===0)assert.ok(game.command('host',{type:'input',seq:tick+1,yaw,move:{x:-Math.sin(yaw),z:-Math.cos(yaw)}}).ok);
+    game.step();
+  }
+  assert.ok(Math.hypot(p.position[0]-x,p.position[2]-z)>17);
+}
 const before=run(sim,1200);
 assert.equal(before.find(e=>e.kind==='battle_wave').count,6);
 assert.equal(before.find(e=>e.kind==='siege_march').shots,2);
