@@ -25,12 +25,12 @@ func setup():
 
 func spawn(kind: String) -> Dictionary:
 	var actor: Node3D
-	if kind in ["boss", "rat", "golem"]:
+	if kind in ["boss", "rat", "golem", "basic_skeleton"]:
 		if kind == "rat":
 			actor = preload("res://workshop_scene.gd").make_rat(0)
 			game.add_child(actor)
 		else:
-			actor = Zones.enemy(game, game.scene, "test", Vector3.ZERO, kind)
+			actor = Zones.enemy(game, game.scene, "test", Vector3.ZERO, "skeleton" if kind == "basic_skeleton" else kind)
 		game.animation.register(actor)
 		return game.animation.actors[actor.get_instance_id()]
 	actor = Node3D.new()
@@ -64,22 +64,26 @@ func sole(r: Dictionary, i: int) -> Transform3D:
 		"boss": return r.joints["foot"+sd].global_transform.translated_local(Vector3.DOWN*0.12)
 		"golem": return r.joints["leg"+sd].global_transform.translated_local(Vector3(0,Feet.SLAB_BOTTOM,0.20))
 		"rat": return r.joints[["paw_fl","paw_fr","paw_rl","paw_rr"][i]].global_transform.translated_local(Vector3.UP * Feet.PAW_BOTTOM)
+	if not r.has("skeleton"):
+		var parts := preload("res://enemy_motion/basic_skeleton_feet.gd")._pieces(r,"l" if i==0 else "r")
+		return parts[0].piece.global_transform.translated_local(Vector3.DOWN*0.08)
 	var key := "Left" if i==0 else "Right"
 	var bone: Transform3D = r.skeleton.global_transform * r.skeleton.get_bone_global_pose(r.bones[key+"Foot"])
 	return bone.translated_local(Vector3.DOWN * r.foot_rest[key])
-const CAST := ["mossward","prismwatch","cinderkeep","boss","golem","rat"]
+const CAST := ["mossward","prismwatch","cinderkeep","boss","golem","rat","basic_skeleton"]
 var failures: Array[String] = []
 func check(ok: bool, what: String):
 	if not ok and what not in failures: failures.append(what)
 
 func keys(kind: String) -> Array:
 	if kind == "rat": return ["paw_fl","paw_fr","paw_rl","paw_rr"]
+	if kind == "basic_skeleton": return ["leg_l","leg_r"]
 	return ["_l","_r"] if kind in ["boss","golem"] else ["Left","Right"]
 
 func traverse(kind: String, hz: int, slope: float):
 	var r := spawn(kind)
 	var actor: Node3D = r.actor
-	var stride: float = {"boss":1.8,"golem":1.1,"rat":0.28}.get(kind,0.6)
+	var stride: float = {"boss":1.8,"golem":1.1,"rat":0.28,"basic_skeleton":0.8}.get(kind,0.6)
 	var dt := 1.0 / hz
 	var normal := floor_body.global_basis.y
 	var stance := {}
@@ -237,6 +241,10 @@ func globe():
 	planet.free()
 
 func sole_mesh(kind: String,r: Dictionary,baker) -> PackedVector3Array:
+	if kind == "basic_skeleton":
+		var parts := preload("res://enemy_motion/basic_skeleton_feet.gd")._pieces(r,"l")
+		var mesh: MeshInstance3D = parts[0].piece.get_child(0)
+		return mesh.global_transform * (mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array)
 	if r.has("skeleton"):
 		var baked: ArrayMesh = baker._bake(r.part_meshes.leg_l,r.skeleton,Transform3D.IDENTITY)
 		return baked.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
@@ -256,7 +264,7 @@ func skin_check(kind: String):
 	var gap := 0.0
 	var normal := floor_body.basis.y
 	var left: String = keys(kind)[0]
-	var stride: float = {"boss":1.8,"golem":1.1,"rat":0.28}.get(kind,0.6)
+	var stride: float = {"boss":1.8,"golem":1.1,"rat":0.28,"basic_skeleton":0.8}.get(kind,0.6)
 	for frame in 121:
 		if frame > 0: r.actor.position += floor_body.basis * Vector3(0.6,0,0.8)*stride/60.0
 		tick(1.0/90)
