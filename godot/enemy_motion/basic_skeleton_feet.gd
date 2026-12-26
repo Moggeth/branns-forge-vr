@@ -44,7 +44,7 @@ static func apply(rig: Dictionary, dt: float, walking: bool, gait: float, stride
 		var contact := feet.step(key,Vector3(sign_x*0.15,0,0.06),phase,0.6,0.13*scale,hop)
 		if contact.is_empty(): continue
 		var hip: Vector3 = rig.joints[key].global_position
-		var target: Vector3 = contact.pose * Vector3(0.01*sign_x,0.11,-0.06)*scale
+		var target: Vector3 = contact.pose * (Vector3(0.01*sign_x,0.11,-0.06)*scale)
 		targets[side] = {"contact": contact, "parts": parts, "ankle": target}
 		drop = maxf(drop,feet.drop(hip,target,length*2-0.003))
 	drop = clampf(maxf(drop,float(feet.state.get("drop",0.0))-feet.dt*1.2),0.0,0.26*scale)
