@@ -80,9 +80,10 @@ func keys(kind: String) -> Array:
 	if kind == "basic_skeleton": return ["leg_l","leg_r"]
 	return ["_l","_r"] if kind in ["boss","golem"] else ["Left","Right"]
 
-func traverse(kind: String, hz: int, slope: float):
+func traverse(kind: String, hz: int, slope: float, actor_scale: float = 1.0):
 	var r := spawn(kind)
 	var actor: Node3D = r.actor
+	actor.scale = Vector3.ONE * actor_scale
 	var stride: float = {"boss":1.8,"golem":1.1,"rat":0.28,"basic_skeleton":0.8}.get(kind,0.6)
 	var dt := 1.0 / hz
 	var normal := floor_body.global_basis.y
@@ -304,5 +305,6 @@ func run():
 			skin_check(kind)
 			for hz in [30,90,120]:
 				traverse(kind,hz,tilt)
+		traverse("basic_skeleton",90,tilt,1.2)
 	print("FOOT_CONTACT_RESULT ",failures)
 	quit(0 if failures.is_empty() else 1)
