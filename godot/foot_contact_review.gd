@@ -56,11 +56,15 @@ func run():
 	stage()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output))
 	await physics_frame
-	for kind: String in ["mossward","boss","golem","rat"]:
+	for kind: String in ["mossward","boss","golem","rat","basic_skeleton"]:
+		if "--basic-only" in OS.get_cmdline_user_args() and kind != "basic_skeleton": continue
 		var r := spawn(kind)
-		var h: float = {"mossward":1.35,"boss":2.58,"golem":1.86,"rat":0.69}[kind]
-		var speed: float = {"mossward":0.89,"boss":1.52,"golem":1.12,"rat":0.92}[kind]
+		var h: float = {"mossward":1.35,"boss":2.58,"golem":1.86,"basic_skeleton":1.45,"rat":0.69}[kind]
+		var speed: float = {"mossward":0.89,"boss":1.52,"golem":1.12,"basic_skeleton":1.1,"rat":0.92}[kind]
 		var at := Vector3.ZERO
+		var min_knee := PI
+		var max_knee := 0.0
+		var wobble := 0.0
 		var actor: Node3D = r.actor
 		for label in actor.find_children("*","Label3D",true,false): label.hide()
 		tick(1.0/96)
@@ -73,8 +77,14 @@ func run():
 					at += actor.basis.z * speed/96
 				actor.position = floor_body.basis * at
 				tick(1.0/96)
-			var focus := actor.position + Vector3.UP*h*0.30 + actor.basis.z*h*0.07
-			camera.position = focus + Vector3(1.72,0.43,0.65)*h
+			if kind == "basic_skeleton" and frame in range(6,45):
+				var parts := preload("res://enemy_motion/basic_skeleton_feet.gd")._pieces(r,"l")
+				var bend: float = parts[2].piece.global_basis.y.angle_to(parts[1].piece.global_basis.y)
+				min_knee = minf(min_knee,bend)
+				max_knee = maxf(max_knee,bend)
+				wobble = maxf(wobble,absf(r.joints.body.rotation.y))
+			var focus := actor.position + Vector3.UP*h*(0.57 if kind == "basic_skeleton" else 0.30) + actor.basis.z*h*0.07
+			camera.position = focus + Vector3(1.72,0.43,0.65)*h*(1.23 if kind == "basic_skeleton" else 1.0)
 			camera.look_at(focus)
 			await process_frame
 			await RenderingServer.frame_post_draw
@@ -82,6 +92,12 @@ func run():
 			if view.get_texture().get_image().save_png(output + "%s-%03d.png"%[kind,frame]) != OK:
 				push_error("Capture failed")
 				quit(2)
+				return
+		if kind == "basic_skeleton":
+			print("Knee range ",max_knee-min_knee,", peak body yaw ",wobble)
+			if max_knee-min_knee < 0.1 or wobble < 0.03:
+				push_error("Skeleton knee or upper body motion lost")
+				quit(1)
 				return
 		print("CAPTURED ",kind)
 		release(r)

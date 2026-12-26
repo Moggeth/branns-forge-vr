@@ -318,6 +318,56 @@ test('golem gait: stride-locked rigid legs, soles stay near the ground, footfall
   assert.ok(stopped.walk < .2 || enemyMotionState(rig.visual).walk < .05, 'gait fades out when the golem stops');
   assert.ok(legL.quaternion.angleTo(legR.quaternion) < .08, 'feet settle together at rest');
 });
+test('rigid slab walk: actual bevels clear the floor and mid-stance tracks the ground', () => {
+  const glb = readGlb(`${ASSETS}/golem.glb`);
+  const slabs = ['LegLMesh','LegRMesh'].map(name => {
+    const node = glb.json.nodes.find(n => n.name === name);
+    return glb.json.meshes[node.mesh].primitives.map(p => accessor(glb,p.attributes.POSITION));
+  });
+  // One material point near the middle of each underside, independent of
+  // which toe or heel vertex happens to be deepest on a given frame.
+  const markers=slabs.map(groups=>{
+    const marker=new THREE.Vector3(), v=new THREE.Vector3();
+    let best=Infinity;
+    for(const positions of groups) for(let j=0;j<positions.length;j+=3){
+      v.fromArray(positions,j);
+      const d=Math.hypot(v.x,v.y+.96,v.z);
+      if(d<best){best=d;marker.copy(v);}
+    }
+    return marker;
+  });
+  let low=Infinity,high=-Infinity,drift=0,count=0;
+  for (const scale of [.8,1,1.35]) for (const hz of [30,60,90]) {
+    const {entry,rig} = makeEnemy('golem','walk');
+    entry.root.position.y=0;
+    entry.root.scale.setScalar(scale);
+    const legs = ['LegL','LegR'].map(name=>named(rig,name));
+    const previous=[null,null], point=new THREE.Vector3();
+    for(let f=0; f<5*hz; f++) {
+      entry.root.position.z=-1.25*f/hz;
+      const st=applyEnemyMotion(entry,{tick:f*60/hz,dt:1/hz,height:()=>0});
+      if(f<hz) continue;
+      entry.root.updateMatrixWorld(true);
+      let floor=Infinity;
+      legs.forEach((leg,i)=>{
+        const e=leg.matrixWorld.elements;
+        for(const positions of slabs[i]) for(let j=0;j<positions.length;j+=3)
+          floor=Math.min(floor,e[1]*positions[j]+e[5]*positions[j+1]+e[9]*positions[j+2]+e[13]);
+        if(Math.cos(st.gait)*(i?1:-1)>.6) {
+          leg.localToWorld(point.copy(markers[i]));
+          previous[i] ??= point.z;
+          drift=Math.max(drift,Math.abs(previous[i]-point.z));
+          count++;
+        } else previous[i]=null;
+      });
+      low=Math.min(low,floor);
+      high=Math.max(high,floor);
+    }
+  }
+  console.log('rigid slab stats',{low,high,drift,count});
+  assert.ok(count>300 && low>-.02 && high<.04 && drift<.012);
+});
+
 test('golem cues: telegraph and slam fire once on the shared attack tick; a lost leg lurches, no legs drags', () => {
   const {entry, rig} = makeEnemy('golem', 'gs', 0, 0), flat = () => 0, fired = [];
   for (let f = 0; f < 140; f++) { if (f === 40) entry.data.attackTick = 50; for (const e of applyEnemyMotion(entry, {tick: f, dt: 1 / 60, height: flat}).events) fired.push([f, e.type]); }

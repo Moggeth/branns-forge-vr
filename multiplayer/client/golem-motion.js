@@ -11,8 +11,13 @@ import * as THREE from 'three';
 // Every piece is a rigid sibling under `Golem`, so the torso does not carry the head or arms: this layer swings them
 // about the BodyCore pivot itself, and pitches/rolls the body about the hips so planted feet stay planted.
 
-export const GOLEM_CYCLE = 1.75, GOLEM_SWING = .44, GOLEM_HIP = 1.18;
+export const GOLEM_CYCLE = 1.75, GOLEM_HIP = 1.18;
 const TAU = Math.PI * 2;
+// Same normalization as the phase advance in enemy-motion.
+export const GOLEM_REFERENCE_SCALE = 1.24;
+const arcRatio = GOLEM_CYCLE / (TAU * GOLEM_REFERENCE_SCALE * GOLEM_HIP);
+const reversal = .995;
+export const GOLEM_SWING = Math.asin(Math.asin(reversal) * arcRatio);
 const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
 const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
@@ -90,7 +95,11 @@ export function golemSignals(s, out) {
 
   // ---- walk: rigid-leg scissor locked to distance, the weight rolling over the stance leg (a waddle that lifts the
   // swing foot), shoulders counter-twisting the hips, arms swinging late and heavy, and a jolt on every footfall.
-  const sw = Math.sin(ph), cw = Math.cos(ph), swing = sw * GOLEM_SWING * w;
+  const sw = Math.sin(ph), cw = Math.cos(ph);
+  // The authored stone slabs roll over their edges. Match the stance arc to
+  // root travel, easing only at the reversals so the rigid hips never stretch.
+  const arc = Math.asin(reversal * sw);
+  const swing = Math.asin(arc * arcRatio) * w;
   out.legL += swing; out.legR -= swing;
   out.bodyLift -= (1 - Math.cos(swing)) * GOLEM_HIP;               // chord drop: both soles stay on the ground
   // cos(ph) > 0: the L leg swings forward, so the R leg carries the weight (and the R side is -sigma).
@@ -208,6 +217,21 @@ export function golemRigInfo(st, aR) {
   return _a.sub(_b).dot(aR) > 0 ? 1 : -1;
 }
 
+// Extreme points of the bevels on LegLMesh and LegRMesh, in leg space.
+// Keep the entire rigid assembly together. A point under the hip alone misses
+// the toe digging into the floor as the trailing slab rolls forward.
+const bevels = [
+  [[-.095,-.961,-.035],[.054,-.930,.561],[.055,-.952,.446],[.055,-.949,.514],[.093,-.945,-.157],[.093,-.930,-.212]],
+  [[-.006,-.931,.562],[-.005,-.947,.513],[.033,-.964,-.083],[.033,-.962,-.157],[.033,-.940,-.221]],
+];
+function soleHeight(leg, points) {
+  leg.updateWorldMatrix(true,false);
+  const e = leg.matrixWorld.elements;
+  let y = Infinity;
+  for (const p of points) y = Math.min(y, e[1]*p[0] + e[5]*p[1] + e[9]*p[2] + e[13]);
+  return y;
+}
+
 export function applyGolemPose(st, sig, frame, ops, ctx, missing) {
   const N = st.nodes, {aR, aU, aF} = frame, {rotateWorld, offsetWorld} = ops;
   const body = N.body?.node;
@@ -268,5 +292,10 @@ export function applyGolemPose(st, sig, frame, ops, ctx, missing) {
     if (!leg || gone) continue;
     rotateWorld(leg.node, aF, -(st.bodyRollApplied || 0) + legLean);
     rotateWorld(leg.node, aR, swing + sig.bodyPitch);
+  }
+  if (body && N.footL && N.footR && !missing.leftLeg && !missing.rightLeg && st.walk > 0) {
+    const lowest = Math.min(soleHeight(N.footL.node, bevels[0]), soleHeight(N.footR.node, bevels[1]));
+    const lift = clamp(st.lastPos.y - lowest, 0, .25 * legLen);
+    offsetWorld(body, _c.copy(aU).multiplyScalar(lift * smooth(st.walk)));
   }
 }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {rigSkeleton, poseSkeletonBody, placeFeet, orientFoot, gaitProfile, SKELETON_STRIDE, FORGELING_GAIT} from './skeleton-motion.js';
 import {skeletonKindIndex} from '../shared/skeleton-kinds.js';
 import {EMERGE_TICKS, FLINCH_TICKS} from '../shared/enemy-behaviour.js';
-import {GOLEM_CYCLE, golemSignals, applyGolemPose, golemRigInfo, NOTICE_SECONDS, NOTICE_BEATS, golemFidget} from './golem-motion.js';
+import {GOLEM_CYCLE, GOLEM_REFERENCE_SCALE, golemSignals, applyGolemPose, golemRigInfo, NOTICE_SECONDS, NOTICE_BEATS, golemFidget} from './golem-motion.js';
 import {isCritter} from '../shared/critters.js';
 export {GOLEM_CYCLE} from './golem-motion.js';
 const FLINCH_SHOW = Math.round(FLINCH_TICKS * 1.4); // the reel outlasts the AI pause a little
@@ -323,7 +323,7 @@ export function applyEnemyMotion(entry, ctx) {
     const want = st.speed > .2 || st.turn > .7 ? 1 : 0;
     st.walk = (st.walk || 0) + (want - (st.walk || 0)) * (1 - Math.exp(-dt / (want ? .2 : .35)));
     visual.getWorldScale(_ws);
-    if (!teleport) st.gait = ((st.gait || 0) + (travel + pivot) / (GOLEM_CYCLE * Math.max(.2, _ws.y / 1.24)) * Math.PI * 2) % (Math.PI * 4096);
+    if (!teleport) st.gait = ((st.gait || 0) + (travel + pivot) / (GOLEM_CYCLE * Math.max(.2, _ws.y / GOLEM_REFERENCE_SCALE)) * Math.PI * 2) % (Math.PI * 4096);
     // Unweighted, the legs keep easing toward the nearest planted pose rather than freezing mid-swing.
     if (st.walk < .5 && !teleport) { const target = Math.round(st.gait / Math.PI) * Math.PI; st.gait += (target - st.gait) * (1 - Math.exp(-dt / .25)); }
   } else {

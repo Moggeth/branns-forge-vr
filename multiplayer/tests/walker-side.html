@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Footwork · side review</title>
+<style>body{background:#172232;color:white;font:16px system-ui} canvas{width:24%;margin-right:1%}</style>
+<h1>Side review · 25 cm grid</h1>
+<script type="module">
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {prepareAsset} from '../client/asset-pose.js';
+import {applyEnemyMotion} from '../client/enemy-motion.js';
+
+const renderer = new T.WebGLRenderer({antialias:true});
+renderer.setSize(384,384);
+const camera = new T.OrthographicCamera(-1.7,1.7,1.7,-1.7,.1,20);
+for (const kind of ['skeleton','golem']) {
+  const scene = new T.Scene(), root = new T.Group();
+  scene.background = new T.Color(0x263647);
+  const {visual} = prepareAsset(await new GLTFLoader().loadAsync('/assets/'+kind+'.glb'),kind,kind==='golem'?2.8:1.7);
+  root.add(visual);
+  const key = new T.DirectionalLight(0xffecd8,2);
+  key.position.set(4,6,-3);
+  scene.add(root,key,new T.HemisphereLight(0xe0efff,0x999988,1.7),new T.GridHelper(16,64));
+  const entry = {root,visual,data:{id:'e5',kind,attackTick:-1000,missingParts:[],yaw:0},enemy:true};
+  const label = document.createElement('p');
+  document.body.append(label);
+  const motion = new Map();
+  for (let f=0; f<=132; f++) {
+    root.position.z = -f*1.25/60;
+    const st = applyEnemyMotion(entry,{tick:f,dt:1/60,height:()=>0});
+    root.updateMatrixWorld(true);
+    if (f<48) continue;
+    if (kind==='skeleton') {
+      for (const node of [st.nodes.torso.node,visual.getObjectByName('LeftKnee'),visual.getObjectByName('RightKnee')]) {
+        if (!motion.has(node)) motion.set(node,{initial:node.quaternion.clone(),angle:0});
+        const m = motion.get(node);
+        m.angle = Math.max(m.angle,m.initial.angleTo(node.quaternion));
+      }
+    }
+    if ((f-48) % (kind==='skeleton'?10:21)) continue;
+    camera.position.set(5,1.45,root.position.z+.95);
+    camera.lookAt(0,1.32,root.position.z);
+    renderer.render(scene,camera);
+    const frame = document.createElement('canvas');
+    frame.width = frame.height = 384;
+    frame.getContext('2d').drawImage(renderer.domElement,0,0);
+    document.body.append(frame);
+    if (document.querySelectorAll('canvas').length%4===0) break;
+  }
+  label.textContent = kind + '  ' + Array.from(motion,([node,m])=>{
+    if (!(m.angle>.01)) throw Error(node.name+' frozen');
+    return node.name+' '+T.MathUtils.radToDeg(m.angle).toFixed(1)+'°';
+  }).join(' · ');
+}
+document.body.dataset.ready='true';
+</script>
