@@ -8,6 +8,7 @@ import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {performance} from 'node:perf_hooks';
 import * as THREE from 'three';
+import {SKELETON_KINDS, skeletonKindIndex} from '../shared/skeleton-kinds.js';
 import {assetBasis, ASSET_POSES} from '../client/asset-pose.js';
 import {attackEnvelope, recoilEnvelope, solveTwoBone, poseSignals, traits, hashId, noise1, applyEnemyMotion, noteEnemyHit, enemyMotionState, updateEnemyMotion, STRIKE_TICK, GOLEM_CYCLE} from '../client/enemy-motion.js';
 
@@ -189,6 +190,53 @@ test('skeleton walk+attack on bumpy slope: lengths preserved, feet on IK targets
   assert.ok(stats.maxFootErr < .01, `foot target error ${stats.maxFootErr}`);
   assert.ok(stats.minKnee < Math.PI - .05, 'knees articulate');
   assert.ok(stats.maxStep < .45, `per-frame joint step ${stats.maxStep} ${stats.stepAt}`);
+});
+test('actual support ankles and flat-foot orientation lock through restarts, curves, scales and rates', () => {
+  const ids = Array.from({length: 6}, (_, kind) =>
+    Array.from({length:100}, (_, i) => `e${i}`).find(id => skeletonKindIndex(id) === kind));
+  let samples = 0, maxDrift = 0, maxYaw = 0, liftedRecoveries = 0, touchdownCues = 0;
+  const routes = [];
+  for (const id of ids) for (const scale of [.82, 1.2]) for (const hz of [30,60,90]) routes.push({id,scale,hz});
+  routes.push({id:'e42',scale:1,hz:60});
+  routes.push({id:'e42',scale:1,hz:60,sidestep:true});
+  for (const {id,scale,hz,sidestep} of routes) {
+    const {entry} = makeEnemy('skeleton',id);
+    entry.root.scale.setScalar(scale);
+    const held = new Map(), dt = 1/hz;
+    let drift=0, yawDrift=0;
+    for(let f=0;f<12*hz;f++) {
+      const t=f*dt, speed=t<1.5||t>10?0:t<2.5?.65:t<6?2:t<7.5?0:1.2;
+      const yaw=.7*Math.sin(t/1.75);
+      entry.root.rotation.y=yaw;
+      const travelYaw=yaw+(sidestep&&t>7.5?Math.PI/2:0);
+      entry.root.position.x-=Math.sin(travelYaw)*speed*dt;
+      entry.root.position.z-=Math.cos(travelYaw)*speed*dt;
+      entry.root.position.y=height(entry.root.position.x,entry.root.position.z);
+      const st=applyEnemyMotion(entry,{tick:1000+t*60,dt,height});
+      for (const cue of st.stepEvents) {
+        const leg=st.legs.find(l=>(l.side>0?'right':'left')===cue.side);
+        assert.ok(leg && !leg.inSwing && leg.lift<.001, 'footstep cues belong to a grounded landing');
+        touchdownCues++;
+      }
+      for(const leg of st.legs) {
+        if(leg.recover&&leg.lift>.01) liftedRecoveries++;
+        if(!leg.plant||!leg.active||leg.lift>.001) {held.delete(leg); continue;}
+        const p=wpos(leg.foot.node), q=leg.foot.node.getWorldQuaternion(new THREE.Quaternion());
+        const flat=Math.abs(leg.toe)<.001, prior=held.get(leg);
+        if(prior?.anchor===leg.plant) {
+          samples++;
+          drift=Math.max(drift,Math.hypot(p.x-prior.p.x,p.z-prior.p.z));
+          if(flat&&prior.flatQ) yawDrift=Math.max(yawDrift,q.angleTo(prior.flatQ));
+          else if(flat) prior.flatQ=q;
+        } else held.set(leg,{anchor:leg.plant,p,flatQ:flat?q:null});
+      }
+    }
+    assert.ok(drift<.012,`${SKELETON_KINDS[skeletonKindIndex(id)]} ${scale}x ${hz}Hz actual support drift ${drift}m`);
+    assert.ok(yawDrift<.003,`flat sole rotated ${yawDrift} rad: ${id} ${scale}x ${hz}Hz`);
+    maxDrift=Math.max(maxDrift,drift); maxYaw=Math.max(maxYaw,yawDrift);
+  }
+  assert.ok(samples>5000&&liftedRecoveries>100,`support samples ${samples}, lifted correction frames ${liftedRecoveries}`);
+  console.log('support-foot stats:', JSON.stringify({routes:routes.length,samples, maxDriftMm:maxDrift*1000,maxYawDegrees:maxYaw*180/Math.PI,liftedRecoveries,touchdownCues}));
 });
 test('idle: planted feet stay at ground height (+ankle) and do not slide', () => {
   const locks = [];
