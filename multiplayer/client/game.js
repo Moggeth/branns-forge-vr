@@ -1,3 +1,4 @@
+import {GRIP_RADIUS, pickupLift} from './xr-grip.js';
 import {prepareFoley, accent, foleyStats} from './foley.js';
 import {warmRender} from './warm-render.js';
 import {batchRigidWeapon} from './rigid-weapon-batch.js';
@@ -412,7 +413,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
   const holdingLoose = () => !!snapshot.players.find(p=>p.id===playerId)?.heldOre || [...(snapshot.detachedParts||[]),...(snapshot.looseLogs||[])].some(p=>p.heldBy===playerId);
   for (let i = 0; i < 2; i++) {
     rig.add(controllers[i], grips[i]);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshStandardMaterial({ color: 0xc2a17b }));
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(GRIP_RADIUS, 8, 6), new THREE.MeshStandardMaterial({ color: 0xc2a17b }));
     grips[i].add(hand);
     const beam = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -3)]), new THREE.LineBasicMaterial({ color: 0xefcd83, transparent: true, opacity: 0.45 }));
     controllers[i].add(beam);
@@ -1972,7 +1973,7 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
       lookBy(touchAxes.right.x * dt * 2.1, touchAxes.right.y * dt * 1.6);
     }
     const heldOre=snapshot.players.find(p=>p.id===playerId)?.heldOre;if(heldOre!==heldOreKind){heldOreKind=heldOre;heldOreVisual.clear();const asset=heldOre?heldResourceArt.pickup(heldOre):null;if(asset){asset.scale.setScalar(HELD_SCALE);heldOreVisual.add(asset);}}heldOreVisual.visible=!!heldOre;heldResourceArt.update(now/1000);
-    if(heldOre){const i=[...controllerSources.entries()].find(([,source])=>source.handedness==='right')?.[0];if(renderer.xr.isPresenting&&i!==undefined){grips[i].getWorldPosition(heldOreVisual.position);grips[i].getWorldQuaternion(heldOreVisual.quaternion);}else{const aim=weaponAim();heldOreVisual.position.fromArray(aim.origin).addScaledVector(new THREE.Vector3(...aim.direction),.4);}}
+    if(heldOre){const i=[...controllerSources.entries()].find(([,source])=>source.handedness==='right')?.[0];if(renderer.xr.isPresenting&&i!==undefined){grips[i].getWorldPosition(heldOreVisual.position);grips[i].getWorldQuaternion(heldOreVisual.quaternion);heldOreVisual.translateY(pickupLift(heldOre));}else{const aim=weaponAim();heldOreVisual.position.fromArray(aim.origin).addScaledVector(new THREE.Vector3(...aim.direction),.4);}}
     movement();
     if (renderer.xr.isPresenting) adventurePanel.tick(renderer.xr.getCamera(), {suppressed: !active});
     sendInput(now);
