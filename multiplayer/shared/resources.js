@@ -139,8 +139,21 @@ const integer=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
 export function createSettlement(){return {v:1,stock:emptyMaterials(),workers:[],level:0,defenses:0,completed:0,encounter:null,lastResult:'',cooldownUntil:0,delivered:0};}
 const upgradeCost=s=>({wood:6*(s.level+1),stone:4*(s.level+1),gems:s.level});
 const defenseCost=s=>({wood:4+2*s.defenses,stone:3+2*s.defenses,gems:0});
-const canPay=(s,cost)=>Object.entries(cost).every(([k,n])=>s.stock[k]>=n);
-const pay=(s,cost)=>{for(const [k,n] of Object.entries(cost))s.stock[k]-=n;};
+// stepInventions moves deliveries into the party store each tick. Include
+// pending cargo too, so a command costs the same on either side of that tick.
+function forgeStock(world){
+ const pending=world.settlement?.stock,party=world.inventions?.stockpiles?.party;
+ return Object.fromEntries(PACK.map(k=>[k,(pending?.[k]??0)+(party?.[k]??0)]));
+}
+const canPay=(stock,cost)=>Object.entries(cost).every(([k,n])=>stock[k]>=n);
+function pay(world,cost){
+ const pending=world.settlement.stock;
+ for(const [k,n] of Object.entries(cost)){
+  const local=Math.min(n,pending[k]);
+  pending[k]-=local;
+  if(n>local)world.inventions.stockpiles.party[k]-=n-local;
+ }
+}
 const managed=p=>p.role==='god'||Math.hypot(p.position[0],p.position[2])<=SETTLEMENT_RULES.range;
 export function settlementAction(state,p,m,ctx){
  const s=state.settlement;
@@ -161,21 +174,25 @@ export function settlementAction(state,p,m,ctx){
  }else if(m.action==='forgeUpgrade'||m.action==='forgeDefend'){
   const upgrading=m.action==='forgeUpgrade';
   if((upgrading?s.level:s.defenses)>=3)return fail('fully_built');
-  const cost=upgrading?upgradeCost(s):defenseCost(s);if(!canPay(s,cost))return fail('insufficient_resources');
-  pay(s,cost);if(upgrading)s.level++;else s.defenses++;
+  const cost=upgrading?upgradeCost(s):defenseCost(s);if(!canPay(forgeStock(state),cost))return fail('insufficient_resources');
+  pay(state,cost);if(upgrading)s.level++;else s.defenses++;
   state.shrine.hp=Math.min(100,state.shrine.hp+25);state.shrine.disabledUntil=0;
   events.push({kind:'forge_build',upgrade:upgrading?'forge':'ward',level:upgrading?s.level:s.defenses,position:[...state.shrine.position]});
  }else if(m.action==='forgeRepair'){
   if(state.shrine.hp>=100)return fail('not_needed');
-  if(s.stock.wood<3)return fail('insufficient_resources');
-  s.stock.wood-=3;state.shrine.hp=Math.min(100,state.shrine.hp+35);state.shrine.disabledUntil=0;
+  if(forgeStock(state).wood<3)return fail('insufficient_resources');
+  pay(state,{wood:3});state.shrine.hp=Math.min(100,state.shrine.hp+35);state.shrine.disabledUntil=0;
   events.push({kind:'forge_repair',amount:35,position:[...state.shrine.position]});
  }else if(m.action==='forgeSupply'){
   if(!PACK.includes(m.kind)||!integer(m.amount,1,99))return fail('invalid_resource');
   const amount=Math.min(m.amount,p.resources[m.kind],999-s.stock[m.kind]);if(!amount)return fail('insufficient_resources');
   p.resources[m.kind]-=amount;s.stock[m.kind]+=amount;
   events.push({kind:'worker_delivery',id:p.id,resource:m.kind,amount,position:[0,state.shrine.position[1],HOME[1]]});
- }else if(m.action==='forgeContribute')return contributeSettlement(state.adventure,s.stock);
+ }else if(m.action==='forgeContribute'){
+  const result=contributeSettlement(state.adventure,forgeStock(state));
+  for(const e of result.events)pay(state,{[e.resource]:e.amount});
+  return result;
+ }
  else if(m.action==='forgeEncounter'){
   if(s.encounter)return fail('encounter_active');
   if(state.tick<s.cooldownUntil)return fail('cooldown');
@@ -225,6 +242,8 @@ export function stepSettlement(state,ctx,events,recent=[]){
  const s=state.settlement;if(!state.players.length)return;
  const trees=s.workers.some(w=>w.job==='wood'&&!w.cargo)?worldTrees(state):[];
  for(const w of s.workers){
+  // Ground edits and foundation changes can happen while a worker stands still.
+  w.position[1]=ctx.ground(w.position[0],w.position[2]);
   if(state.enemies.some(e=>e.kind!=='stumpling'&&flat(e.position,w.position)<3)){w.phase='sheltering';walk(w,[0,ctx.ground(0,HOME[1]),HOME[1]],ctx);continue;}
   if(w.cargo){
    w.phase='returning';const home=[HOME[0],ctx.ground(...HOME),HOME[1]];
@@ -276,7 +295,7 @@ export function stepSettlement(state,ctx,events,recent=[]){
  const lost=state.shrine.hp<=0||raid.elapsed>=SETTLEMENT_RULES.raidTicks;
  if(lost||!raid.foes.length){
   s.lastResult=lost?'defeat':'victory';s.cooldownUntil=state.tick+180;
-  if(!lost){const reward={wood:4+Math.min(4,s.completed),stone:3+Math.min(3,s.completed),gems:1};for(const k of PACK)s.stock[k]=Math.min(999,s.stock[k]+reward[k]);s.completed=Math.min(999,s.completed+1);events.push({kind:'forge_reward',...reward,position:[...state.shrine.position]});}
+  if(!lost){const reward={wood:4+Math.min(4,s.completed),stone:3+Math.min(3,s.completed),gems:1};for(const [k,n] of Object.entries(reward))s.stock[k]=Math.min(999,s.stock[k]+n);s.completed=Math.min(999,s.completed+1);events.push({kind:'forge_reward',...reward,position:[...state.shrine.position]});}
   else state.enemies=state.enemies.filter(e=>!raid.foes.includes(e.id));
   s.encounter=null;events.push({kind:'forge_result',result:s.lastResult,position:[...state.shrine.position]});
  }
@@ -291,18 +310,19 @@ export function recordSettlementDeaths(state,events){
 
 export function settlementView(world,playerId){
  const s=world.settlement||createSettlement(),p=world.players?.find(p=>p.id===playerId),near=!!p&&managed(p),ready=near&&(world.shrine?.hp??100)>0;
+ const stock=forgeStock(world);
  const item=(action,label,enabled,reason,cost={})=>({action,label,enabled:!!enabled,reason:enabled?'':!near?'Return to the forge':reason,cost});
  const actions=[item('forgeSummon','Summon worker',near&&s.workers.length<4&&p.mana>=25,s.workers.length>=4?'Four workers maximum':'25 mana',{mana:25}),
-  item('forgeUpgrade',`Improve forge ${s.level}/3`,ready&&s.level<3&&canPay(s,upgradeCost(s)),s.level>=3?'Fully improved':'Gather the listed resources',upgradeCost(s)),
-  item('forgeDefend',`Build ward ${s.defenses}/3`,ready&&s.defenses<3&&canPay(s,defenseCost(s)),s.defenses>=3?'All wards built':'Gather the listed resources',defenseCost(s)),
+  item('forgeUpgrade',`Improve forge ${s.level}/3`,ready&&s.level<3&&canPay(stock,upgradeCost(s)),s.level>=3?'Fully improved':'Gather the listed resources',upgradeCost(s)),
+  item('forgeDefend',`Build ward ${s.defenses}/3`,ready&&s.defenses<3&&canPay(stock,defenseCost(s)),s.defenses>=3?'All wards built':'Gather the listed resources',defenseCost(s)),
   item('forgeEncounter',s.encounter?'Defend the forge':`Challenge raid ${s.completed+1}`,ready&&!s.encounter&&(world.tick||0)>=s.cooldownUntil,s.encounter?'Raid in progress':'Forge recovering'),
-  item('forgeContribute','Supply expedition',near&&!!world.adventure&&contributeSettlement(structuredClone(world.adventure),{...s.stock}).ok,'Start an expedition and gather needed supplies'),
-  item('forgeRepair','Repair forge',near&&(world.shrine?.hp??100)<100&&s.stock.wood>=3,'Forge needs damage and 3 timber',{wood:3})];
+  item('forgeContribute','Supply expedition',near&&!!world.adventure&&contributeSettlement(structuredClone(world.adventure),{...stock}).ok,'Start an expedition and gather needed supplies'),
+  item('forgeRepair','Repair forge',near&&(world.shrine?.hp??100)<100&&stock.wood>=3,'Forge needs damage and 3 timber',{wood:3})];
  actions[3].cooldown=Math.max(0,s.cooldownUntil-(world.tick||0))/60;
  actions.push(item('forgeAssign','Assign worker job',near,'Return to the forge'));
  for(const kind of PACK){const amount=Math.min(99,p?.resources?.[kind]||0,999-s.stock[kind]);if((p?.resources?.[kind]||0)>0)actions.push({...item('forgeSupply',`Deliver ${amount} ${kind}`,near&&amount>0,'Shared store is full'),detail:{kind,amount}});}
  const goal=s.encounter?`Defend the forge · ${s.encounter.foes.length} raiders remain`:!s.workers.length?'Summon a worker to gather timber and stone':s.workers.every(w=>w.phase==='no_resource')?'Sites exhausted · raids earn supplies; Gods can plant groves or summon crystal':s.defenses===0?'Gather 4 timber and 3 stone, then build a ward':s.level<3?`Improve the forge to tier ${s.level+1}; recover mana before the next raid`:'Forge thriving · defend against a stronger raid or supply an expedition';
- return {title:'Bran’s Forge',goal,stock:{...s.stock},level:s.level,defenses:s.defenses,completed:s.completed,workers:s.workers.map(w=>({...w,name:`Worker ${w.id.replace('worker','')}`,position:[...w.position]})),encounter:s.encounter?{...s.encounter,title:`Raid ${s.encounter.wave}`,status:`${s.encounter.foes.length} raiders remain · defend the forge`,foes:[...s.encounter.foes]}:null,lastResult:s.lastResult,actions};
+ return {title:'Bran’s Forge',goal,stock,level:s.level,defenses:s.defenses,completed:s.completed,workers:s.workers.map(w=>({...w,name:`Worker ${w.id.replace('worker','')}`,position:[...w.position]})),encounter:s.encounter?{...s.encounter,title:`Raid ${s.encounter.wave}`,status:`${s.encounter.foes.length} raiders remain · defend the forge`,foes:[...s.encounter.foes]}:null,lastResult:s.lastResult,actions};
 }
 
 export function restoreSettlement(value,tick,ids,enemyIds=new Set()){
