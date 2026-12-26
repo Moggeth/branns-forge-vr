@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Baked occlusion · fallback comparison</title>
+<style>body{background:#16222c;color:white;font:16px system-ui}canvas{width:45%}</style>
+<h1>River stones · baked AO / disabled</h1>
+<script type="module">
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const renderer = new T.WebGLRenderer();
+renderer.setSize(384,384);
+const gl = renderer.getContext();
+const {scene} = await new GLTFLoader().loadAsync('/assets/river_stones.glb');
+const bounds = new T.Box3().setFromObject(scene);
+const target = bounds.getCenter(new T.Vector3());
+const radius = bounds.getSize(new T.Vector3()).length()/2;
+const camera = new T.OrthographicCamera(-radius,radius,radius,-radius,.01,10*radius);
+camera.position.copy(target).addScaledVector(new T.Vector3(.4,2,2),radius);
+camera.lookAt(target);
+scene.add(new T.HemisphereLight(0xfff9ed,0xaabbbb,2.2));
+const maps = new Map();
+scene.traverse(o=>{if(o.material?.aoMap) maps.set(o.material,o.material.aoMap)});
+if (!maps.size) throw Error('No authored occlusion');
+const samples = [[],[]], frames = [], budgets = [];
+for (let round=0;round<6;round++) {
+  for (const mode of (round%2?[1,0]:[0,1])) {
+    for (const [material,map] of maps) {
+      material.aoMap = mode ? null : map;
+      material.needsUpdate = true;
+    }
+    const pixels = new Uint8Array(384*384*4);
+    for (let i=0;i<5;i++) {
+      const start = performance.now();
+      renderer.render(scene,camera);
+      gl.readPixels(0,0,384,384,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      if(i) samples[mode].push(performance.now()-start);
+    }
+    if (!round) {
+      frames.push(pixels);
+      const {calls,triangles}=renderer.info.render;
+      budgets.push({calls,triangles});
+      const copy = document.createElement('canvas');
+      copy.width = copy.height = 384;
+      copy.getContext('2d').drawImage(renderer.domElement,0,0);
+      document.body.append(copy);
+    }
+  }
+}
+const changed = frames[0].reduce((n,v,i)=>n+Number(i%4===0 && Math.abs(v-frames[1][i])>2),0);
+if (!changed || gl.getError()) throw Error('Missing AO difference or WebGL failure');
+if(JSON.stringify(budgets[0])!==JSON.stringify(budgets[1])) throw Error('Fallback changed geometry budget');
+const result = {changed,budgets,
+  medianReadbackMs:samples.map(a=>a.sort((a,b)=>a-b)[a.length/2])};
+document.body.appendChild(document.createElement('pre')).textContent=JSON.stringify(result);
+document.body.dataset.ready='true';
+</script>
