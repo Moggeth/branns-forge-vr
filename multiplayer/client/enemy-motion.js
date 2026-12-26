@@ -522,7 +522,12 @@ function applySkeleton(st, ctx, scale, teleport, dt, tick, data) {
   const want = clamp(extraDrop, 0, .25 * legLen), prev = teleport || !st.init ? want : st.pelvisDrop ?? want;
   extraDrop = st.pelvisDrop = want > prev ? want : prev + (want - prev) * (1 - Math.exp(-dt / .12)); // drops at once (no knee snap), recovers smoothly
   if (extraDrop > 0) { _v.copy(aU).multiplyScalar(-extraDrop); offsetWorld(N.root.node, _v); N.root.node.updateWorldMatrix(true, true); }
-  for (const leg of st.legs) if (leg.active) { orientFoot(leg, rootQ, aR, (st.gaitP?.toeOut || 0) * (1 - (st.guard || 0) * .5)); solveLeg(leg); }
+  for (const leg of st.legs) if (leg.active) {
+    orientFoot(leg, rootQ, (st.gaitP?.toeOut || 0) * (1 - (st.guard || 0) * .5), dt);
+    solveLeg(leg);
+    // Contact is established at the actual reachable ankle, not an unreachable swing request.
+    if (!leg.plant && leg.last) { leg.foot.node.getWorldPosition(_v); leg.last.x = _v.x; leg.last.z = _v.z; }
+  }
 }
 
 const matrixPosition = new THREE.Vector3(), matrixScale = new THREE.Vector3();
