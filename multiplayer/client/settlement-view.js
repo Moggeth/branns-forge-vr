@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {inUnderway} from '../shared/underways/space.js';
 
 // Reuses the already loaded adventurer, palettes, weapon sockets, locomotion and
 // attack clips. Owns only actor roots; the caller retains shared asset ownership.
@@ -15,7 +16,12 @@ export function createSettlementView({scene,heroView}) {
  }
  function update(dt,cameraPosition){
   if(entries.size<workers.length&&heroView.ready())sync({settlement:{workers}});
-  for(const e of entries.values()){e.root.position.lerp(e.position,1-Math.exp(-dt*15));const delta=Math.atan2(Math.sin(e.yaw-e.root.rotation.y),Math.cos(e.yaw-e.root.rotation.y));e.root.rotation.y+=delta*(1-Math.exp(-dt*15));heroView.update(e.visual,e.data,e.root,dt,cameraPosition);}
+  // These actors stay on the surface. On return show their latest pose immediately.
+  const underground=cameraPosition && inUnderway(cameraPosition.x,cameraPosition.z);
+  for(const e of entries.values()){
+   if(underground){e.root.visible=false;continue;}
+   if(!e.root.visible){e.root.position.copy(e.position);e.root.rotation.y=e.yaw;e.root.visible=true;}
+   e.root.position.lerp(e.position,1-Math.exp(-dt*15));const delta=Math.atan2(Math.sin(e.yaw-e.root.rotation.y),Math.cos(e.yaw-e.root.rotation.y));e.root.rotation.y+=delta*(1-Math.exp(-dt*15));heroView.update(e.visual,e.data,e.root,dt,cameraPosition);}
  }
  function event(ev){for(const e of entries.values())if(ev.by===e.data.id)heroView.event(e.visual,ev,e.data);}
  function dispose(){for(const e of entries.values()){heroView.release(e.visual);e.root.removeFromParent();}entries.clear();workers=[];}

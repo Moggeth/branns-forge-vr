@@ -74,7 +74,8 @@ export function bakeCellStatic(ci, cj, cfg, landmarks) {
     const clump = valueNoise(x * .21 + 13, z * .21 - 9), dense = .55 + .45 * clump;
     if (hash2(gi * 7 + 3, gj * 11 + 5) > dense * (1 - trodden * .92)) continue;
     const dry = dryness(x, z), macro = valueNoise(x * .018 + 3, z * .018 + 3), jitter = hash2(gi + 91, gj + 37);
-    const shade = (.84 + .3 * macro) * (.86 + .28 * jitter);
+    // Let neighbouring tufts share a value and silhouette. Keep fine grain subtle in motion.
+    const shade = (.84 + .3 * macro) * (.91 + .18 * clump) * (.95 + .10 * jitter);
     const tint = [0, 1, 2].map(k => (LUSH[k] + (DRY[k] - LUSH[k]) * dry * .6) * shade);
     // Tall straw in dry drifts, lush mid-height turf elsewhere, short cropped grass at path fringes.
     const h = (.2 + .16 * clump + .16 * dry + .1 * hash2(gi, gj + 400)) * (1 - .6 * trodden);
@@ -209,12 +210,14 @@ function patchGrass(shader, U) {
   shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n' + COMMON_VERT)
     .replace('#include <begin_vertex>', /* glsl */`
     float mH = uv.y; vMeadowUv = uv;
-    float mFade = smoothstep(uMeadowRadius, uMeadowRadius - 6.0, distance(aMeadowPos.xz, uMeadowFocus.xz));
+    float mFade = 1.0 - smoothstep(uMeadowRadius - 6.0, uMeadowRadius, distance(aMeadowPos.xz, uMeadowFocus.xz));
     float mC = cos(aMeadowTint.w), mS = sin(aMeadowTint.w);
     vec3 transformed = vec3(mC * position.x - mS * position.z, position.y, mS * position.x + mC * position.z);
-    transformed *= vec3(mix(.75, 1.15, fract(aMeadowTint.w * 3.7)), aMeadowPos.w, mix(.75, 1.15, fract(aMeadowTint.w * 3.7))) * mFade;
+    transformed *= vec3(mix(.75, 1.15, fract(aMeadowTint.w * 3.7)), aMeadowPos.w, mix(.75, 1.15, fract(aMeadowTint.w * 3.7)));
+    // Short tufts fan outward, taller stems hold together. Keep the roots fixed.
+    transformed.xz *= 1.0 + (.36 - aMeadowPos.w) * mH;
     transformed.xz += meadowSway(aMeadowPos.xz, mH, 1.0) * aMeadowPos.w;
-    transformed = meadowTrample(transformed, aMeadowPos.xz, mH);
+    transformed = meadowTrample(transformed, aMeadowPos.xz, mH) * mFade;
     transformed += aMeadowPos.xyz;
     vMeadowTint = aMeadowTint.rgb;`);
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMeadowTint;\nvarying vec2 vMeadowUv;')
@@ -233,14 +236,14 @@ function patchFlowers(shader, U) {
     .replace('#include <begin_vertex>', /* glsl */`
     int mK = int(aMeadowTint.x + .5);
     float mH = uv.y; vMeadowUv = uv;
-    float mFade = smoothstep(uMeadowRadius, uMeadowRadius - 6.0, distance(aMeadowPos.xz, uMeadowFocus.xz));
+    float mFade = 1.0 - smoothstep(uMeadowRadius - 6.0, uMeadowRadius, distance(aMeadowPos.xz, uMeadowFocus.xz));
     float mC = cos(aMeadowTint.w), mS = sin(aMeadowTint.w);
     vec3 p = position;
     if (uv.x > .5) { p.xz *= uFlowerSize[mK]; p.y = 1.0 + (p.y - 1.0) * uFlowerSize[mK]; } // head parts scale with petal size
     p.y *= aMeadowPos.w;
-    vec3 transformed = vec3(mC * p.x - mS * p.z, p.y, mS * p.x + mC * p.z) * mFade;
+    vec3 transformed = vec3(mC * p.x - mS * p.z, p.y, mS * p.x + mC * p.z);
     transformed.xz += meadowSway(aMeadowPos.xz + 3.1, min(mH, 1.0), 1.3) * aMeadowPos.w;
-    transformed = meadowTrample(transformed, aMeadowPos.xz, mH);
+    transformed = meadowTrample(transformed, aMeadowPos.xz, mH) * mFade;
     transformed += aMeadowPos.xyz;
     vMeadowTint = uv.x < .5 ? vec3(.05, .13, .02) * (.6 + .5 * mH) : uv.x < 1.5 ? uFlowerPetal[mK] : uFlowerCentre[mK];
     vFlowerGlow = mK == 4 && uv.x > .5 ? .55 + .45 * sin(uMeadowTime * 1.3 + aMeadowTint.w * 4.0) : 0.0;`);
@@ -261,11 +264,11 @@ function patchDaisies(shader, U) {
     #endif`)
     .replace('#include <begin_vertex>', /* glsl */`
     float mH = aDaisy.z; vMeadowUv = uv; vDaisyPart = aDaisy.x;
-    float mFade = smoothstep(uMeadowRadius, uMeadowRadius - 6.0, distance(aMeadowPos.xz, uMeadowFocus.xz));
+    float mFade = 1.0 - smoothstep(uMeadowRadius - 6.0, uMeadowRadius, distance(aMeadowPos.xz, uMeadowFocus.xz));
     float mC = cos(aMeadowTint.w), mS = sin(aMeadowTint.w);
-    vec3 transformed = vec3(mC * position.x - mS * position.z, position.y, mS * position.x + mC * position.z) * aMeadowPos.w * mFade;
+    vec3 transformed = vec3(mC * position.x - mS * position.z, position.y, mS * position.x + mC * position.z) * aMeadowPos.w;
     transformed.xz += meadowSway(aMeadowPos.xz + 7.7, mH, 3.0) * .25;
-    transformed = meadowTrample(transformed, aMeadowPos.xz, mH);
+    transformed = meadowTrample(transformed, aMeadowPos.xz, mH) * mFade;
     transformed += aMeadowPos.xyz;
     vMeadowTint = vec3(0.0);`);
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMeadowTint;\nvarying vec2 vMeadowUv;\nvarying float vDaisyPart;')
