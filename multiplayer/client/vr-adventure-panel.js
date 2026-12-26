@@ -1,3 +1,4 @@
+import {GRIP_RADIUS} from './xr-grip.js';
 import {inventionView} from '../shared/inventions.js';
 // In-world VR Hero panel for the Forge Expedition. One CanvasTexture quad hovers above the off-hand wrist, faces the
 // head, and is operated by the pointer-hand select ray (trigger). It consumes adventureView() from shared/adventure.js
@@ -12,7 +13,7 @@ const ORE_KINDS = Object.keys(ORE_RECIPES);
 // Canvas pixels and physical metres. 512 px across 0.22 m is ~18 px per degree at 0.45 m.
 export const PANEL = Object.freeze({px: 512, py: 384, width: 0.22, height: 0.165});
 export const GATE = Object.freeze({
-  lift: 0.075,          // m above the grip origin (world up), so the panel clears the hand and controller
+  lift: PANEL.height / 2 + GRIP_RADIUS + .005,  // Half-panel, grip sphere radius and 5 mm clearance.
   near: 0.16, far: 0.78, // m from head; outside this the wrist is not being looked at
   showAngle: 28, hideAngle: 40, // deg between head forward and the panel; hysteresis avoids flicker
   showAim: 0.6, hideAim: 0.78,  // dot(panel hand forward, head forward): an aimed/bow-holding hand hides the panel

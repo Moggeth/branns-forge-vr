@@ -40,7 +40,7 @@ func _build_holster(root: Node3D, side: int):
 	brass.roughness = 0.35
 	for piece in [
 		{"name":"Scabbard","y":-0.15,"radius":0.067,"height":0.34,"material":leather},
-		{"name":"BrassMouth","y":0.04,"radius":0.079,"height":0.035,"material":brass},
+		{"name":"BrassMouth","y":0.036,"radius":0.079,"height":0.035,"material":brass},
 		{"name":"BrassTip","y":-0.32,"radius":0.048,"height":0.045,"material":brass}]:
 		var mesh := MeshInstance3D.new()
 		mesh.name = piece.name

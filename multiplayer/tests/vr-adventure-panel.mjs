@@ -6,6 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import {GRIP_RADIUS, pickupLift, placePickup} from '../client/xr-grip.js';
+import {createResourceArt, HELD_SCALE, PICKUP_KINDS} from '../client/forest-resource-art.js';
 import {FIXTURES} from './vr-adventure-fixtures.mjs';
 import {adventureView} from '../shared/adventure.js';
 import {createSettlement,settlementView} from '../shared/resources.js';
@@ -315,4 +317,85 @@ test('controller-count changes during a panel press consume release without acci
  pointAt(r,1,buttonWorld(r.panel,'forge:forgeSummon:'));r.panel.tick(r.head);r.controllers[1].dispatchEvent({type:'selectstart'});
  r.sources.delete(0);r.panel.tick(r.head);pointAt(r,1,buttonWorld(r.panel,'forge:forgeSummon:'));r.panel.tick(r.head);r.controllers[1].dispatchEvent({type:'selectend'});
  assert.deepEqual(r.actions,[]);assert.deepEqual(fired,[]);
+});
+
+test('both wrist panels clear the tracked hand from level to downward watch poses', () => {
+  for (const index of [0, 1]) {
+    const r = rigFixture({pointerHand:index ? 'left' : 'right'});
+    watchPose(r, index);
+    for (const y of [1.525, 1.45, 1.35, 1.25]) {
+      r.grips[index].position.y = y;
+      r.head.lookAt(0, y + .1, -.35);
+      r.panel.tick(r.head);
+      assert.ok(r.panel.mesh.visible);
+      const centre = r.panel.mesh.worldToLocal(r.grips[index].getWorldPosition(new THREE.Vector3()));
+      r.panel.mesh.geometry.computeBoundingBox();
+      const gap = r.panel.mesh.geometry.boundingBox.distanceToPoint(centre) - GRIP_RADIUS;
+      assert.ok(gap >= .004, 'panel-to-hand gap in metres: ' + gap);
+    }
+    r.panel.dispose();
+  }
+});
+
+test('held resources touch the faceted grip without burying the hand', () => {
+  const art = createResourceArt();
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(GRIP_RADIUS, 8, 6),
+    new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+  const origin = new THREE.Vector3();
+  for (const kind of PICKUP_KINDS) {
+    const pickup = art.pickup(kind);
+    pickup.scale.setScalar(HELD_SCALE);
+    pickup.translateY(pickupLift(kind));
+    pickup.updateMatrixWorld();
+    const closest = new THREE.Vector3(Infinity,0,0), point = new THREE.Vector3();
+    pickup.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      const {index, attributes:{position}} = mesh.geometry;
+      const triangle = new THREE.Triangle();
+      for (let i=0; i<(index?.count ?? position.count); i+=3) {
+        for (const [j,v] of [triangle.a,triangle.b,triangle.c].entries()) {
+          v.fromBufferAttribute(position,index ? index.getX(i+j) : i+j).applyMatrix4(mesh.matrixWorld);
+        }
+        triangle.closestPointToPoint(origin,point);
+        if (point.lengthSq() < closest.lengthSq()) closest.copy(point);
+      }
+    });
+    const ray = new THREE.Raycaster(origin,closest.clone().normalize());
+    const overlap = ray.intersectObject(hand)[0].distance - closest.length();
+    console.log(kind, 'grip overlap (mm)', (1000*overlap).toFixed(2));
+    assert.ok(overlap > 0 && closest.length() > GRIP_RADIUS-.01,kind);
+  }
+  art.dispose();
+  hand.geometry.dispose();
+  hand.material.dispose();
+});
+
+test('carried prop follows late rig motion, stow, re-grab and XR exit without stale transforms', () => {
+  const scene = new THREE.Scene(), rig = new THREE.Group(), grip = new THREE.Group();
+  const art = createResourceArt(), visual = new THREE.Group();
+  scene.add(rig,visual);
+  rig.add(grip);
+  grip.position.set(.25,1.2,-.35);
+  for (const kind of ['ironOre','crystal','ironOre']) {
+    visual.clear();
+    visual.add(art.pickup(kind));
+    visual.visible = true;
+    placePickup(visual,kind,grip,scene,null);
+    for (const hz of [60,90,120]) {
+      rig.position.x += 5/hz;
+      rig.position.y += .12;
+      grip.rotation.z += .3;
+      const world = visual.getWorldPosition(new THREE.Vector3());
+      assert.ok(grip.worldToLocal(world).distanceTo(new THREE.Vector3(0,pickupLift(kind),0)) < 1e-6);
+      assert.ok(visual.getWorldQuaternion(new THREE.Quaternion()).angleTo(grip.quaternion)<1e-6);
+    }
+    visual.visible = false;
+    visual.clear();
+    rig.position.z -= 2;
+  }
+  placePickup(visual,'ironOre',null,scene,{origin:[1,2,3],direction:[0,0,-1]});
+  assert.equal(visual.parent,scene);
+  assert.deepEqual(visual.position.toArray(),[1,2,2.6]);
+  assert.equal(visual.quaternion.w,1);
+  art.dispose();
 });

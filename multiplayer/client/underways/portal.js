@@ -18,18 +18,33 @@ function frameGeometry() {
   beam(.42, 3.4, .42, -1.45, 1.7, 0); beam(.42, 3.4, .42, 1.45, 1.7, 0); // posts
   beam(3.7, .46, .5, 0, 3.4, 0); beam(3.2, .26, .3, 0, 3.0, .12);         // lintel and under-beam
   beam(.24, 1.1, .28, -1.05, 2.75, .1, -.75); beam(.24, 1.1, .28, 1.05, 2.75, .1, .75); // knee braces
-  // Name board on the lintel: brass-edged plank with carved letters picked out in light.
+  // Brass-edged direction board on the lintel.
   const board = new THREE.BoxGeometry(2.3, .5, .08); board.translate(0, 3.42, .3); parts.push(colored(board, [.5, .34, .18], 0, .1));
   const rim = new THREE.BoxGeometry(2.42, .58, .05); rim.translate(0, 3.42, .27); parts.push(colored(rim, [.78, .58, .26]));
-  const r = rng(5);
-  for (let k = 0; k < 11; k++) { const g = new THREE.BoxGeometry(.11 + r() * .06, .22, .02); g.translate(-.9 + k * .18, 3.42, .345); parts.push(colored(g, [1, .85, .55], .55)); }
-  // Iron hanging hooks and two lanterns either side of the mouth.
+  // Inward chevrons point to the opening even before the arrival title appears.
+  for (const side of [-1, 1]) for (const offset of [.4, .82]) for (const half of [-1, 1]) {
+    const mark = new THREE.BoxGeometry(.34, .095, .02);
+    mark.rotateZ(side * half * .59);
+    mark.translate(side * offset, 3.42 + half * .088, .345);
+    parts.push(colored(mark, [1, .85, .55], .55));
+  }
   const g = mergeGeometries(parts.map(p => p.index ? p.toNonIndexed() : p)); g.computeVertexNormals(); return g;
 }
 function rockCollar(seed) {
   // Boulders and slabs piled round the frame so the portal sits in the hill (the terrain carries on behind them).
   const r = rng(seed), parts = [], rock = [[.3, .26, .22], [.25, .22, .2], [.34, .29, .24]];
-  const place = (x, y, z, s, sy = .8) => { const g = new THREE.DodecahedronGeometry(s, 1); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const n = 1 + (r() - .5) * .22; p.setXYZ(i, p.getX(i) * n, p.getY(i) * n * sy, p.getZ(i) * n); } g.rotateY(r() * 6); g.translate(x, y, z); parts.push(colored(g, rock[Math.floor(r() * 3)], 0, .22, Math.floor(x * 10 + y))); };
+  const place = (x, y, z, s, sy = .8) => {
+    const g = new THREE.DodecahedronGeometry(s, 1), p = g.attributes.position;
+    // A continuous warp keeps duplicated face corners together on this unindexed mesh.
+    const phase = r() * Math.PI * 2, stretch = .9 + r() * .2;
+    for (let i = 0; i < p.count; i++) {
+      const a = p.getX(i), b = p.getY(i), c = p.getZ(i);
+      const n = 1 + .085 * Math.sin(phase + 3 * a - 2 * b) * Math.cos(4 * c + phase);
+      p.setXYZ(i, a * n * stretch, b * n * sy, c * n / stretch);
+    }
+    g.rotateY(r() * 6); g.translate(x, y, z);
+    parts.push(colored(g, rock[Math.floor(r() * 3)], 0, .09, Math.floor(x * 10 + y)));
+  };
   for (const side of [-1, 1]) {
     place(side * 2.35, .55, -.25, .95, .9); place(side * 2.15, 1.75, -.5, .8); place(side * 2.6, 2.7, -.9, .95); place(side * 3.3, .7, -.8, .9, .75); place(side * 2.0, 3.45, -.6, .75);
   }
@@ -66,14 +81,54 @@ export function createUnderwayPortal({scene, sites = [], height = null, propMat}
     const y = height ? height(s.mouth[0], s.mouth[1]) : s.y, g = new THREE.Group();
     g.position.set(s.mouth[0], y, s.mouth[1]); g.rotation.y = s.yaw; // local -z leads into the hill
     const f = new THREE.Mesh(frame, propMat); f.position.z = -.25; g.add(f);
-    const collar = new THREE.Mesh(rockCollar(s.id.length * 13 + 7), propMat); collar.position.z = -.25; g.add(collar);
+    let seed = 7;
+    for (const ch of s.id) seed = Math.imul(seed, 31) + ch.charCodeAt(0);
+    const collar = new THREE.Mesh(rockCollar(seed), propMat); collar.position.z = -.25; g.add(collar);
     const mm = mouthMaterial(); mats.push(mm);
     const mouth = new THREE.Mesh(new THREE.PlaneGeometry(2.55, 3.15), mm); mouth.position.set(0, 1.55, -.3); g.add(mouth);
     const lit = geo => { const c = geo.clone(); const n = c.attributes.position.count; c.setAttribute('aPropLight', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); return c; };
-    for (const side of [-1, 1]) { const l = new THREE.Mesh(lit(kit.lantern), propMat); l.position.set(side * 1.95, -.05, .05); l.rotation.y = side * .5 + Math.PI; l.scale.setScalar(.85); g.add(l); }
-    for (let k = 0; k < 3; k++) { const rl = new THREE.Mesh(lit(kit.rails), propMat); rl.position.set(0, -.02 + (height ? height(s.mouth[0], s.mouth[1] + k * 2 + .7) - y : 0) * .9, k * 2 + .7); g.add(rl); }
-    const cart = new THREE.Mesh(lit(kit.cart), propMat); cart.position.set(2.3, height ? height(s.mouth[0] + 2.3, s.mouth[1] + 2.8) - y : 0, 2.8); cart.rotation.y = .35; g.add(cart);
-    const sign = new THREE.Mesh(lit(kit.sign), propMat); sign.position.set(-2.6, height ? height(s.mouth[0] - 2.6, s.mouth[1] + 2.2) - y : 0, 2.2); sign.rotation.y = Math.PI + .5; g.add(sign);
+    // Sample in world space after yaw. Work on clones only, before the static bake.
+    const cos = Math.cos(s.yaw), sin = Math.sin(s.yaw);
+    const ground = (x, z) => height ? height(s.mouth[0] + cos*x + sin*z, s.mouth[1] - sin*x + cos*z) - y : 0;
+    function prop(geo, x, z, yaw, scale = 1, postZ = 0) {
+      const m = new THREE.Mesh(lit(geo), propMat);
+      m.geometry.computeBoundingBox();
+      const base = m.geometry.boundingBox.min.y * scale;
+      m.position.set(x, ground(x + Math.sin(yaw)*postZ, z + Math.cos(yaw)*postZ) - base - .01, z);
+      m.rotation.y = yaw; m.scale.setScalar(scale); g.add(m);
+      return m;
+    }
+    function seatPost(m) {
+      // At the cliff foot a post can straddle a ledge. Fit just the bottom
+      // ring to the slope, leaving the upper joinery upright.
+      m.updateMatrix();
+      const p = m.geometry.attributes.position, v = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) {
+        if (p.getY(i) > .001) continue;
+        v.fromBufferAttribute(p, i).applyMatrix4(m.matrix);
+        p.setY(i, (ground(v.x, v.z) - m.position.y - .01) / m.scale.y);
+      }
+      m.geometry.computeVertexNormals();
+    }
+    for (const side of [-1, 1]) seatPost(prop(kit.lantern, side * 1.95, .05, side * .5 + Math.PI, .85, .085));
+    for (let k = 0; k < 3; k++) {
+      const z = k * 2 + .7, track = prop(kit.rails, 0, z, 0), p = track.geometry.attributes.position;
+      // Shared rail ends sample identical points. Cache repeated corners of sleepers.
+      const offsets = new Map();
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), dz = p.getZ(i), key = x + ',' + dz;
+        if (!offsets.has(key)) offsets.set(key, ground(x, z + dz) - track.position.y - .01);
+        p.setY(i, p.getY(i) + offsets.get(key));
+      }
+      track.geometry.computeVertexNormals();
+    }
+    const cart = prop(kit.cart, 2.3, 2.8, .35);
+    // Fit a support plane under the four wheel centres in cart space.
+    const wheel = (x, z) => ground(2.3 + Math.cos(.35)*x + Math.sin(.35)*z, 2.8 - Math.sin(.35)*x + Math.cos(.35)*z);
+    const a = wheel(-.48,-.46), b = wheel(.48,-.46), c = wheel(-.48,.46), d = wheel(.48,.46);
+    cart.position.y += (a+b+c+d)/4 - ground(2.3, 2.8);
+    cart.geometry.applyMatrix4(new THREE.Matrix4().makeShear((b+d-a-c)/1.92, 0, 0, 0, 0, (c+d-a-b)/1.84));
+    seatPost(prop(kit.sign, -2.6, 2.2, Math.PI + .5));
     // Everything but the mouth shares propMat and never moves, so bake it into one mesh per portal: one draw and one
     // shadow caster instead of nine (the shader reads world position, so the look is unchanged).
     const solid = new THREE.Mesh(bakeStatic(g.children.filter(o => o.isMesh && o.material === propMat)), propMat);
