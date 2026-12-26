@@ -279,7 +279,8 @@ static func enemy(root: Node3D, data: Dictionary, zone: String, pos: Vector3, ty
 	n.set_meta("alive",true)
 	if type == "skeleton":
 		for side in [-1,1]:
-			bone(n,Vector3(side*0.16,0.13,0),Vector3(side*0.14,0.78,0),0.10,"d9cfad")
+			bone(n,Vector3(side*0.16,0.13,0),Vector3(side*0.15,0.455,0.035),0.10,"d9cfad")
+			bone(n,Vector3(side*0.15,0.455,0.035),Vector3(side*0.14,0.78,0),0.10,"d9cfad")
 			rock(n,Vector3(side*0.15,0.1,0.06),Vector3(0.16,0.16,0.28),"e5d6b3")
 			bone(n,Vector3(side*0.2,1.35,0),Vector3(side*0.45,0.9,0.1),0.10,"e5d6b3")
 			rock(n,Vector3(side*0.39,1.15,0.05),Vector3.ONE*0.16,"e5d6b3")
