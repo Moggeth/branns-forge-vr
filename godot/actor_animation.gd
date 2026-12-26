@@ -1,5 +1,6 @@
 extends Node
 ## Rigid puppet rigs reuse the actual authored meshes. Gameplay owns the root.
+const BasicFeet = preload("res://enemy_motion/basic_skeleton_feet.gd")
 const Feet = preload("res://enemy_motion/creature_feet.gd")
 const Quarry = preload("res://enemy_motion/quarry_motion.gd")
 const Rat = preload("res://enemy_motion/dormouse.gd")
@@ -90,7 +91,8 @@ func register(actor):
 				if clip_name=="walk":
 					var sign_value=-1.0 if name in ["arm_l","leg_r"] else 1.0
 					angle.x=sin(t*TAU)*swing*sign_value if name.begins_with("arm") or name.begins_with("leg") else 0.0
-					if name=="head": angle.z=sin(t*TAU)*0.035
+					if name=="head": angle=Vector3(0.025*cos(t*TAU*2.0),-0.06*sin(t*TAU),sin(t*TAU)*0.045)
+					if name=="body": angle=Vector3(0.055,0.10*sin(t*TAU),-0.04*cos(t*TAU))
 				elif clip_name=="idle":
 					if name=="head": angle.y=sin(t*TAU)*0.045
 					if name=="body": angle.x=sin(t*TAU)*0.012
@@ -175,7 +177,7 @@ func tick(delta):
 		var stride: float = profile.stride * maxf(0.1,game.tuning.value("enemy.stride"))
 		# From a square stance the support leg starts under its hip.
 		# Lead with a short step instead of dragging it through a full stride.
-		if moving and rig.move == 0.0 and rig.type in ["boss","golem","rat"]:
+		if moving and rig.move == 0.0 and rig.type in ["boss","golem","rat","skeleton"]:
 			rig.distance = 0.30 * stride + travelled
 		var gait=fposmod(rig.distance/stride,1.0)
 		var recoil=maxf(0,1-(game.elapsed-rig.hit_at)/0.3)*game.tuning.value("enemy.recoil")
@@ -199,6 +201,10 @@ func tick(delta):
 		var stride_bob=absf(sin(gait*TAU*2.0))*profile.bob*game.tuning.value("enemy.bob") if moving else 0.0
 		rig.visual.position=Vector3(0,stride_bob,0)+rig.hit_dir*recoil*0.07
 		rig.visual.rotation=Vector3(rig.hit_dir.z*recoil*0.12,0,-rig.hit_dir.x*recoil*0.12)
+		if rig.type == "skeleton" and not is_instance_valid(actor.get_node_or_null("AuthoredGuardianVisual")):
+			var planet = game.get("orchard_planet") if actor.get_meta("zone","") == "orchard_planet" else null
+			BasicFeet.apply(rig,delta,moving,gait,stride,planet)
+		rig.move = float(moving)
 	if golem_runtime!=null: golem_runtime.tick(delta)
 
 func restore(actor):
