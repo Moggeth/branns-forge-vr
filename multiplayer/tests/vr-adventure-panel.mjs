@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {GRIP_RADIUS, pickupLift} from '../client/xr-grip.js';
+import {GRIP_RADIUS, pickupLift, placePickup} from '../client/xr-grip.js';
 import {createResourceArt, HELD_SCALE, PICKUP_KINDS} from '../client/forest-resource-art.js';
 import {FIXTURES} from './vr-adventure-fixtures.mjs';
 import {adventureView} from '../shared/adventure.js';
@@ -368,4 +368,34 @@ test('held resources touch the faceted grip without burying the hand', () => {
   art.dispose();
   hand.geometry.dispose();
   hand.material.dispose();
+});
+
+test('carried prop follows late rig motion, stow, re-grab and XR exit without stale transforms', () => {
+  const scene = new THREE.Scene(), rig = new THREE.Group(), grip = new THREE.Group();
+  const art = createResourceArt(), visual = new THREE.Group();
+  scene.add(rig,visual);
+  rig.add(grip);
+  grip.position.set(.25,1.2,-.35);
+  for (const kind of ['ironOre','crystal','ironOre']) {
+    visual.clear();
+    visual.add(art.pickup(kind));
+    visual.visible = true;
+    placePickup(visual,kind,grip,scene,null);
+    for (const hz of [60,90,120]) {
+      rig.position.x += 5/hz;
+      rig.position.y += .12;
+      grip.rotation.z += .3;
+      const world = visual.getWorldPosition(new THREE.Vector3());
+      assert.ok(grip.worldToLocal(world).distanceTo(new THREE.Vector3(0,pickupLift(kind),0)) < 1e-6);
+      assert.ok(visual.getWorldQuaternion(new THREE.Quaternion()).angleTo(grip.quaternion)<1e-6);
+    }
+    visual.visible = false;
+    visual.clear();
+    rig.position.z -= 2;
+  }
+  placePickup(visual,'ironOre',null,scene,{origin:[1,2,3],direction:[0,0,-1]});
+  assert.equal(visual.parent,scene);
+  assert.deepEqual(visual.position.toArray(),[1,2,2.6]);
+  assert.equal(visual.quaternion.w,1);
+  art.dispose();
 });

@@ -1,4 +1,4 @@
-import {GRIP_RADIUS, pickupLift} from './xr-grip.js';
+import {GRIP_RADIUS, placePickup} from './xr-grip.js';
 import {prepareFoley, accent, foleyStats} from './foley.js';
 import {warmRender} from './warm-render.js';
 import {batchRigidWeapon} from './rigid-weapon-batch.js';
@@ -1973,7 +1973,6 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
       lookBy(touchAxes.right.x * dt * 2.1, touchAxes.right.y * dt * 1.6);
     }
     const heldOre=snapshot.players.find(p=>p.id===playerId)?.heldOre;if(heldOre!==heldOreKind){heldOreKind=heldOre;heldOreVisual.clear();const asset=heldOre?heldResourceArt.pickup(heldOre):null;if(asset){asset.scale.setScalar(HELD_SCALE);heldOreVisual.add(asset);}}heldOreVisual.visible=!!heldOre;heldResourceArt.update(now/1000);
-    if(heldOre){const i=[...controllerSources.entries()].find(([,source])=>source.handedness==='right')?.[0];if(renderer.xr.isPresenting&&i!==undefined){grips[i].getWorldPosition(heldOreVisual.position);grips[i].getWorldQuaternion(heldOreVisual.quaternion);heldOreVisual.translateY(pickupLift(heldOre));}else{const aim=weaponAim();heldOreVisual.position.fromArray(aim.origin).addScaledVector(new THREE.Vector3(...aim.direction),.4);}}
     movement();
     if (renderer.xr.isPresenting) adventurePanel.tick(renderer.xr.getCamera(), {suppressed: !active});
     sendInput(now);
@@ -2170,6 +2169,11 @@ function* buildGame({ canvas, onAction = () => {}, onCast = () => {}, onInput = 
     meadow.update(dt, camera, {pushers: meadowPushers}); oreGlint.update(dt, camera);
     // Browser QA captures only (?acceptanceProbe): a fixed vantage [x,y,z,yaw,pitch] set by the harness.
     if(shotProbe&&globalThis.__brannShotCam){const c=globalThis.__brannShotCam;rig.position.set(0,0,0);rig.rotation.set(0,0,0);camera.position.set(c[0],c[1],c[2]);camera.rotation.set(c[4]||0,c[3]||0,0);camera.updateMatrixWorld(true);}
+    if (heldOre) {
+      const index = [...controllerSources].find(([,source])=>source.handedness==='right')?.[0];
+      const grip = renderer.xr.isPresenting ? grips[index] : null;
+      placePickup(heldOreVisual, heldOre, grip, scene, grip ? null : weaponAim());
+    }
     const viewCamera=renderer.xr.isPresenting?renderer.xr.getCamera():camera;viewCamera.getWorldPosition(heroCamera);
     skyCycle.setTrees(siegebirdTrees());skyCycle.update({tick:estimatedTick,seed:snapshot.seed??41,override:snapshot.weather||null,time:now/1000,dt,camera:viewCamera,groundY:heightAt(heroCamera.x,heroCamera.z,snapshot.edits),rts:role==='god'&&!renderer.xr.isPresenting,shelter:underways.depth()});inventionVisual.setNight(skyCycle.night());
     underways.update(dt,{camera:viewCamera,sun,hemisphere,fog:scene.fog,snapshot,tick:renderTick});

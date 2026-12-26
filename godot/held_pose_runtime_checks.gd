@@ -192,6 +192,33 @@ func _run() -> void:
 	check(not socket.is_set_as_top_level(), "climbing stays raw without free-object inertia")
 	engine.release(left)
 	fixture.root.free()
+	# Carry the authored lantern after climbing. A stowed item must follow
+	# its own hip through a step, then return to the calibrated socket.
+	var lantern: Node3D = game.adventure._tool_model("spore_lantern")
+	game.add_child(lantern)
+	game.grips._attach(left, lantern)
+	game.adventure.motion[left_key] = {"velocity": Vector3.ZERO}
+	var hip = game.grips.slots[0]
+	var start_pose: Transform3D = game.rig.transform
+	for cycle in range(2):
+		left.global_position = hip.root.global_position
+		steady(left)
+		check(game.grips.release(left), "lantern stows at hip")
+		steady(left)
+		var stored: Transform3D = lantern.transform
+		game.rig.position += Vector3(.12, .18, -.25)
+		game.grips._place_belt(DT)
+		check(lantern.get_parent() == hip.root and lantern.global_transform.is_equal_approx(hip.root.global_transform * stored), "lantern follows belt on step")
+		left.global_position = hip.root.global_position
+		check(game.grips.try_grab(left), "lantern draws after step")
+		steady(left)
+		check(lantern.get_parent() == socket and lantern.transform.is_equal_approx(game.grips.pose_for(lantern, left)), "re-grab restores lantern pose")
+	game.held.erase(left_key)
+	game.grips.grips.erase(left_key)
+	lantern.free()
+	game.rig.transform = start_pose
+	left.position = origin
+	steady(left)
 	# Desktop mouse aim and mock tracked-hand orientation captures stay exact.
 	matchbox.reparent(socket)
 	game.vr = false
