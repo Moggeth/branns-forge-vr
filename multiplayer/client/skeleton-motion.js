@@ -86,7 +86,7 @@ export function footCycle(p, out = {fwd: 0, lift: 0, toe: 0, stance: true}) {
   } else {
     const u = (p - b) / (1 - b), e = u * u * (3 - 2 * u);
     out.fwd = -1 + 2 * e; out.stance = false;
-    out.lift = Math.sin(Math.PI * Math.min(1, u * 1.08)) ** .85;
+    out.lift = Math.sin(Math.PI * u) ** .85; // keep the moving ankle lifted until touchdown
     out.toe = u < .35 ? -.42 * (1 - u / .35) : u > .72 ? .3 * smooth((u - .72) / .28) : .06;
   }
   return out;
@@ -279,23 +279,22 @@ export function placeFeet(st, env) {
   const P = st.gaitP, sc = st.legScale || 1, legLen = st.legLenRest || .78, span = legLen * SKELETON_STRIDE * SKELETON_STANCE * .5 * (P?.stride || 1) * (env.strideK ?? 1);
   const groundY = rootPos.y, mdR = env.moveR ?? 0, mdF = env.moveF ?? 1;
   const ev = st.stepEvents ||= []; ev.length = 0;
-  let stepping = st.legs.some(l => l.step);
+  let stepping = st.legs.some(l => l.step || l.recover);
   for (const leg of st.legs) {
-    if (!leg.active) { leg.locked = false; leg.step = null; leg.plant = null; continue; }
+    if (!leg.active) { leg.locked = false; leg.step = null; leg.recover = null; leg.plant = null; leg.heading = null; leg.inSwing = false; continue; }
     footCycle(phase + (leg.side > 0 ? 0 : .5), fc);
     // Gait target in world, relative to the body now.
     const gx = leg.rest.x + fc.fwd * span * w * mdR, gz = -leg.rest.z + fc.fwd * span * w * mdF; // (right, forward)
     let gwx = rootPos.x + aR.x * gx + aF.x * gz, gwz = rootPos.z + aR.z * gx + aF.z * gz;
+    const wasAirborne = leg.inSwing;
     let turned = false;
-    if (teleport || w < .05) { leg.plant = null; leg.from = null; leg.resid = null; }
+    if (teleport || w < .05) { leg.plant = null; leg.from = null; leg.resid = null; leg.recover = null; }
     else if (fc.stance) {
-      if (!leg.plant) { turned = !!leg.last; leg.plant = leg.last ? {x: leg.last.x, z: leg.last.z} : {x: gwx, z: gwz}; if (leg.wasSwing && w > .4) ev.push({type: 'step', side: leg.side > 0 ? 'right' : 'left', strength: w}); }
-      // Held where it landed; only a hard pivot or a shove drags it back toward the stride (never past knee reach).
-      const dx = leg.plant.x - gwx, dz = leg.plant.z - gwz, dev = Math.hypot(dx, dz), max = .42 * legLen;
-      if (dev > max) { leg.plant.x = gwx + dx / dev * max; leg.plant.z = gwz + dz / dev * max; }
+      if (!leg.plant) leg.plant = leg.last ? {x: leg.last.x, z: leg.last.z} : leg.locked ? {x: leg.lock.x, z: leg.lock.z} : {x: gwx, z: gwz};
+      // The support foot is world-fixed until lift-off. The pelvis/IK absorb ordinary turns.
       gwx = leg.plant.x; gwz = leg.plant.z; leg.from = null;
     } else {
-      if (!leg.from) { turned = !!leg.last; leg.from = leg.last ? {x: leg.last.x, z: leg.last.z} : leg.plant ? {x: leg.plant.x, z: leg.plant.z} : {x: gwx, z: gwz}; }
+      if (!leg.from) { turned = !!leg.last; leg.from = leg.last ? {x: leg.last.x, z: leg.last.z} : leg.plant ? {x: leg.plant.x, z: leg.plant.z} : leg.locked ? {x: leg.lock.x, z: leg.lock.z} : {x: gwx, z: gwz}; }
       leg.plant = null;
       const e = smooth((fc.fwd + 1) / 2);
       gwx = mix(leg.from.x, gwx, e); gwz = mix(leg.from.z, gwz, e);
@@ -306,15 +305,37 @@ export function placeFeet(st, env) {
       const r = leg.resid ||= {x: 0, z: 0}, k = Math.exp(-(dt || 1 / 60) / .07);
       r.x *= k; r.z *= k;
       if (turned) { r.x += leg.last.x - (gwx + r.x); r.z += leg.last.z - (gwz + r.z); }
-      if (leg.plant) { leg.plant.x += r.x; leg.plant.z += r.z; r.x = 0; r.z = 0; } // a planted foot simply stays where it is
+      if (leg.plant) { r.x = 0; r.z = 0; } // a planted foot simply stays where it is
       gwx += r.x; gwz += r.z;
       (leg.last ||= {x: 0, z: 0}).x = gwx; leg.last.z = gwz;
     } else leg.last = null;
-    leg.wasSwing = !fc.stance;
     // Idle target: where the foot belongs under the body now.
     const rx = rootPos.x + aR.x * leg.rest.x - aF.x * leg.rest.z, rz = rootPos.z + aR.z * leg.rest.x - aF.z * leg.rest.z;
+    // When a stop/restart or a sharp direction change would stretch the chain beyond its reach,
+    // replant with a lifted correction instead of dragging the contact point along the floor.
+    if (!teleport && w > .05 && leg.plant && !leg.recover && !stepping &&
+        Math.hypot(leg.plant.x - rx, leg.plant.z - rz) > .46 * legLen) {
+      leg.recover = {fx: leg.plant.x, fz: leg.plant.z, u: 0};
+      stepping = true;
+    }
+    let recoveryLift = 0, recoveryToe = 0;
+    if (leg.recover) {
+      const s = leg.recover;
+      s.u = Math.min(1, s.u + dt / .20);
+      const e = smooth(s.u), advance = .17 * legLen * w;
+      const tx = rx + (aR.x * mdR + aF.x * mdF) * advance, tz = rz + (aR.z * mdR + aF.z * mdF) * advance;
+      gwx = mix(s.fx, tx, e); gwz = mix(s.fz, tz, e);
+      recoveryLift = Math.sin(Math.PI * s.u) * .10 * sc;
+      recoveryToe = -.2 * Math.sin(Math.PI * s.u);
+      leg.plant = null; leg.from = null; leg.resid = null;
+      (leg.last ||= {x: 0, z: 0}).x = gwx; leg.last.z = gwz;
+      if (s.u >= 1) {
+        leg.recover = null;
+        if (fc.stance) leg.plant = {x: gwx, z: gwz};
+      }
+    }
     if (!leg.locked || teleport) { leg.lock.set(rx, 0, rz); leg.locked = true; leg.step = null; }
-    if (w > .05) { leg.lock.set(mix(leg.lock.x, gwx, smooth(w)), 0, mix(leg.lock.z, gwz, smooth(w))); leg.step = null; }
+    if (!teleport && w > .05) { leg.lock.set(gwx, 0, gwz); leg.step = null; }
     else if (!leg.step && !stepping && Math.hypot(rx - leg.lock.x, rz - leg.lock.z) > .1 * sc) {
       leg.step = {fx: leg.lock.x, fz: leg.lock.z, tx: rx, tz: rz, u: 0}; stepping = true;
     }
@@ -324,22 +345,33 @@ export function placeFeet(st, env) {
       const e = smooth(s.u); ix = mix(s.fx, s.tx, e); iz = mix(s.fz, s.tz, e); ilift = Math.sin(Math.PI * s.u) * .06 * sc; itoe = -.2 * Math.sin(Math.PI * s.u);
       if (s.u >= 1) { leg.lock.set(s.tx, 0, s.tz); leg.step = null; }
     }
-    const tx = mix(ix, gwx, smooth(w)), tz = mix(iz, gwz, smooth(w));
-    const lift = mix(ilift, fc.lift * .11 * sc * (P?.lift || 1) * (P?.limp && leg.side === P.limpSide ? 1 - .6 * P.limp : 1), smooth(w));
-    leg.toe = mix(itoe, fc.toe, smooth(w));
+    const tx = !teleport && w > .05 ? gwx : ix, tz = !teleport && w > .05 ? gwz : iz;
+    const lift = teleport ? 0 : Math.max(recoveryLift, mix(ilift, fc.lift * .11 * sc * (P?.lift || 1) * (P?.limp && leg.side === P.limpSide ? 1 - .6 * P.limp : 1), smooth(w)));
+    leg.toe = teleport ? 0 : recoveryLift > 0 ? recoveryToe : mix(itoe, fc.toe, smooth(w));
     const gy = height ? height(tx, tz) : NaN, chain = leg.a + leg.b;
     const ground = Number.isFinite(gy) && Math.abs(gy - groundY) < .4 * chain ? gy : groundY;
     leg.target.set(tx, ground + leg.ankleH + lift + (env.hopLift || 0), tz);
     leg.lift = lift;
+    leg.inSwing = !teleport && (w > .05 ? !leg.plant : !!leg.step);
+    if (teleport) leg.heading = null;
+    else if (wasAirborne && !leg.inSwing && lift < .001 && w > .4) ev.push({type: 'step', side: leg.side > 0 ? 'right' : 'left', strength: w});
   }
 }
 
-// Foot world orientation: rest orientation in actor space, pitched heel-toe about the actor's right axis.
-export function orientFoot(leg, rootQ, aRworld, toeOut = 0) {
+// Foot world orientation: foot heading is locked in stance, with a deliberate heel-toe roll.
+export function orientFoot(leg, rootQ, toeOut = 0, dt = 1 / 60) {
   const foot = leg.foot.node;
-  _q2.copy(rootQ).multiply(leg.foot.restRel);                         // rest world orientation
-  if (toeOut) _q2.premultiply(_q.setFromAxisAngle(Y, -leg.side * toeOut)); // splayed toes (actor up is world up)
-  _q.setFromAxisAngle(aRworld, leg.toe || 0); _q2.premultiply(_q);     // toe up (+) / down (-)
+  // The support sole faces the direction in which it landed. A body turn is
+  // absorbed by the hip and knee; only a lifted step may reorient the foot.
+  if (!leg.heading) { leg.heading = rootQ.clone(); leg.contactToeOut = toeOut; }
+  else if (leg.inSwing) {
+    const k = 1 - Math.exp(-dt / .06);
+    leg.heading.slerp(rootQ, k); leg.contactToeOut = mix(leg.contactToeOut, toeOut, k);
+  }
+  _q2.copy(leg.heading).multiply(leg.foot.restRel);
+  if (leg.contactToeOut) _q2.premultiply(_q.setFromAxisAngle(Y, -leg.side * leg.contactToeOut));
+  _v.copy(X).applyQuaternion(leg.heading);
+  _q.setFromAxisAngle(_v, leg.toe || 0); _q2.premultiply(_q); // deliberate heel-toe roll in the contact heading
   foot.parent.getWorldQuaternion(_q); foot.quaternion.copy(_q.invert().multiply(_q2));
 }
 
